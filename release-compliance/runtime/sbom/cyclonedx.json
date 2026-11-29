@@ -1,20 +1,20 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:b77ce345-8a24-5917-8a33-cbfcc2ff87a3",
+  "serialNumber": "urn:uuid:cfdef112-3863-5d4c-886c-36adc8a6fa1f",
   "version": 1,
   "metadata": {
     "component": {
       "type": "library",
       "name": "flowersec-runtime",
-      "version": "7.3.0",
-      "purl": "pkg:generic/flowersec-runtime@7.3.0",
-      "bom-ref": "pkg:generic/flowersec-runtime@7.3.0"
+      "version": "7.3.1",
+      "purl": "pkg:generic/flowersec-runtime@7.3.1",
+      "bom-ref": "pkg:generic/flowersec-runtime@7.3.1"
     },
     "properties": [
       {
         "name": "flowersec:source-inventory-sha256",
-        "value": "e90618fc36372e0a4844c40a2bb31419e5879e6bd23e1f270d31e48b5952f044"
+        "value": "0b4468ceea300af5de3665fc8b4b73a78021c6fa7e92599d2f50c94edc0b73a6"
       }
     ]
   },
@@ -358,7 +358,7 @@
   ],
   "dependencies": [
     {
-      "ref": "pkg:generic/flowersec-runtime@7.3.0",
+      "ref": "pkg:generic/flowersec-runtime@7.3.1",
       "dependsOn": [
         "pkg:golang/github.com/flynn/noise@v1.1.0",
         "pkg:golang/github.com/gorilla/websocket@v1.5.3",

@@ -1,20 +1,20 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:d1c233e9-9467-54d2-859d-39fc3d81ea6f",
+  "serialNumber": "urn:uuid:ffd35034-0018-57e4-857c-d712163cfefb",
   "version": 1,
   "metadata": {
     "component": {
       "type": "library",
       "name": "@floegence/flowersec-node-native-darwin-arm64",
-      "version": "7.3.0",
-      "purl": "pkg:npm/%40floegence/flowersec-node-native-darwin-arm64@7.3.0",
-      "bom-ref": "pkg:npm/%40floegence/flowersec-node-native-darwin-arm64@7.3.0"
+      "version": "7.3.1",
+      "purl": "pkg:npm/%40floegence/flowersec-node-native-darwin-arm64@7.3.1",
+      "bom-ref": "pkg:npm/%40floegence/flowersec-node-native-darwin-arm64@7.3.1"
     },
     "properties": [
       {
         "name": "flowersec:source-inventory-sha256",
-        "value": "e90618fc36372e0a4844c40a2bb31419e5879e6bd23e1f270d31e48b5952f044"
+        "value": "0b4468ceea300af5de3665fc8b4b73a78021c6fa7e92599d2f50c94edc0b73a6"
       }
     ]
   },
@@ -4318,7 +4318,7 @@
   ],
   "dependencies": [
     {
-      "ref": "pkg:npm/%40floegence/flowersec-node-native-darwin-arm64@7.3.0",
+      "ref": "pkg:npm/%40floegence/flowersec-node-native-darwin-arm64@7.3.1",
       "dependsOn": [
         "pkg:cargo/bytes@1.12.1",
         "pkg:cargo/http@1.5.0",
