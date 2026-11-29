@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:a3b51383-0f7e-5864-88d2-84d8374f138f",
+  "serialNumber": "urn:uuid:5983caaa-067a-5ff3-825b-7025a0e1c4ae",
   "version": 1,
   "metadata": {
     "component": {
@@ -14,7 +14,7 @@
     "properties": [
       {
         "name": "flowersec:source-inventory-sha256",
-        "value": "6325980c5ef422f65c6b2b6295253a19c5578e456b18d5ffc57f96d67373ccf7"
+        "value": "e90618fc36372e0a4844c40a2bb31419e5879e6bd23e1f270d31e48b5952f044"
       }
     ]
   },
@@ -16899,9 +16899,9 @@
     {
       "type": "library",
       "name": "swift-crypto",
-      "version": "4.5.1",
-      "purl": "pkg:swift/swift-crypto@4.5.1",
-      "bom-ref": "pkg:swift/swift-crypto@4.5.1",
+      "version": "5.0.3",
+      "purl": "pkg:swift/swift-crypto@5.0.3",
+      "bom-ref": "pkg:swift/swift-crypto@5.0.3",
       "licenses": [
         {
           "expression": "Apache-2.0"
@@ -17105,7 +17105,7 @@
         "pkg:npm/vite@8.3.5",
         "pkg:npm/vitest@4.1.12",
         "pkg:npm/ws@8.22.0",
-        "pkg:swift/swift-crypto@4.5.1",
+        "pkg:swift/swift-crypto@5.0.3",
         "pkg:swift/swift-nio-ssl@2.37.6",
         "pkg:swift/swift-nio@2.105.0"
       ]
@@ -20991,7 +20991,7 @@
       "dependsOn": []
     },
     {
-      "ref": "pkg:swift/swift-crypto@4.5.1",
+      "ref": "pkg:swift/swift-crypto@5.0.3",
       "dependsOn": [
         "pkg:swift/swift-asn1@1.7.1"
       ]

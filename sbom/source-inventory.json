@@ -64133,11 +64133,11 @@
         {
           "ecosystem": "swift",
           "name": "swift-crypto",
-          "version": "4.5.1",
+          "version": "5.0.3",
           "declaredLicense": "Apache-2.0",
           "concludedLicense": "Apache-2.0",
           "source": "https://github.com/apple/swift-crypto.git",
-          "purl": "pkg:swift/swift-crypto@4.5.1",
+          "purl": "pkg:swift/swift-crypto@5.0.3",
           "sourceOfferRequired": false,
           "review": {
             "decision": "approved",
@@ -64147,9 +64147,9 @@
             "reviewedAt": "2026-08-07",
             "policyRevision": "source-license-policy-v3",
             "sourceEvidenceKind": "swift-package-revision",
-            "sourceEvidenceValue": "47d3869a7291f085c1fb9fb1e6d3b97a793f45c6",
-            "sourceEvidenceSha256": "29748a2945aff5c625a2a04a7068e79adf9f91245c7da7827e60b42a1299175d",
-            "expressionEvidenceSha256": "5e2837686f64b5b724755ae4e023aaf645fbfbb8e67751c8048673d8942849ea",
+            "sourceEvidenceValue": "c2cbadd7263439d8015189668f96ff5b5be565ce",
+            "sourceEvidenceSha256": "10422cce3f96cbd7f73d594b40e670b9fef12c2ea064c09cfca7ee1669e9a5ab",
+            "expressionEvidenceSha256": "2f2a9bebf029f5c76d90f4fdd8f2ebaf00bea6e05c204c51089e1419bc555667",
             "copyright": {
               "requirement": "retain-upstream-copyright-and-license-notices",
               "fulfillment": "source-dependency-metadata-recorded-in-generated-notice-distribution-obligations-evaluated-separately"
@@ -64270,7 +64270,7 @@
       "edges": [
         {
           "from": "pkg:swift/Flowersec@7.3.0",
-          "to": "pkg:swift/swift-crypto@4.5.1",
+          "to": "pkg:swift/swift-crypto@5.0.3",
           "kind": "runtime"
         },
         {
@@ -64284,7 +64284,7 @@
           "kind": "runtime"
         },
         {
-          "from": "pkg:swift/swift-crypto@4.5.1",
+          "from": "pkg:swift/swift-crypto@5.0.3",
           "to": "pkg:swift/swift-asn1@1.7.1",
           "kind": "runtime"
         },
@@ -64425,11 +64425,11 @@
         {
           "ecosystem": "swift",
           "name": "swift-crypto",
-          "version": "4.5.1",
+          "version": "5.0.3",
           "declaredLicense": "Apache-2.0",
           "concludedLicense": "Apache-2.0",
           "source": "https://github.com/apple/swift-crypto.git",
-          "purl": "pkg:swift/swift-crypto@4.5.1",
+          "purl": "pkg:swift/swift-crypto@5.0.3",
           "sourceOfferRequired": false,
           "review": {
             "decision": "approved",
@@ -64439,9 +64439,9 @@
             "reviewedAt": "2026-08-07",
             "policyRevision": "source-license-policy-v3",
             "sourceEvidenceKind": "swift-package-revision",
-            "sourceEvidenceValue": "47d3869a7291f085c1fb9fb1e6d3b97a793f45c6",
-            "sourceEvidenceSha256": "29748a2945aff5c625a2a04a7068e79adf9f91245c7da7827e60b42a1299175d",
-            "expressionEvidenceSha256": "5e2837686f64b5b724755ae4e023aaf645fbfbb8e67751c8048673d8942849ea",
+            "sourceEvidenceValue": "c2cbadd7263439d8015189668f96ff5b5be565ce",
+            "sourceEvidenceSha256": "10422cce3f96cbd7f73d594b40e670b9fef12c2ea064c09cfca7ee1669e9a5ab",
+            "expressionEvidenceSha256": "2f2a9bebf029f5c76d90f4fdd8f2ebaf00bea6e05c204c51089e1419bc555667",
             "copyright": {
               "requirement": "retain-upstream-copyright-and-license-notices",
               "fulfillment": "source-dependency-metadata-recorded-in-generated-notice-distribution-obligations-evaluated-separately"
@@ -64562,7 +64562,7 @@
       "edges": [
         {
           "from": "pkg:swift/FlowersecSwiftClientExample@7.3.0",
-          "to": "pkg:swift/swift-crypto@4.5.1",
+          "to": "pkg:swift/swift-crypto@5.0.3",
           "kind": "runtime"
         },
         {
@@ -64576,7 +64576,7 @@
           "kind": "runtime"
         },
         {
-          "from": "pkg:swift/swift-crypto@4.5.1",
+          "from": "pkg:swift/swift-crypto@5.0.3",
           "to": "pkg:swift/swift-asn1@1.7.1",
           "kind": "runtime"
         },
@@ -85135,11 +85135,11 @@
     {
       "ecosystem": "swift",
       "name": "swift-crypto",
-      "version": "4.5.1",
+      "version": "5.0.3",
       "declaredLicense": "Apache-2.0",
       "concludedLicense": "Apache-2.0",
       "source": "https://github.com/apple/swift-crypto.git",
-      "purl": "pkg:swift/swift-crypto@4.5.1",
+      "purl": "pkg:swift/swift-crypto@5.0.3",
       "sourceOfferRequired": false,
       "review": {
         "decision": "approved",
@@ -85149,9 +85149,9 @@
         "reviewedAt": "2026-08-07",
         "policyRevision": "source-license-policy-v3",
         "sourceEvidenceKind": "swift-package-revision",
-        "sourceEvidenceValue": "47d3869a7291f085c1fb9fb1e6d3b97a793f45c6",
-        "sourceEvidenceSha256": "29748a2945aff5c625a2a04a7068e79adf9f91245c7da7827e60b42a1299175d",
-        "expressionEvidenceSha256": "5e2837686f64b5b724755ae4e023aaf645fbfbb8e67751c8048673d8942849ea",
+        "sourceEvidenceValue": "c2cbadd7263439d8015189668f96ff5b5be565ce",
+        "sourceEvidenceSha256": "10422cce3f96cbd7f73d594b40e670b9fef12c2ea064c09cfca7ee1669e9a5ab",
+        "expressionEvidenceSha256": "2f2a9bebf029f5c76d90f4fdd8f2ebaf00bea6e05c204c51089e1419bc555667",
         "copyright": {
           "requirement": "retain-upstream-copyright-and-license-notices",
           "fulfillment": "source-dependency-metadata-recorded-in-generated-notice-distribution-obligations-evaluated-separately"
@@ -89467,7 +89467,7 @@
     },
     {
       "from": "pkg:generic/flowersec-source@7.3.0",
-      "to": "pkg:swift/swift-crypto@4.5.1",
+      "to": "pkg:swift/swift-crypto@5.0.3",
       "kind": "runtime"
     },
     {
@@ -91541,7 +91541,7 @@
       "kind": "runtime"
     },
     {
-      "from": "pkg:swift/swift-crypto@4.5.1",
+      "from": "pkg:swift/swift-crypto@5.0.3",
       "to": "pkg:swift/swift-asn1@1.7.1",
       "kind": "runtime"
     },

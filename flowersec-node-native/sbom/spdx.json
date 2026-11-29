@@ -3,7 +3,7 @@
   "dataLicense": "CC0-1.0",
   "SPDXID": "SPDXRef-DOCUMENT",
   "name": "@floegence/flowersec-node-native",
-  "documentNamespace": "https://github.com/floegence/flowersec/sbom/%40floegence%2Fflowersec-node-native/6325980c5ef422f65c6b2b6295253a19c5578e456b18d5ffc57f96d67373ccf7",
+  "documentNamespace": "https://github.com/floegence/flowersec/sbom/%40floegence%2Fflowersec-node-native/e90618fc36372e0a4844c40a2bb31419e5879e6bd23e1f270d31e48b5952f044",
   "creationInfo": {
     "created": "2026-11-25T00:00:00Z",
     "creators": [
@@ -20,7 +20,7 @@
       "licenseConcluded": "NOASSERTION",
       "licenseDeclared": "NOASSERTION",
       "copyrightText": "NOASSERTION",
-      "comment": "Flowersec source inventory SHA-256: 6325980c5ef422f65c6b2b6295253a19c5578e456b18d5ffc57f96d67373ccf7",
+      "comment": "Flowersec source inventory SHA-256: e90618fc36372e0a4844c40a2bb31419e5879e6bd23e1f270d31e48b5952f044",
       "externalRefs": [
         {
           "referenceCategory": "PACKAGE-MANAGER",

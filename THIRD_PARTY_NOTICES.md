@@ -605,7 +605,7 @@ Do not edit it manually. License decisions are reviewed by the repository source
 - swift-asn1 1.7.1 (Declared: Apache-2.0; selected: Apache-2.0; source: https://github.com/apple/swift-asn1.git)
 - swift-atomics 1.3.1 (Declared: Apache-2.0; selected: Apache-2.0; source: https://github.com/apple/swift-atomics.git)
 - swift-collections 1.6.0 (Declared: Apache-2.0; selected: Apache-2.0; source: https://github.com/apple/swift-collections.git)
-- swift-crypto 4.5.1 (Declared: Apache-2.0; selected: Apache-2.0; source: https://github.com/apple/swift-crypto.git)
+- swift-crypto 5.0.3 (Declared: Apache-2.0; selected: Apache-2.0; source: https://github.com/apple/swift-crypto.git)
 - swift-nio 2.105.0 (Declared: Apache-2.0; selected: Apache-2.0; source: https://github.com/apple/swift-nio.git)
 - swift-nio-ssl 2.37.6 (Declared: Apache-2.0; selected: Apache-2.0; source: https://github.com/apple/swift-nio-ssl.git)
 - swift-system 1.7.5 (Declared: Apache-2.0; selected: Apache-2.0; source: https://github.com/apple/swift-system.git)
