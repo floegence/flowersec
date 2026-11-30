@@ -37,6 +37,7 @@ export type { WebSocketPatchOptions } from "./wsPatch.js";
 export { disableUpstreamServiceWorkerRegister } from "./disableUpstreamServiceWorkerRegister.js";
 export {
   connectProxyBrowser,
+  connectRotatingProxyBrowser,
   connectProxyControllerBrowser,
 } from "./integration.js";
 export type {

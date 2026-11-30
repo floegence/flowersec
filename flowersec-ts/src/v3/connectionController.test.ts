@@ -37,6 +37,36 @@ const fixture = JSON.parse(readFileSync(
 )) as Readonly<{ positive: readonly Readonly<{ artifact_json: string }>[] }>;
 const primaryArtifact = decodeArtifactV3JSON(fixture.positive[0]!.artifact_json);
 
+test("keeps one scheduler through two rotation handovers and waits for the retiring generation", async () => {
+  const budgets: Array<() => void> = [];
+  const generations: ManagedSessionV3[] = [];
+  let release = () => {};
+  const room = new Promise<void>(resolve => { release = resolve; });
+  const acquire = vi.fn(async () => ({ kind: "lease" as const, lease: createArtifactLeaseV3Internal(primaryArtifact, async () => undefined) }));
+  const controller = createConnectionControllerV3({ acquire }, async context => {
+    await commitArtifactLeaseSpendV3(context.claim);
+    return { kind: "established", session: managedSession() };
+  }, { nowUnixSeconds: () => 1_900_000_000, capabilitySnapshot }, {
+    accept: () => undefined,
+    publish: session => { generations.push(session); return new Promise(resolve => { budgets.push(resolve); }); },
+    canServe: () => true,
+    slot: async () => { if (generations.length === 2) await room; },
+    stop: async () => { release(); },
+  });
+  try {
+    controller.start();
+    await controller.waitForSession();
+    budgets[0]!();
+    await vi.waitFor(() => expect(generations).toHaveLength(2));
+    budgets[1]!();
+    await Promise.resolve();
+    expect(acquire).toHaveBeenCalledTimes(2);
+    release();
+    await vi.waitFor(() => expect(generations).toHaveLength(3));
+    expect(controller.currentSession).toBe(generations[2]);
+  } finally { release(); await controller.close(); }
+});
+
 type ControllerScenarioExpected = Readonly<{
   final_state: string;
   public_error: string | null;

@@ -126,6 +126,14 @@ export function connectionDiagnosticV3(
   });
 }
 
+export interface RotationDriver<Session> {
+  accept(artifact: ArtifactV3): void;
+  publish(session: Session): Promise<void>;
+  canServe(session: Session): boolean;
+  slot(): Promise<void>;
+  stop(): Promise<void>;
+}
+
 export type ConnectionControllerOptionsV3 = Readonly<{
   tunnelIngressURL?: string;
   maximumAttempts?: number;
@@ -167,6 +175,8 @@ export class ConnectionControllerV3<Session extends ManagedSessionV3 = ManagedSe
   readonly #capabilitySnapshot: () => RuntimeCapabilityDescriptorV3;
   readonly #projectSessionFailure: (error: Error) => ConnectErrorV3;
   readonly #lifetime = new AbortController();
+  readonly #rotation: RotationDriver<Session> | undefined;
+  #retrying = false;
   readonly #listeners = new Map<(snapshot: ConnectionControllerSnapshotV3<Session>) => void, () => void>();
   #cycle: ControllerCycleStateV3;
   #state: ConnectionControllerStateV3 = "idle";
@@ -178,7 +188,8 @@ export class ConnectionControllerV3<Session extends ManagedSessionV3 = ManagedSe
   #closeOperation: Promise<void> | undefined;
   #transitionGeneration = 0;
 
-  constructor(source: ArtifactSourceV3, connector: LeaseConnectorV3<Session>, options: ConnectionControllerOptionsV3) {
+  constructor(source: ArtifactSourceV3, connector: LeaseConnectorV3<Session>, options: ConnectionControllerOptionsV3, rotation?: RotationDriver<Session>) {
+    this.#rotation = rotation;
     if (source === null || typeof source !== "object" || typeof source.acquire !== "function") {
       throw new TypeError("Flowersec v5 artifact source must provide acquire()");
     }
@@ -214,11 +225,11 @@ export class ConnectionControllerV3<Session extends ManagedSessionV3 = ManagedSe
       resolveScheduler = resolve;
       rejectScheduler = reject;
     });
-    void this.#run().then(resolveScheduler, rejectScheduler);
+    void this.#run().finally(() => this.#rotation?.stop()).then(resolveScheduler, rejectScheduler);
   }
 
   retryNow(): boolean {
-    return this.#state === "waiting" && this.#retry.retryNow();
+    return this.#retrying && this.#retry.retryNow();
   }
 
   subscribe(listener: (snapshot: ConnectionControllerSnapshotV3<Session>) => void): () => void {
@@ -315,6 +326,7 @@ export class ConnectionControllerV3<Session extends ManagedSessionV3 = ManagedSe
     for (const unsubscribe of this.#listeners.values()) unsubscribe();
     void Promise.allSettled([
       this.#scheduler ?? Promise.resolve(),
+      this.#rotation?.stop() ?? Promise.resolve(),
       active?.close() ?? Promise.resolve(),
     ]).then(() => resolveClose());
     return closeOperation;
@@ -400,6 +412,7 @@ export class ConnectionControllerV3<Session extends ManagedSessionV3 = ManagedSe
       let allCandidates: readonly CanonicalArtifactCandidateV3[];
       try {
         validateArtifactV3(artifact);
+        this.#rotation?.accept(artifact);
         allCandidates = canonicalizeCandidatesV3(artifact.path.kind, artifact.path.candidates).candidates;
       } catch {
         await retireArtifactLeaseV3(claim);
@@ -492,8 +505,17 @@ export class ConnectionControllerV3<Session extends ManagedSessionV3 = ManagedSe
         this.#failure = undefined;
         this.#disposition = undefined;
         this.#session = result.session;
+        const budget = this.#rotation?.publish(result.session);
         this.#transition("connected");
-        const termination = await this.#waitTermination(result.session);
+        const ended = this.#waitTermination(result.session);
+        const termination = budget ? await Promise.race([ended, budget.then(() => "rotate" as const)]) : await ended;
+        if (termination === "rotate") {
+          await this.#rotation!.slot();
+          next = "primary";
+          replacementContext = undefined;
+          pendingDisposition = undefined;
+          continue;
+        }
         if (termination === undefined || this.#lifetime.signal.aborted) return;
         this.#session = undefined;
         this.#connectedAttempt = 0;
@@ -709,6 +731,8 @@ export class ConnectionControllerV3<Session extends ManagedSessionV3 = ManagedSe
 
   #transition(state: ConnectionControllerStateV3): void {
     if (this.#state === "closed" && state !== "closed") return;
+    this.#retrying = state === "waiting";
+    if ((state === "waiting" || state === "connecting") && this.#session && this.#rotation?.canServe(this.#session)) state = "connected";
     this.#state = state;
     const generation = ++this.#transitionGeneration;
     const snapshot = this.#snapshot();
@@ -733,8 +757,9 @@ export function createConnectionControllerV3<Session extends ManagedSessionV3>(
   source: ArtifactSourceV3,
   connector: LeaseConnectorV3<Session>,
   options: ConnectionControllerOptionsV3,
+  rotation?: RotationDriver<Session>,
 ): ConnectionControllerV3<Session> {
-  return new ConnectionControllerV3(source, connector, options);
+  return new ConnectionControllerV3(source, connector, options, rotation);
 }
 
 /** Serializes source delivery and controller cancellation at one ownership gate. */

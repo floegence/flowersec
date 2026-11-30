@@ -267,6 +267,7 @@ export class SessionV3 implements SessionV3Contract {
   private applicationWrites = 0;
 
   private nextLogicalID: bigint;
+  private budgetChanged: ((allocated: boolean) => void) | undefined;
   private receivedGoAway = false;
   private receivedGoAwayLastAccepted = 0n;
   private receivedGoAwayReason = 0;
@@ -628,6 +629,7 @@ export class SessionV3 implements SessionV3Contract {
         throw new SessionV3Error("resource_exhausted", "logical stream lifetime ledger exhausted");
       }
       this.nextLogicalID += 2n;
+      this.budgetChanged?.(true);
       const setupAction = this.outboundLedger.validFSS3(id);
       ledgerAllocated = true;
       if (setupAction === "reset") {
@@ -919,6 +921,7 @@ export class SessionV3 implements SessionV3Contract {
       if (this.lifecycle === "closed") throw this.terminalError ?? new SessionV3Error("closed", "Flowersec v5 session closed");
       if (!this.sentGoAway) {
         this.sentGoAway = true;
+        this.budgetChanged?.(false);
         this.sentGoAwayLastAccepted = this.peerLedger.frontier;
         this.sentGoAwayReason = reason;
       }
@@ -1104,6 +1107,37 @@ export class SessionV3 implements SessionV3Contract {
 
   async waitTermination(): Promise<SessionTerminationV3> {
     return await this.termination;
+  }
+
+  canAllocateStream(): boolean {
+    return this.lifecycle === "open" && !this.sentGoAway && !this.receivedGoAway && this.nextLogicalID <= maxLogicalStreamIDV3(this.role);
+  }
+
+  watchStreamBudget(minimum: number, setupMs: number): Promise<void> {
+    return new Promise(resolve => {
+      const buckets = new Uint32Array(30);
+      let last = Math.floor(performance.now() / 1000);
+      let total = 0;
+      this.budgetChanged = allocated => {
+        const second = Math.floor(performance.now() / 1000);
+        for (let tick = Math.max(last + 1, second - 29); tick <= second; tick++) {
+          total -= buckets[tick % 30]!;
+          buckets[tick % 30] = 0;
+        }
+        last = second;
+        if (allocated) {
+          buckets[second % 30] = buckets[second % 30]! + 1;
+          total++;
+        }
+        const rate = Math.max(buckets[second % 30]!, total / 30);
+        const remaining = Number((maxLogicalStreamIDV3(this.role) + 2n - this.nextLogicalID) / 2n);
+        if (!this.canAllocateStream() || remaining <= Math.max(minimum, Math.ceil(2 * rate * setupMs / 1000))) {
+          this.budgetChanged = undefined;
+          resolve();
+        }
+      };
+      this.budgetChanged(false);
+    });
   }
 
   runtimeInventory(): Readonly<{ active: boolean; streams: number; residual: number }> {
@@ -1417,6 +1451,7 @@ export class SessionV3 implements SessionV3Contract {
     }
     const lastAccepted = this.peerLedger.frontier;
     this.sentGoAway = true;
+    this.budgetChanged?.(false);
     this.sentGoAwayLastAccepted = lastAccepted;
     this.sentGoAwayReason = reason;
     await this.sendControl(InnerTypeV3.GoAway, idReason(lastAccepted, reason), signal);
@@ -1432,6 +1467,7 @@ export class SessionV3 implements SessionV3Contract {
       return;
     }
     this.receivedGoAway = true;
+    this.budgetChanged?.(false);
     this.receivedGoAwayLastAccepted = lastAccepted;
     this.receivedGoAwayReason = reason;
     const excluded = [...this.streams.values()].filter((stream) =>

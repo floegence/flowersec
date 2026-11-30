@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { u32be } from "../utils/bin.js";
 import type { ByteStream, Session, StreamOpenOptions } from "../public/contract.js";
 import { createProxyRuntime } from "./runtime.js";
+import { DirectProxyRotation } from "./sessionRotation.js";
 import { connectProxyBrowser } from "./integration.js";
 import * as browserConnector from "../browser/connectSessionV3.js";
 import { createArtifactLeaseV3Internal } from "../v3/artifactLease.js";
@@ -82,6 +83,31 @@ async function collectPort(port: MessagePort, terminal: string): Promise<Record<
 }
 
 describe("Session proxy runtime", () => {
+  it("pins half-closed streams through two generation changes", async () => {
+    const rotation = new DirectProxyRotation(4096, 100, 5000, () => ({
+      watch: () => new Promise<void>(() => undefined), available: () => true,
+    }));
+    let current = new FakeSession([new FakeStream([Uint8Array.of(1), null])]);
+    void rotation.publish(current);
+    try {
+      for (const expected of [1, 2]) {
+        const closed = vi.spyOn(current, "close");
+        const pending = rotation.openStream("proxy.http");
+        const next = new FakeSession([new FakeStream([Uint8Array.of(expected + 1), null])]);
+        void rotation.publish(next);
+        const stream = await pending;
+        await stream.closeWrite();
+        expect(closed).not.toHaveBeenCalled();
+        expect(await stream.read()).toEqual(Uint8Array.of(expected));
+        expect(await stream.read()).toBeNull();
+        await stream.close();
+        await rotation.slot();
+        expect(closed).toHaveBeenCalledTimes(1);
+        expect(current.opens).toHaveLength(1);
+        current = next;
+      }
+    } finally { await rotation.stop(); }
+  });
   it("checks worker availability before connecting with a single-use lease", async () => {
     const connector = vi.spyOn(browserConnector, "connectV3").mockResolvedValue(new FakeSession([]));
     const lease = createArtifactLeaseV3Internal({ scoped: [] } as unknown as ArtifactV3, async () => {});

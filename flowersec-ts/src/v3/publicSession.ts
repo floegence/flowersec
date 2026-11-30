@@ -19,6 +19,12 @@ import { raceWithSignal } from "../utils/abort.js";
 const internals = new WeakMap<SessionV3, InternalSessionV3>();
 const incomingOwners = new WeakMap<ByteStreamV3, InternalByteStreamV3>();
 
+export function streamBudgetOwner(session: SessionV3) {
+  const owner = internals.get(session);
+  if (!owner?.watchStreamBudget || !owner.canAllocateStream) throw new TypeError("unmanaged session");
+  return { watch: owner.watchStreamBudget.bind(owner), available: owner.canAllocateStream.bind(owner) };
+}
+
 export function incomingResetSignal(stream: ByteStreamV3): AbortSignal | undefined {
   return incomingOwners.get(stream)?.resetSignal;
 }

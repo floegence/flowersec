@@ -13,6 +13,8 @@ admission binding.
 
 Across all four SDKs, an omitted public connection timeout uses the shared ten-second default from `stability/sdk_defaults.json`. The portable core is artifact/lease lifecycle, one-shot connection, authenticated sessions and reliable streams with construction-validated metadata, outbound RPC call/notify, redacted connection/session errors, and the optional single-owner `ConnectionController`. SDK profiles add runtime and carrier capabilities; language conveniences improve syntax and typing without changing wire semantics.
 
+The browser proxy entry `connectRotatingProxyBrowser(source, options)` accepts a refreshable direct artifact source and returns `{ runtime, dispose }`. It checks the channel, listener audience and authenticated application scopes on each acquisition. HTTP requests and WebSocket streams select their session when opening. An existing upload or response keeps its generation through both directions of the stream. `minimumRemaining`, `setupBudgetMs` and `drainTimeoutMs` default to 4,096 IDs, 10 seconds and 60 seconds respectively. After the drain deadline a long-lived operation observes its actual termination. The source must grant the same upstream relationship and authorize the temporary overlap of two physical sessions. A static invite uses `connectProxyBrowser`.
+
 The runtime registry lists portable capabilities and explicit reasons for
 unsupported combinations. The [wire contract](TRANSPORT_V5_WIRE.md) binds
 the artifact, TLS, admission, and handshake encodings. Shared vectors let

@@ -616,7 +616,7 @@
     {
       "path": "flowersec-go/session_rotation.go",
       "action": "replace_before_v4_runtime",
-      "first_matching_line": 8,
+      "first_matching_line": 10,
       "matching_lines": 14
     },
     {
@@ -923,7 +923,7 @@
       "path": "flowersec-ts/src/browser/connectSessionV3.ts",
       "action": "replace_before_v4_runtime",
       "first_matching_line": 7,
-      "matching_lines": 79
+      "matching_lines": 80
     },
     {
       "path": "flowersec-ts/src/browser/directWebSocketProfileV1.ts",
@@ -1055,7 +1055,13 @@
       "path": "flowersec-ts/src/proxy/integration.ts",
       "action": "replace_before_v4_runtime",
       "first_matching_line": 1,
-      "matching_lines": 8
+      "matching_lines": 12
+    },
+    {
+      "path": "flowersec-ts/src/proxy/sessionRotation.ts",
+      "action": "replace_before_v4_runtime",
+      "first_matching_line": 2,
+      "matching_lines": 6
     },
     {
       "path": "flowersec-ts/src/public/sessionHandlers.ts",
@@ -1121,7 +1127,7 @@
       "path": "flowersec-ts/src/v3/connectionController.ts",
       "action": "replace_before_v4_runtime",
       "first_matching_line": 2,
-      "matching_lines": 228
+      "matching_lines": 229
     },
     {
       "path": "flowersec-ts/src/v3/contract.ts",
@@ -1181,7 +1187,7 @@
       "path": "flowersec-ts/src/v3/publicSession.ts",
       "action": "replace_before_v4_runtime",
       "first_matching_line": 2,
-      "matching_lines": 42
+      "matching_lines": 43
     },
     {
       "path": "flowersec-ts/src/v3/retryDisposition.ts",
@@ -1211,7 +1217,7 @@
       "path": "flowersec-ts/src/v3/session.ts",
       "action": "replace_before_v4_runtime",
       "first_matching_line": 6,
-      "matching_lines": 342
+      "matching_lines": 344
     },
     {
       "path": "flowersec-ts/src/v3/sessionConnector.ts",

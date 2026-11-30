@@ -14,6 +14,7 @@ import {
   type ArtifactSourceResultV3,
   type ConnectionControllerOptionsV3 as CoreControllerOptionsV3,
   type ConnectionControllerV3,
+  type RotationDriver,
 } from "../v3/connectionController.js";
 import {
   BrowserRuntimeCapabilityRegistryV3,
@@ -79,6 +80,10 @@ export async function createConnectionControllerV3(
   source: ArtifactSourceV3,
   options: ConnectionControllerOptionsV3 = {},
 ): Promise<ConnectionControllerV3<Session>> {
+  return createBrowserController(source, options);
+}
+
+export async function createBrowserController(source: ArtifactSourceV3, options: ConnectionControllerOptionsV3, rotation?: RotationDriver<Session>): Promise<ConnectionControllerV3<Session>> {
   requireControllerHandlers(options);
   const registry = await BrowserRuntimeCapabilityRegistryV3.create();
   const runtime = browserRuntime(registry, options);
@@ -92,6 +97,7 @@ export async function createConnectionControllerV3(
     source,
     async (context) => await attemptClaimedArtifactLeaseV3(context, runtime),
     coreOptions,
+    rotation,
   );
 }
 

@@ -1,4 +1,7 @@
 import { connectV3, type SessionOptionsV3 } from "../browser/connectSessionV3.js";
+import { createBrowserController, type ConnectionControllerOptionsV3 } from "../browser/connectSessionV3.js";
+import type { ArtifactSourceV3 } from "../v3/connectionController.js";
+import { DirectProxyRotation } from "./sessionRotation.js";
 import { leaseScopeV3, type ArtifactLeaseV3 } from "../v3/artifactLease.js";
 import type { Session } from "../public/contract.js";
 
@@ -35,6 +38,38 @@ function proxyAuthority(lease: ArtifactLeaseV3) {
   if (!entry) return undefined;
   if (entry.scope_version !== PROXY_RUNTIME_SCOPE.version) throw new TypeError("unsupported proxy scope version");
   return assertProxyRuntimeScope(entry.payload);
+}
+
+export async function connectRotatingProxyBrowser(
+  source: ArtifactSourceV3,
+  options: Omit<ProxyBrowserConnectOptions, "connect"> & Readonly<{
+    connect?: ConnectionControllerOptionsV3; minimumRemaining?: number; setupBudgetMs?: number; drainTimeoutMs?: number; signal?: AbortSignal;
+  }> = {},
+): Promise<Readonly<{ runtime: ProxyRuntime; dispose(): Promise<void> }>> {
+  const rotation = new DirectProxyRotation(options.minimumRemaining ?? 4096, options.setupBudgetMs ?? 10_000, options.drainTimeoutMs ?? 60_000);
+  const controller = await createBrowserController(source, options.connect ?? {}, rotation);
+  let runtime: ProxyRuntime | undefined;
+  const dispose = async () => {
+    options.signal?.removeEventListener("abort", cancel);
+    runtime?.dispose();
+    await controller.close();
+  };
+  const cancel = () => { void dispose(); };
+  try {
+    options.signal?.throwIfAborted();
+    options.signal?.addEventListener("abort", cancel, { once: true });
+    controller.start();
+    const session = await controller.waitForSession();
+    const authority = rotation.authority;
+    const worker = options.serviceWorker;
+    if (worker && authority && (authority.mode !== "service_worker" || worker.scriptUrl !== authority.serviceWorker.scriptUrl || worker.scope !== authority.serviceWorker.scope)) {
+      throw new TypeError("service worker does not match the proxy scope");
+    }
+    if (worker) await registerServiceWorkerAndEnsureControl(worker);
+    options.signal?.throwIfAborted();
+    runtime = createScopedProxyRuntime({ ...options.runtime, session }, authority, rotation);
+    return Object.freeze({ runtime, dispose });
+  } catch (error) { await dispose(); throw error; }
 }
 
 export async function connectProxyBrowser(

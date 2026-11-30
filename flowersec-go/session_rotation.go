@@ -2,6 +2,8 @@ package flowersec
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/json"
 	"sync"
 	"time"
 
@@ -29,11 +31,13 @@ type rotationBinding struct {
 	kind                                          artifactv3.PathKind
 	channel, audience, local, peer, group, lookup string
 	role                                          uint8
+	scopes                                        [32]byte
 }
 
 func generationBinding(artifact *artifactv3.Artifact) rotationBinding {
 	path := artifact.Path
-	return rotationBinding{kind: path.Kind, channel: artifact.Session.ChannelID, audience: path.ListenerAudience, local: path.LocalEndpointInstanceID, peer: path.ExpectedPeerEndpointInstanceID, group: path.RendezvousGroupID, role: path.Role, lookup: artifact.LookupKey()}
+	scoped, _ := json.Marshal(artifact.Scoped)
+	return rotationBinding{kind: path.Kind, channel: artifact.Session.ChannelID, audience: path.ListenerAudience, local: path.LocalEndpointInstanceID, peer: path.ExpectedPeerEndpointInstanceID, group: path.RendezvousGroupID, role: path.Role, lookup: artifact.LookupKey(), scopes: sha256.Sum256(scoped)}
 }
 
 type managedRotation struct {

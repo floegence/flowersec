@@ -1,4 +1,5 @@
 import { prepareProxyFetch } from "./fetch.js";
+import type { DirectProxyRotation } from "./sessionRotation.js";
 import { raceWithSignal } from "../utils/abort.js";
 import { BodyIntake } from "./bodyIntake.js";
 import { matchesServiceWorkerRegistration } from "./registerServiceWorker.js";
@@ -279,7 +280,7 @@ export function createProxyRuntime(options: ProxyRuntimeOptions): ProxyRuntime {
   return createScopedProxyRuntime(options);
 }
 
-export function createScopedProxyRuntime(options: ProxyRuntimeOptions, authority?: ProxyRuntimeScope): ProxyRuntime {
+export function createScopedProxyRuntime(options: ProxyRuntimeOptions, authority?: ProxyRuntimeScope, rotation?: DirectProxyRotation): ProxyRuntime {
   if (authority) {
     const grantedHeaders = authority.http?.extraRequestHeaders ?? [];
     const limits = Object.fromEntries(Object.entries(authority.limits ?? {}).map(([key, ceiling]) => {
@@ -324,6 +325,7 @@ export function createScopedProxyRuntime(options: ProxyRuntimeOptions, authority
   let activeEvents = 0;
   const active = new Set<AbortController>();
   const lifetime = new AbortController();
+  const streamOwner = rotation ?? options.session;
 
   const register = () => void ensureServiceWorkerRuntimeRegistered({
     timeoutMs: 2_000,
@@ -396,7 +398,7 @@ export function createScopedProxyRuntime(options: ProxyRuntimeOptions, authority
       arm(remaining);
       release = await admission.acquire(body.length, controller.signal, eventRequested);
       controller.signal.throwIfAborted();
-      stream = await options.session.openStream(PROXY_HTTP_STREAM_KIND, {
+      stream = await streamOwner.openStream(PROXY_HTTP_STREAM_KIND, {
         signal: controller.signal,
         metadata: createStreamMetadata({ protocol: "flowersec.proxy.http", version: 2 }),
       });
@@ -549,7 +551,7 @@ export function createScopedProxyRuntime(options: ProxyRuntimeOptions, authority
       void stream?.reset().catch(() => undefined);
     };
     const establish = async () => {
-      const stream = await options.session.openStream(PROXY_WEBSOCKET_STREAM_KIND, {
+      const stream = await streamOwner.openStream(PROXY_WEBSOCKET_STREAM_KIND, {
         signal,
         metadata: createStreamMetadata({ protocol: "flowersec.proxy.websocket", version: 2 }),
       });
@@ -615,7 +617,12 @@ export function createScopedProxyRuntime(options: ProxyRuntimeOptions, authority
     serviceWorker.addEventListener("controllerchange", register);
     register();
   }
-  void options.session.waitTermination({ signal: lifetime.signal }).then(terminate, () => { if (!disposed) terminate(); });
+  if (rotation) {
+    rotation.lifetime.signal.addEventListener("abort", terminate, { once: true, signal: lifetime.signal });
+    if (rotation.lifetime.signal.aborted) terminate();
+  } else {
+    void options.session.waitTermination({ signal: lifetime.signal }).then(terminate, () => { if (!disposed) terminate(); });
+  }
   return runtime;
 }
 

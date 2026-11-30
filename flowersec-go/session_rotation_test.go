@@ -1,7 +1,9 @@
 package flowersec
 
 import (
+	"bytes"
 	"context"
+	"io"
 	"testing"
 	"time"
 
@@ -44,6 +46,28 @@ func TestRotateWhileOldOperationStillOwnsSession(t *testing.T) {
 		}
 		if _, err := old.ProbeLiveness(ctx); err != nil {
 			t.Fatalf("in-flight operation lost its session: %v", err)
+		}
+		server := source.waitServer(t, generation)
+		server.mu.Lock()
+		secure := server.secure
+		server.mu.Unlock()
+		incoming, err := secure.AcceptStream(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		payload := bytes.Repeat([]byte{byte(generation + 1)}, 1024)
+		if _, err := stream.Write(payload); err != nil {
+			t.Fatal(err)
+		}
+		if err := stream.CloseWrite(); err != nil {
+			t.Fatal(err)
+		}
+		upload, err := io.ReadAll(incoming.Stream)
+		if err != nil || !bytes.Equal(upload, payload) {
+			t.Fatalf("old generation upload: %d bytes, %v", len(upload), err)
+		}
+		if err := incoming.Stream.Close(); err != nil {
+			t.Fatal(err)
 		}
 		if err := stream.Close(); err != nil {
 			t.Fatal(err)

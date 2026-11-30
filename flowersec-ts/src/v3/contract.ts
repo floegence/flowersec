@@ -66,6 +66,8 @@ export interface InternalSessionV3 {
   readonly rpc: InternalRpcPeerV3;
   readonly termination: Promise<InternalSessionTerminationV3>;
   runtimeInventory?(): Readonly<{ active: boolean; streams: number; residual: number }>;
+  watchStreamBudget?(minimum: number, setupMs: number): Promise<void>;
+  canAllocateStream?(): boolean;
   readonly unreliableMessages?: UnreliableMessageChannelV3 | undefined;
 
   openStream(kind: string, options?: InternalStreamOpenOptionsV3): Promise<InternalByteStreamV3>;
