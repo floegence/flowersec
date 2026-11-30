@@ -1,20 +1,20 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:919a870a-c22d-5e4c-8f23-910842f654c7",
+  "serialNumber": "urn:uuid:aa78e7b1-bd28-5750-80ca-cc152c923f21",
   "version": 1,
   "metadata": {
     "component": {
       "type": "library",
       "name": "github.com/floegence/flowersec/flowersec-go/v7",
-      "version": "v7.3.1",
-      "purl": "pkg:golang/github.com/floegence/flowersec/flowersec-go/v7@v7.3.1",
-      "bom-ref": "pkg:golang/github.com/floegence/flowersec/flowersec-go/v7@v7.3.1"
+      "version": "v7.4.0",
+      "purl": "pkg:golang/github.com/floegence/flowersec/flowersec-go/v7@v7.4.0",
+      "bom-ref": "pkg:golang/github.com/floegence/flowersec/flowersec-go/v7@v7.4.0"
     },
     "properties": [
       {
         "name": "flowersec:source-inventory-sha256",
-        "value": "0b4468ceea300af5de3665fc8b4b73a78021c6fa7e92599d2f50c94edc0b73a6"
+        "value": "b244664327f1043c95a068c3467e353975ac7a5cc9270f2478d174c3040451a1"
       }
     ]
   },
@@ -414,7 +414,7 @@
   ],
   "dependencies": [
     {
-      "ref": "pkg:golang/github.com/floegence/flowersec/flowersec-go/v7@v7.3.1",
+      "ref": "pkg:golang/github.com/floegence/flowersec/flowersec-go/v7@v7.4.0",
       "dependsOn": [
         "pkg:generic/flowersec-noise@1.1.0-flowersec.1",
         "pkg:golang/filippo.io/edwards25519@v1.2.0",

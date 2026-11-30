@@ -3,9 +3,9 @@
   "dataLicense": "CC0-1.0",
   "SPDXID": "SPDXRef-DOCUMENT",
   "name": "flowersec-ts",
-  "documentNamespace": "https://github.com/floegence/flowersec/sbom/flowersec-ts/0b4468ceea300af5de3665fc8b4b73a78021c6fa7e92599d2f50c94edc0b73a6",
+  "documentNamespace": "https://github.com/floegence/flowersec/sbom/flowersec-ts/b244664327f1043c95a068c3467e353975ac7a5cc9270f2478d174c3040451a1",
   "creationInfo": {
-    "created": "2026-11-25T00:00:00Z",
+    "created": "2026-11-30T01:09:49Z",
     "creators": [
       "Tool: flowersec-source-inventory-1"
     ]
@@ -13,26 +13,26 @@
   "packages": [
     {
       "name": "@floegence/flowersec-core",
-      "SPDXID": "SPDXRef-Package-6ab609fe9ef4a9f42a82",
-      "versionInfo": "7.3.1",
+      "SPDXID": "SPDXRef-Package-92f07659fac79fbbd565",
+      "versionInfo": "7.4.0",
       "downloadLocation": "NOASSERTION",
       "filesAnalyzed": false,
       "licenseConcluded": "NOASSERTION",
       "licenseDeclared": "NOASSERTION",
       "copyrightText": "NOASSERTION",
-      "comment": "Flowersec source inventory SHA-256: 0b4468ceea300af5de3665fc8b4b73a78021c6fa7e92599d2f50c94edc0b73a6",
+      "comment": "Flowersec source inventory SHA-256: b244664327f1043c95a068c3467e353975ac7a5cc9270f2478d174c3040451a1",
       "externalRefs": [
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:npm/%40floegence/flowersec-core@7.3.1"
+          "referenceLocator": "pkg:npm/%40floegence/flowersec-core@7.4.0"
         }
       ]
     },
     {
       "name": "@floegence/flowersec-node-native",
-      "SPDXID": "SPDXRef-Package-c21a7ef2dcc2335caff6",
-      "versionInfo": "7.3.1",
+      "SPDXID": "SPDXRef-Package-c48761cf65fd6f0dfb3c",
+      "versionInfo": "7.4.0",
       "downloadLocation": "https://github.com/floegence/flowersec.git",
       "filesAnalyzed": false,
       "licenseConcluded": "MIT",
@@ -42,14 +42,14 @@
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:npm/%40floegence/flowersec-node-native@7.3.1"
+          "referenceLocator": "pkg:npm/%40floegence/flowersec-node-native@7.4.0"
         }
       ]
     },
     {
       "name": "@floegence/flowersec-node-native-darwin-arm64",
-      "SPDXID": "SPDXRef-Package-3bb80636feebad2327c5",
-      "versionInfo": "7.3.1",
+      "SPDXID": "SPDXRef-Package-bbf511b96b0f950e464b",
+      "versionInfo": "7.4.0",
       "downloadLocation": "https://github.com/floegence/flowersec.git",
       "filesAnalyzed": false,
       "licenseConcluded": "MIT",
@@ -59,14 +59,14 @@
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:npm/%40floegence/flowersec-node-native-darwin-arm64@7.3.1"
+          "referenceLocator": "pkg:npm/%40floegence/flowersec-node-native-darwin-arm64@7.4.0"
         }
       ]
     },
     {
       "name": "@floegence/flowersec-node-native-darwin-x64",
-      "SPDXID": "SPDXRef-Package-275d1ae61e66ed1aa769",
-      "versionInfo": "7.3.1",
+      "SPDXID": "SPDXRef-Package-b1e6343f529624ddd6a1",
+      "versionInfo": "7.4.0",
       "downloadLocation": "https://github.com/floegence/flowersec.git",
       "filesAnalyzed": false,
       "licenseConcluded": "MIT",
@@ -76,14 +76,14 @@
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:npm/%40floegence/flowersec-node-native-darwin-x64@7.3.1"
+          "referenceLocator": "pkg:npm/%40floegence/flowersec-node-native-darwin-x64@7.4.0"
         }
       ]
     },
     {
       "name": "@floegence/flowersec-node-native-linux-arm64-gnu",
-      "SPDXID": "SPDXRef-Package-cc75cef2cbabd4a7b541",
-      "versionInfo": "7.3.1",
+      "SPDXID": "SPDXRef-Package-ab5eb9cfe319a83b02d4",
+      "versionInfo": "7.4.0",
       "downloadLocation": "https://github.com/floegence/flowersec.git",
       "filesAnalyzed": false,
       "licenseConcluded": "MIT",
@@ -93,14 +93,14 @@
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:npm/%40floegence/flowersec-node-native-linux-arm64-gnu@7.3.1"
+          "referenceLocator": "pkg:npm/%40floegence/flowersec-node-native-linux-arm64-gnu@7.4.0"
         }
       ]
     },
     {
       "name": "@floegence/flowersec-node-native-linux-x64-gnu",
-      "SPDXID": "SPDXRef-Package-bc97aea825c65b18ff75",
-      "versionInfo": "7.3.1",
+      "SPDXID": "SPDXRef-Package-2731d9c195d71c5c860f",
+      "versionInfo": "7.4.0",
       "downloadLocation": "https://github.com/floegence/flowersec.git",
       "filesAnalyzed": false,
       "licenseConcluded": "MIT",
@@ -110,7 +110,7 @@
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:npm/%40floegence/flowersec-node-native-linux-x64-gnu@7.3.1"
+          "referenceLocator": "pkg:npm/%40floegence/flowersec-node-native-linux-x64-gnu@7.4.0"
         }
       ]
     },
@@ -255,62 +255,62 @@
     {
       "spdxElementId": "SPDXRef-DOCUMENT",
       "relationshipType": "DESCRIBES",
-      "relatedSpdxElement": "SPDXRef-Package-6ab609fe9ef4a9f42a82"
+      "relatedSpdxElement": "SPDXRef-Package-92f07659fac79fbbd565"
     },
     {
-      "spdxElementId": "SPDXRef-Package-6ab609fe9ef4a9f42a82",
+      "spdxElementId": "SPDXRef-Package-92f07659fac79fbbd565",
       "relationshipType": "DEPENDS_ON",
-      "relatedSpdxElement": "SPDXRef-Package-c21a7ef2dcc2335caff6"
+      "relatedSpdxElement": "SPDXRef-Package-c48761cf65fd6f0dfb3c"
     },
     {
-      "spdxElementId": "SPDXRef-Package-6ab609fe9ef4a9f42a82",
+      "spdxElementId": "SPDXRef-Package-92f07659fac79fbbd565",
       "relationshipType": "DEPENDS_ON",
       "relatedSpdxElement": "SPDXRef-Package-6cdb8b3664bfb0d67b6a"
     },
     {
-      "spdxElementId": "SPDXRef-Package-6ab609fe9ef4a9f42a82",
+      "spdxElementId": "SPDXRef-Package-92f07659fac79fbbd565",
       "relationshipType": "DEPENDS_ON",
       "relatedSpdxElement": "SPDXRef-Package-e0e2cb449dffb239a794"
     },
     {
-      "spdxElementId": "SPDXRef-Package-6ab609fe9ef4a9f42a82",
+      "spdxElementId": "SPDXRef-Package-92f07659fac79fbbd565",
       "relationshipType": "DEPENDS_ON",
       "relatedSpdxElement": "SPDXRef-Package-2e6e3840217975457b7a"
     },
     {
-      "spdxElementId": "SPDXRef-Package-6ab609fe9ef4a9f42a82",
+      "spdxElementId": "SPDXRef-Package-92f07659fac79fbbd565",
       "relationshipType": "DEPENDS_ON",
       "relatedSpdxElement": "SPDXRef-Package-f155265b0db97b607227"
     },
     {
-      "spdxElementId": "SPDXRef-Package-6ab609fe9ef4a9f42a82",
+      "spdxElementId": "SPDXRef-Package-92f07659fac79fbbd565",
       "relationshipType": "DEPENDS_ON",
       "relatedSpdxElement": "SPDXRef-Package-fd6dab6cd42802ee2aef"
     },
     {
-      "spdxElementId": "SPDXRef-Package-6ab609fe9ef4a9f42a82",
+      "spdxElementId": "SPDXRef-Package-92f07659fac79fbbd565",
       "relationshipType": "DEPENDS_ON",
       "relatedSpdxElement": "SPDXRef-Package-c729c455e5fa67c47bfe"
     },
     {
-      "spdxElementId": "SPDXRef-Package-c21a7ef2dcc2335caff6",
+      "spdxElementId": "SPDXRef-Package-c48761cf65fd6f0dfb3c",
       "relationshipType": "DEPENDS_ON",
-      "relatedSpdxElement": "SPDXRef-Package-3bb80636feebad2327c5"
+      "relatedSpdxElement": "SPDXRef-Package-bbf511b96b0f950e464b"
     },
     {
-      "spdxElementId": "SPDXRef-Package-c21a7ef2dcc2335caff6",
+      "spdxElementId": "SPDXRef-Package-c48761cf65fd6f0dfb3c",
       "relationshipType": "DEPENDS_ON",
-      "relatedSpdxElement": "SPDXRef-Package-275d1ae61e66ed1aa769"
+      "relatedSpdxElement": "SPDXRef-Package-b1e6343f529624ddd6a1"
     },
     {
-      "spdxElementId": "SPDXRef-Package-c21a7ef2dcc2335caff6",
+      "spdxElementId": "SPDXRef-Package-c48761cf65fd6f0dfb3c",
       "relationshipType": "DEPENDS_ON",
-      "relatedSpdxElement": "SPDXRef-Package-cc75cef2cbabd4a7b541"
+      "relatedSpdxElement": "SPDXRef-Package-ab5eb9cfe319a83b02d4"
     },
     {
-      "spdxElementId": "SPDXRef-Package-c21a7ef2dcc2335caff6",
+      "spdxElementId": "SPDXRef-Package-c48761cf65fd6f0dfb3c",
       "relationshipType": "DEPENDS_ON",
-      "relatedSpdxElement": "SPDXRef-Package-bc97aea825c65b18ff75"
+      "relatedSpdxElement": "SPDXRef-Package-2731d9c195d71c5c860f"
     },
     {
       "spdxElementId": "SPDXRef-Package-e0e2cb449dffb239a794",
