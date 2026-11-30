@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/protocolv4"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/rpcv4"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/timev4"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/protocolv4"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/rpcv4"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/timev4"
 )
 
 func rpcChannelRuntimeFixture(t *testing.T) (context.Context, [2]*RPCServices, [2]*executorFixture, [2]*bootstrapEndpoint, [2]*RPCChannel, [2][16]byte) {

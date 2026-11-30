@@ -13,8 +13,8 @@ import (
 	"sync/atomic"
 	"testing"
 
-	flowersec "github.com/floegence/flowersec/flowersec-go/v7"
-	"github.com/floegence/flowersec/flowersec-go/v7/controlplane"
+	flowersec "github.com/floegence/flowersec/flowersec-go/v8"
+	"github.com/floegence/flowersec/flowersec-go/v8/controlplane"
 	gorillaws "github.com/gorilla/websocket"
 )
 
@@ -219,7 +219,7 @@ func TestAcceptorPublicSurfaceIsCarrierNeutral(t *testing.T) {
 				continue
 			}
 			switch field.Name {
-			case "AllowedOrigins", "CheckOrigin", "Listeners", "IngressEndpoints", "MaxInboundStreams", "MaxDirectSessions", "RPCFrameLimits", "MaxConcurrentRPCRequests", "Authorize", "Release", "ResolveHandlers", "OnSession":
+			case "AllowedOrigins", "CheckOrigin", "Listeners", "IngressEndpoints", "MaxInboundStreams", "MaxDirectSessions", "RPCFrameLimits", "MaxConcurrentRPCRequests", "Authorize", "Release", "ResolveHandlers", "OnSession", "EnableHybridKeyExchange":
 				continue
 			}
 			t.Fatalf("%s exposes an unexpected implementation field %s", typeOf, field.Name)

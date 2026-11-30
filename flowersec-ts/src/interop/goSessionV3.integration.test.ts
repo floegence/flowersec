@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import { describe, expect, test } from "vitest";
+import { computeSessionContractHashV3, type SessionContractV3 } from "../v3/artifact.js";
 
 import {
   connect,
@@ -25,12 +26,16 @@ describe("TypeScript-Go Flowersec/5 production interoperability", () => {
   test("runs tunnel-role FSB3/FSH3 and Session semantics over Go WSS", async () => {
     await runGoWSSSessionV3("tunnel");
   }, 30_000);
+  test.each(["direct", "tunnel"] as const)("establishes a hybrid %s session and exchanges application data", async path => {
+    await runGoWSSSessionV3(path, false, true);
+  }, 30_000);
 });
 
-async function runGoWSSSessionV3(sessionPath: "direct" | "tunnel", routed = false): Promise<void> {
+async function runGoWSSSessionV3(sessionPath: "direct" | "tunnel", routed = false, hybrid = false): Promise<void> {
   const goRoot = fileURLToPath(new URL("../../../flowersec-go", import.meta.url));
   const peer = spawn("go", [
     "run", "./internal/cmd/ts-session-peer-v3", "--path", sessionPath, "--server-notify",
+    ...(hybrid ? ["--hybrid"] : []),
   ], {
     cwd: goRoot,
     env: { ...process.env, FLOWERSEC_SERVER_PARITY_PEER: "1" },
@@ -45,6 +50,7 @@ async function runGoWSSSessionV3(sessionPath: "direct" | "tunnel", routed = fals
     const fixture = artifactFixture.positive.find((entry) => entry.id === `${sessionPath}-mixed-security`);
     if (fixture === undefined) throw new Error(`${sessionPath} v5 artifact fixture is missing`);
     const raw = JSON.parse(fixture.artifact_json) as {
+      session: SessionContractV3;
       path: {
         role?: 1 | 2;
         candidates: Array<{ carrier: string; url: string; tls: unknown; wire_profile: string }>;
@@ -60,11 +66,15 @@ async function runGoWSSSessionV3(sessionPath: "direct" | "tunnel", routed = fals
     if (routed) logical.port = "1";
     webSocket.url = logical.href;
     raw.path.candidates = [webSocket];
+    if (hybrid) {
+      const contract: SessionContractV3 = {...raw.session, allowed_suites: [3], default_suite: 3};
+      raw.session = {...contract, contract_hash_b64u: computeSessionContractHashV3(contract).hashBase64URL};
+    }
 
     phase = "connect";
     const session = await connect(
       createArtifactLease(parseArtifact(JSON.stringify(raw)), async () => undefined),
-      { origin: "https://client.example", roots: endpoint.ca_pem,
+      { origin: "https://client.example", roots: endpoint.ca_pem, keyExchange: hybrid ? "hybridRequired" : "classic",
         ...(routed ? { connectionPath: { connect: async ({ hostname, port, signal }: { hostname: string; port: number; signal: AbortSignal }) => {
           expect(hostname).toBe(destination.hostname); expect(port).toBe(1);
           return connectTCP({ host: destination.hostname, port: Number(destination.port), signal });
@@ -72,6 +82,7 @@ async function runGoWSSSessionV3(sessionPath: "direct" | "tunnel", routed = fals
       },
     );
     phase = "liveness";
+    expect(session.usesHybridKeyExchange).toBe(hybrid);
     expect(await session.probeLiveness()).toBeGreaterThanOrEqual(0);
 
     phase = "server-notify";

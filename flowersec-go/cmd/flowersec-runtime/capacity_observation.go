@@ -11,7 +11,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/tunnelv3"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/tunnelv3"
 )
 
 func (runtime *runtimeServer) serveWithCapacityInventory(ctx context.Context) error {

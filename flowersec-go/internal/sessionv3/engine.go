@@ -12,9 +12,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/carrier"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/protocolv3"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/rpc"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/carrier"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/protocolv3"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/rpc"
 )
 
 var (
@@ -53,6 +53,7 @@ const (
 // Config binds one endpoint's authenticated artifact and admission state to a
 // carrier-neutral flowersec v5 session handshake.
 type Config struct {
+	EnableHybridKeyExchange        bool
 	Role                           SessionRole
 	Path                           PathKind
 	ChannelID                      string
@@ -292,7 +293,7 @@ func validateEngineConfig(carrierSession carrier.Session, config *Config) error 
 	if config.IdleTimeout < 0 || config.EstablishTimeout <= 0 || config.RekeyPrepareTimeout <= 0 || config.RekeyCompletionTimeout <= 0 {
 		return ErrInvalidConfig
 	}
-	if config.Suite != protocolv3.SuiteChaCha20Poly1305 && config.Suite != protocolv3.SuiteAES256GCM {
+	if config.Suite != protocolv3.SuiteChaCha20Poly1305 && config.Suite != protocolv3.SuiteAES256GCM && config.Suite != protocolv3.SuiteXWing {
 		return ErrInvalidConfig
 	}
 	if config.Path == PathDirect {
@@ -393,7 +394,9 @@ func (s *engineSession) start() {
 }
 
 func (s *engineSession) Path() PathKind { return s.config.Path }
-func (s *engineSession) RPC() RPCPeer   { return s.rpcPeer }
+
+func (s *engineSession) UsesHybridKeyExchange() bool { return s.config.Suite == protocolv3.SuiteXWing }
+func (s *engineSession) RPC() RPCPeer                { return s.rpcPeer }
 
 func (s *engineSession) UnreliableMessages() (UnreliableMessageChannel, error) {
 	if s.unreliable == nil {

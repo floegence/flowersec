@@ -39,6 +39,7 @@ export enum DirectionV3 {
 export enum CipherSuiteV3 {
   ChaCha20Poly1305 = 1,
   AES256GCM = 2,
+  XWing = 3,
 }
 
 export type EpochRootsV3 = Readonly<{
@@ -594,7 +595,7 @@ export function sealRecordWireV3Internal(
   writeInnerRecord(inner, type, payload);
   const nonce = recordNonce(material.noncePrefix, sequence);
   const aad = buildValidatedRecordAAD(h3, logicalStreamID, direction, rawHeader);
-  if (suite === CipherSuiteV3.ChaCha20Poly1305) {
+  if (suite === CipherSuiteV3.ChaCha20Poly1305 || suite === CipherSuiteV3.XWing) {
     chacha20poly1305(material.recordKey, nonce, aad).encrypt(inner, body);
   } else {
     body.set(cipher(suite, material.recordKey, nonce, aad).encrypt(inner));
@@ -653,6 +654,7 @@ function cipher(
 ) {
   switch (suite) {
     case CipherSuiteV3.ChaCha20Poly1305:
+    case CipherSuiteV3.XWing:
       return chacha20poly1305(key, nonce, aad);
     case CipherSuiteV3.AES256GCM:
       return gcm(key, nonce, aad);

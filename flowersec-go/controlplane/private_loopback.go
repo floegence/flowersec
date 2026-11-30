@@ -3,7 +3,7 @@ package controlplane
 import (
 	"slices"
 
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/privateloopbackv1"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/privateloopbackv1"
 )
 
 const PrivateLoopbackProfile = privateloopbackv1.Profile

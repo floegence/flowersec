@@ -12,7 +12,7 @@ let researchTests = ["ApplicationSupport", "ApplicationTests", "CBORSupport", "C
   "SignatureTests", "StrictSignatureTests", "TextSupport", "TextTests", "TimeSupport", "TimeTests",
   "VariantsSupport"].map { "TransportV4\($0).swift" }
 
-// Flowersec release major: 7
+// Flowersec release major: 8
 let package = Package(
   name: "Flowersec",
   platforms: [

@@ -1,6 +1,6 @@
 # Flowersec transport architecture
 
-Flowersec 7 endpoints speak `flowersec/5`. An application obtains an invitation,
+Flowersec 8 endpoints speak `flowersec/5`. An application obtains an invitation,
 opens a session, and uses its RPC or byte stream API. The invitation determines
 whether the connection goes directly to a service or through a tunnel. See the
 [SDK contracts](API_CONTRACT.md) for the public interfaces and the

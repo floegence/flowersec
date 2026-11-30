@@ -185,6 +185,51 @@ impl Artifact {
         Some(Sha256::digest(bytes).into())
     }
 
+    pub(crate) fn matches_key_exchange(&self, mode: crate::KeyExchangeMode) -> bool {
+        let wire = &self.0.wire;
+        let hybrid = mode != crate::KeyExchangeMode::Classic;
+        match &wire.path {
+            PathWireV3::Tunnel { role: 2, .. } => !hybrid,
+            _ => hybrid == (wire.session.default_suite == 3),
+        }
+    }
+
+    pub(crate) fn permits_classic_fallback(&self, next: &Self) -> bool {
+        let before = &self.0.wire;
+        let after = &next.0.wire;
+        let same_peer = match (&before.path, &after.path) {
+            (PathWireV3::Direct { .. }, PathWireV3::Direct { .. }) => true,
+            (
+                PathWireV3::Tunnel {
+                    role: 1,
+                    local_endpoint_instance_id: local,
+                    expected_peer_endpoint_instance_id: peer,
+                    ..
+                },
+                PathWireV3::Tunnel {
+                    role: 1,
+                    local_endpoint_instance_id: next_local,
+                    expected_peer_endpoint_instance_id: next_peer,
+                    ..
+                },
+            ) => {
+                local == next_local
+                    && peer == next_peer
+                    && before.path.rendezvous_group_id() != after.path.rendezvous_group_id()
+            }
+            _ => false,
+        };
+        same_peer
+            && before.session.default_suite == 3
+            && after.session.default_suite != 3
+            && before.session.channel_id == after.session.channel_id
+            && before.session.e2ee_psk_b64u != after.session.e2ee_psk_b64u
+            && before.path.listener_audience() == after.path.listener_audience()
+            && before.scoped == after.scoped
+            && self.credential_lookup_key() != next.credential_lookup_key()
+            && self.candidate_set_hash() == next.candidate_set_hash()
+    }
+
     pub(crate) fn with_controller_candidate_ids(&self, ids: HashSet<String>) -> Self {
         Self(self.0.clone(), Some(Arc::new(ids)))
     }
@@ -218,6 +263,7 @@ impl Artifact {
         let suite = match session.default_suite {
             1 => CipherSuiteV3::ChaCha20Poly1305,
             2 => CipherSuiteV3::Aes256Gcm,
+            3 => CipherSuiteV3::XWing,
             _ => return Err(ArtifactError::Invalid),
         };
         Ok(ConnectionPlanV3 {
@@ -535,7 +581,7 @@ pub(crate) struct PinWireV3 {
     pub(crate) not_after_unix_s: u64,
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 struct ScopeWireV3 {
     scope: String,
@@ -903,10 +949,9 @@ fn validate_session(session: &SessionWireV3) -> Result<(), ArtifactError> {
             .allowed_suites
             .windows(2)
             .all(|pair| pair[0] < pair[1])
-        || !session
-            .allowed_suites
-            .iter()
-            .all(|value| matches!(value, 1 | 2))
+        || !session.allowed_suites.iter().all(|value| {
+            matches!(value, 1 | 2) || (session.allowed_suites.len() == 1 && *value == 3)
+        })
         || !session.allowed_suites.contains(&session.default_suite)
     {
         return Err(ArtifactError::Invalid);

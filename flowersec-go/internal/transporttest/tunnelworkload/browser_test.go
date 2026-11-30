@@ -17,12 +17,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/artifactv3"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/candidatev3"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/carrier/quicbase"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/connectv3"
-	flowersession "github.com/floegence/flowersec/flowersec-go/v7/internal/sessionv3"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/transporttest"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/artifactv3"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/candidatev3"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/carrier/quicbase"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/connectv3"
+	flowersession "github.com/floegence/flowersec/flowersec-go/v8/internal/sessionv3"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/transporttest"
 )
 
 func TestBrowserTunnelTopologiesUseProductionWebTransportBrokerPath(t *testing.T) {

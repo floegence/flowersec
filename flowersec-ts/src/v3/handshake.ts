@@ -3,6 +3,7 @@ import { p256 } from "@noble/curves/nist.js";
 import { expand, extract } from "@noble/hashes/hkdf.js";
 import { hmac } from "@noble/hashes/hmac.js";
 import { sha256 } from "@noble/hashes/sha2.js";
+import { ml_kem768_x25519 as xwing } from "@noble/post-quantum/hybrid.js";
 
 import { base64urlDecode, base64urlEncode } from "../utils/base64url.js";
 import { concatBytes, readU32be, u32be } from "../utils/bin.js";
@@ -21,6 +22,7 @@ export enum HandshakeMessageTypeV3 {
   ClientInit = 1,
   ServerFinished = 2,
   ClientFinished = 3,
+  ServerUnavailable = 4,
 }
 
 export type HandshakeFrameV3 = Readonly<{
@@ -96,7 +98,7 @@ export function parseControlPrefaceV3(raw: Uint8Array): void {
 export function encodeHandshakeFrameV3(type: HandshakeMessageTypeV3, payload: Uint8Array): Uint8Array {
   if (
     type < HandshakeMessageTypeV3.ClientInit ||
-    type > HandshakeMessageTypeV3.ClientFinished ||
+    type > HandshakeMessageTypeV3.ServerUnavailable ||
     payload.length < 1 ||
     payload.length > MAX_HANDSHAKE_PAYLOAD_BYTES
   ) {
@@ -123,7 +125,7 @@ export function decodeHandshakeFrameV3(raw: Uint8Array): HandshakeFrameV3 {
   const length = readU32be(raw, 8);
   if (
     type < HandshakeMessageTypeV3.ClientInit ||
-    type > HandshakeMessageTypeV3.ClientFinished ||
+    type > HandshakeMessageTypeV3.ServerUnavailable ||
     length < 1 || length > MAX_HANDSHAKE_PAYLOAD_BYTES ||
     raw.length !== HANDSHAKE_HEADER_BYTES + length
   ) {
@@ -262,6 +264,10 @@ export function generateEphemeralKeyV3(
   publicKey: Uint8Array;
 }> {
   let privateKey: Uint8Array;
+  if (suite === CipherSuiteV3.XWing) {
+    const { secretKey, publicKey } = xwing.keygen(requireEntropy(entropy, 32));
+    return { privateKey: secretKey, publicKey };
+  }
   if (suite === CipherSuiteV3.ChaCha20Poly1305) {
     privateKey = requireEntropy(entropy, 32);
   } else if (suite === CipherSuiteV3.AES256GCM) {
@@ -322,6 +328,44 @@ export function deriveHandshakePRKV3(psk: Uint8Array, sharedSecret: Uint8Array):
   assertBytes("ECDH shared secret", sharedSecret, 32);
   if (sharedSecret.every((value) => value === 0)) throw new ProtocolV3Error("invalid v5 ECDH shared secret");
   return extract(sha256, sharedSecret, psk);
+}
+
+export function serverKeyShareV3(suite: CipherSuiteV3, clientShare: Uint8Array, entropy: (length: number) => Uint8Array) {
+  if (suite === CipherSuiteV3.XWing) {
+    const { cipherText, sharedSecret } = xwing.encapsulate(clientShare, requireEntropy(entropy, 64));
+    return { publicKey: cipherText, shared: sharedSecret };
+  }
+  const key = generateEphemeralKeyV3(suite, entropy);
+  try {
+    return { publicKey: key.publicKey, shared: computeSharedSecretV3(suite, key.privateKey, clientShare) };
+  } finally {
+    key.privateKey.fill(0);
+  }
+}
+
+export function clientSharedSecretV3(suite: CipherSuiteV3, privateKey: Uint8Array, serverShare: Uint8Array) {
+  return suite === CipherSuiteV3.XWing ? xwing.decapsulate(serverShare, privateKey) : computeSharedSecretV3(suite, privateKey, serverShare);
+}
+
+export function serverUnavailableV3(psk: Uint8Array, h0: Uint8Array, binding: Uint8Array, endpoint: string): Uint8Array {
+  const core = { reason: "hybrid_unavailable", server_admission_binding_b64u: encode32(binding), server_endpoint_instance_id: endpoint, suite: CipherSuiteV3.XWing };
+  const key = expand(sha256, psk, encoder.encode("flowersec v5 server hybrid unavailable"), 32);
+  try {
+    const tag = hmac(sha256, key, concatBytes([h0, lengthPrefixed(encoder.encode(JSON.stringify(core)))]));
+    return encodeCanonicalHandshake(HandshakeMessageTypeV3.ServerUnavailable, { ...core, tag_b64u: encode32(tag) });
+  } finally {
+    key.fill(0);
+  }
+}
+
+export function verifyServerUnavailableV3(raw: Uint8Array, psk: Uint8Array, h0: Uint8Array, expected: HandshakeExpectationsV3): void {
+  const object = decodeCanonicalObject(raw, HandshakeMessageTypeV3.ServerUnavailable, ["reason", "server_admission_binding_b64u", "server_endpoint_instance_id", "suite", "tag_b64u"]);
+  const binding = decode32(object.server_admission_binding_b64u);
+  const endpoint = requireString(object.server_endpoint_instance_id);
+  if (expected.suite !== CipherSuiteV3.XWing || !validAdmissionBinding(expected.path, binding, expected.admissionBinding) ||
+      !validExpectedEndpoint(expected.path, endpoint, expected.expectedEndpointInstanceID) || !bytesEqual(raw, serverUnavailableV3(psk, h0, binding, endpoint))) {
+    throw new ProtocolV3Error("invalid handshake rejection");
+  }
 }
 
 export function computeHandshakeH0V3(controlPrefaceRaw: Uint8Array, clientInitRaw: Uint8Array): Uint8Array {
@@ -428,7 +472,8 @@ function validateClientInit(message: ClientInitV3): void {
   assertBytes("session contract hash", message.sessionContractHash, 32);
   assertBytes("client nonce", message.nonceC, 32);
   assertBytes("client admission binding", message.clientAdmissionBinding, 32);
-  validateEphemeralPublic(message.suite, message.clientEphemeralPublic);
+  if (message.suite === CipherSuiteV3.XWing) assertBytes("X-Wing encapsulation key", message.clientEphemeralPublic, 1216);
+  else validateEphemeralPublic(message.suite, message.clientEphemeralPublic);
 }
 
 function validateServerCore(core: ServerFinishedCoreV3): void {
@@ -443,7 +488,8 @@ function validateServerCore(core: ServerFinishedCoreV3): void {
   assertBytes("session contract hash", core.sessionContractHash, 32);
   assertBytes("server nonce", core.nonceS, 32);
   assertBytes("server admission binding", core.serverAdmissionBinding, 32);
-  validateEphemeralPublic(core.suite, core.serverEphemeralPublic);
+  if (core.suite === CipherSuiteV3.XWing) assertBytes("X-Wing ciphertext", core.serverEphemeralPublic, 1120);
+  else validateEphemeralPublic(core.suite, core.serverEphemeralPublic);
 }
 
 function validateEphemeralPublic(suite: CipherSuiteV3, value: Uint8Array): void {
@@ -508,7 +554,7 @@ function requireInteger(value: unknown, max: number): number {
 }
 
 function requireSuite(value: unknown): CipherSuiteV3 {
-  if (value !== CipherSuiteV3.ChaCha20Poly1305 && value !== CipherSuiteV3.AES256GCM) return invalidSuite();
+  if (value !== CipherSuiteV3.ChaCha20Poly1305 && value !== CipherSuiteV3.AES256GCM && value !== CipherSuiteV3.XWing) return invalidSuite();
   return value;
 }
 

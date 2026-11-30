@@ -1678,7 +1678,9 @@ process.exit(73);
 `);
       assert.equal(fs.existsSync(path.join(root, "toolchains.json")), false);
       assert.equal(fs.existsSync(path.join(root, "scripts/toolchains.mjs")), false);
-      const version = fixture.name === "current tag" ? "7.0.0" : "5.12.0";
+      const version = fixture.name === "current tag"
+        ? JSON.parse(fs.readFileSync(path.join(sourceRoot, "flowersec-ts/package.json"), "utf8")).version
+        : "5.12.0";
       const result = spawnSync(process.execPath, ["scripts/verify-npm-release-consumer.mjs", version], {
         cwd: root,
         encoding: "utf8",

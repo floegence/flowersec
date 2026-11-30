@@ -1,6 +1,6 @@
-# Flowersec 7 protocol security acceptance
+# Flowersec 8 protocol security acceptance
 
-Flowersec 7 endpoints use `flowersec/5`. This gate covers security properties of the standard direct and tunnel profiles, the invitation descriptor exchange, and the boundaries of the explicit HTTP Direct and private-loopback profiles. The [wire contract](TRANSPORT_V5_WIRE.md) and [threat model](THREAT_MODEL.md) define the authenticated projections and trust assumptions.
+Flowersec 8 endpoints use `flowersec/5`. This gate covers security properties of the standard direct and tunnel profiles, the invitation descriptor exchange, and the boundaries of the explicit HTTP Direct and private-loopback profiles. The [wire contract](TRANSPORT_V5_WIRE.md) and [threat model](THREAT_MODEL.md) define the authenticated projections and trust assumptions.
 
 ## Run the gate
 

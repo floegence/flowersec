@@ -27,6 +27,7 @@ export class TransportFailureV3 extends Error {
 }
 
 export type PublicConnectErrorCodeV3 =
+  | "hybrid_unavailable"
   | "tunnel_ingress_mismatch"
   | "artifact_invalid"
   | "expired_artifact"
@@ -56,6 +57,10 @@ export class ConnectErrorV3 extends Error {
     this.retryDisposition = validateRetryDispositionValueV3(disposition);
   }
 
+}
+
+export class VerifiedHybridRefusalV3 extends ConnectErrorV3 {
+  constructor() { super("hybrid_unavailable", { kind: "terminal" }); }
 }
 
 export type TransportSecuritySnapshotV3 =

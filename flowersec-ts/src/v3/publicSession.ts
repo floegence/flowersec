@@ -59,6 +59,7 @@ export function projectSessionV3(session: InternalSessionV3): SessionV3 {
   };
   void session.termination.then(finishTermination, finishTermination);
   const projected: SessionV3 = Object.freeze({
+    usesHybridKeyExchange: session.usesHybridKeyExchange === true,
     rpc,
     ...(unreliable === undefined ? {} : { unreliableMessages: unreliable }),
     async openStream(kind: string, options?: StreamOpenOptionsV3): Promise<ByteStreamV3> {

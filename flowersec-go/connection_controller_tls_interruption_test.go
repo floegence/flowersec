@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/floegence/flowersec/flowersec-go/v7/controlplane"
+	"github.com/floegence/flowersec/flowersec-go/v8/controlplane"
 )
 
 func TestConnectionControllerRetriesTLSInterruptionAfterDisconnect(t *testing.T) {

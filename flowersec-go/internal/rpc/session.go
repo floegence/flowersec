@@ -13,9 +13,9 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/defaults"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/framing/jsonframe"
-	rpcv1 "github.com/floegence/flowersec/flowersec-go/v7/internal/rpcwire"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/defaults"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/framing/jsonframe"
+	rpcv1 "github.com/floegence/flowersec/flowersec-go/v8/internal/rpcwire"
 )
 
 const maxInvalidJSONFrames = 3

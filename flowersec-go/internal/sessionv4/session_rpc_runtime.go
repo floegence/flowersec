@@ -5,7 +5,7 @@ import (
 	"crypto/sha256"
 	"errors"
 
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/cryptov4"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/cryptov4"
 )
 
 // run owns the admitted Session initializer/supervisor. Each channel runs on

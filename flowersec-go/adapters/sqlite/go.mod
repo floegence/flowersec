@@ -1,14 +1,15 @@
-module github.com/floegence/flowersec/flowersec-go/adapters/sqlite/v7
+module github.com/floegence/flowersec/flowersec-go/adapters/sqlite/v8
 
 go 1.27.1
 
 require (
-	github.com/floegence/flowersec/flowersec-go/v7 v7.5.0
+	github.com/floegence/flowersec/flowersec-go/v8 v8.0.0
 	github.com/gorilla/websocket v1.5.3
 	modernc.org/sqlite v1.60.1
 )
 
 require (
+	github.com/cloudflare/circl v1.6.5 // indirect
 	github.com/dunglas/httpsfv v1.1.1 // indirect
 	github.com/dustin/go-humanize v1.1.0 // indirect
 	github.com/flynn/noise v1.1.0 // indirect
@@ -30,4 +31,4 @@ require (
 	modernc.org/memory v1.12.1 // indirect
 )
 
-replace github.com/floegence/flowersec/flowersec-go/v7 => ../..
+replace github.com/floegence/flowersec/flowersec-go/v8 => ../..

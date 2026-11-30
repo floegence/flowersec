@@ -9,10 +9,10 @@ import (
 	"sync"
 	"unsafe"
 
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/ledgerv4"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/protocolv4"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/resourcev4"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/timev4"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/ledgerv4"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/protocolv4"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/resourcev4"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/timev4"
 )
 
 // DurableExecutionConfig admits the finite live adapter, not another business

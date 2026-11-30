@@ -16,13 +16,13 @@ import (
 	"strings"
 	"time"
 
-	websocketadmission "github.com/floegence/flowersec/flowersec-go/v7/internal/admissionv3/websocket"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/artifactv3"
-	carrierws "github.com/floegence/flowersec/flowersec-go/v7/internal/carrier/websocketv3"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/protocolv3"
-	internalrpc "github.com/floegence/flowersec/flowersec-go/v7/internal/rpc"
-	rpcwire "github.com/floegence/flowersec/flowersec-go/v7/internal/rpcwire"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/sessionv3"
+	websocketadmission "github.com/floegence/flowersec/flowersec-go/v8/internal/admissionv3/websocket"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/artifactv3"
+	carrierws "github.com/floegence/flowersec/flowersec-go/v8/internal/carrier/websocketv3"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/protocolv3"
+	internalrpc "github.com/floegence/flowersec/flowersec-go/v8/internal/rpc"
+	rpcwire "github.com/floegence/flowersec/flowersec-go/v8/internal/rpcwire"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/sessionv3"
 	"github.com/gorilla/websocket"
 )
 
@@ -30,6 +30,8 @@ type endpoint struct {
 	URL   string `json:"url"`
 	CAPEM string `json:"ca_pem"`
 }
+
+var hybrid = flag.Bool("hybrid", false, "require the X-Wing session suite")
 
 func main() {
 	pathFlag := flag.String("path", "direct", "carrier path: direct or tunnel")
@@ -139,7 +141,8 @@ func serveSession(
 		})
 	}
 	established, err := sessionv3.Establish(ctx, transport, sessionv3.Config{
-		Role: sessionv3.RoleServer, Path: sessionPath,
+		EnableHybridKeyExchange: *hybrid,
+		Role:                    sessionv3.RoleServer, Path: sessionPath,
 		ChannelID: contract.ChannelID, SessionContractHash: contract.ContractHash,
 		Suite: protocolv3.Suite(contract.DefaultSuite), PSK: contract.E2EEPSK,
 		MaxInboundStreams:      contract.MaxInboundStreams,
@@ -220,6 +223,10 @@ func interopContract() artifactv3.SessionContract {
 	}
 	for index := range contract.E2EEPSK {
 		contract.E2EEPSK[index] = byte(index + 1)
+	}
+	if *hybrid {
+		contract.DefaultSuite = uint16(protocolv3.SuiteXWing)
+		contract.AllowedSuites = []uint16{contract.DefaultSuite}
 	}
 	hash, _, err := artifactv3.ComputeSessionContractHash(contract)
 	must(err)

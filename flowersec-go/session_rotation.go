@@ -7,9 +7,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/artifactv3"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/protocolv3"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/sessionv3"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/artifactv3"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/protocolv3"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/sessionv3"
 )
 
 type SessionRotationOptions struct {
@@ -73,11 +73,27 @@ func (rotation *managedRotation) accepts(artifact *artifactv3.Artifact) bool {
 	if current.lookup == "" {
 		return true
 	}
+	return current.canReplaceWith(next)
+}
+
+func (current rotationBinding) canReplaceWith(next rotationBinding) bool {
 	if current.lookup == next.lookup || (next.kind == artifactv3.PathTunnel && current.group == next.group) {
 		return false
 	}
 	current.lookup, current.group = next.lookup, next.group
 	return current == next
+}
+
+func validHybridFallback(previous, next *artifactv3.Artifact) bool {
+	if previous == nil || next == nil || previous.Session.DefaultSuite != uint16(protocolv3.SuiteXWing) || next.Session.DefaultSuite == uint16(protocolv3.SuiteXWing) || previous.Session.E2EEPSK == next.Session.E2EEPSK || !generationBinding(previous).canReplaceWith(generationBinding(next)) {
+		return false
+	}
+	_, _, before, err := artifactv3.CanonicalizeCandidates(previous.Path.Kind, previous.Path.Candidates)
+	if err != nil {
+		return false
+	}
+	_, _, after, err := artifactv3.CanonicalizeCandidates(next.Path.Kind, next.Path.Candidates)
+	return err == nil && before == after
 }
 
 func (rotation *managedRotation) waitForReplacement(ctx context.Context, current Session) bool {

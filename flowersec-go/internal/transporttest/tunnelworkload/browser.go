@@ -22,17 +22,17 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/artifactv3"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/carrier"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/carrier/quicbase"
-	carrierwt "github.com/floegence/flowersec/flowersec-go/v7/internal/carrier/webtransportv3"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/connectv3"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/protocolv3"
-	internalrpc "github.com/floegence/flowersec/flowersec-go/v7/internal/rpc"
-	rpcv1 "github.com/floegence/flowersec/flowersec-go/v7/internal/rpcwire"
-	flowersession "github.com/floegence/flowersec/flowersec-go/v7/internal/sessionv3"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/transporttest"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/tunnelv3"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/artifactv3"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/carrier"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/carrier/quicbase"
+	carrierwt "github.com/floegence/flowersec/flowersec-go/v8/internal/carrier/webtransportv3"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/connectv3"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/protocolv3"
+	internalrpc "github.com/floegence/flowersec/flowersec-go/v8/internal/rpc"
+	rpcv1 "github.com/floegence/flowersec/flowersec-go/v8/internal/rpcwire"
+	flowersession "github.com/floegence/flowersec/flowersec-go/v8/internal/sessionv3"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/transporttest"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/tunnelv3"
 )
 
 // BrowserTopology identifies a Chromium WebTransport leg paired with one Go

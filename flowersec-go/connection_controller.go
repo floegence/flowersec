@@ -8,9 +8,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/artifactv3"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/defaults"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/sessionv3"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/artifactv3"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/defaults"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/sessionv3"
 )
 
 var (
@@ -75,6 +75,11 @@ func realControllerClock() controllerClock {
 // attempt. A bare ArtifactLease cannot construct a ConnectionController.
 type ArtifactSource interface {
 	Acquire(context.Context) (ArtifactLease, *ArtifactSourceError)
+}
+
+type KeyExchangeArtifactSource interface {
+	ArtifactSource
+	AcquireForKeyExchange(context.Context, KeyExchangeMode) (ArtifactLease, *ArtifactSourceError)
 }
 
 // ArtifactSourceError carries the source-owned structured retry decision.
@@ -551,7 +556,7 @@ type controllerSourceAcquireResult struct {
 // linearization point. A cancellation winner keeps ownership of any late
 // lease, drains the source result, and performs the only legal claim/retire
 // cleanup before the scheduler can finish closing.
-func (controller *ConnectionController) acquire(ctx context.Context, attempt uint64) (ArtifactLease, *ArtifactSourceError, bool) {
+func (controller *ConnectionController) acquire(ctx context.Context, attempt uint64, mode KeyExchangeMode) (ArtifactLease, *ArtifactSourceError, bool) {
 	result := make(chan controllerSourceAcquireResult, 1)
 	var gate atomic.Uint32 // 0 pending, 1 delivered, 2 cancellation
 	go func() {
@@ -578,7 +583,11 @@ func (controller *ConnectionController) acquire(ctx context.Context, attempt uin
 					acquired.failure = NewTerminalArtifactSourceError(ErrInvalidArtifact)
 				}
 			}()
-			acquired.lease, acquired.failure = controller.source.Acquire(ctx)
+			if source, ok := controller.source.(KeyExchangeArtifactSource); ok {
+				acquired.lease, acquired.failure = source.AcquireForKeyExchange(ctx, mode)
+			} else {
+				acquired.lease, acquired.failure = controller.source.Acquire(ctx)
+			}
 		}()
 		if gate.CompareAndSwap(0, 1) {
 			result <- acquired
@@ -618,6 +627,14 @@ func (controller *ConnectionController) run(ctx context.Context) {
 	}
 
 	cycle := newControllerCycle()
+	var fallbackFrom *artifactv3.Artifact
+	var fallbackDeadline time.Time
+	var cancelFallback context.CancelFunc
+	defer func() {
+		if cancelFallback != nil {
+			cancelFallback()
+		}
+	}()
 	for {
 		if ctx.Err() != nil || controller.isClosing() {
 			controller.finishClosed()
@@ -632,11 +649,45 @@ func (controller *ConnectionController) run(ctx context.Context) {
 			return
 		}
 		nextAttempt := saturatingControllerIncrement(cycle.attempts)
-		lease, sourceFailure, admitted := controller.acquire(ctx, nextAttempt)
+		options := controller.options
+		requestMode := options.KeyExchange
+		if requestMode == KeyExchangeHybridPreferred {
+			requestMode = KeyExchangeHybridRequired
+		}
+		attemptCtx := ctx
+		cancelAttempt := func() {}
+		if fallbackFrom != nil {
+			options.KeyExchange, requestMode = KeyExchangeClassic, KeyExchangeClassic
+			attemptCtx, cancelAttempt = context.WithDeadline(ctx, fallbackDeadline)
+			cancelFallback = cancelAttempt
+		} else if options.KeyExchange == KeyExchangeHybridPreferred {
+			budget := options.ConnectTimeout
+			if budget == 0 {
+				budget = defaults.ConnectTimeout
+			}
+			fallbackDeadline = time.Now().Add(budget)
+		}
+		lease, sourceFailure, admitted := controller.acquire(attemptCtx, nextAttempt, requestMode)
+		if fallbackFrom != nil {
+			if ctx.Err() != nil || controller.isClosing() {
+				if abandoned, ok := lease.claimArtifact(); ok {
+					_ = abandoned.retire(ctx)
+				}
+				controller.finishClosed()
+				return
+			}
+			if sourceFailure != nil || attemptCtx.Err() != nil || !validHybridFallback(fallbackFrom, lease.artifact.value) {
+				if abandoned, ok := lease.claimArtifact(); ok {
+					_ = abandoned.retire(ctx)
+				}
+				controller.fail(ConnectionFailureArtifact, &ConnectError{code: ConnectArtifactInvalid}, terminalDisposition())
+				return
+			}
+		}
 		if admitted {
 			cycle.attempts = nextAttempt
 		}
-		if lease.present() && !hasTunnelEndpoint(lease, controller.options.TunnelEndpoint) {
+		if lease.present() && (!hasTunnelEndpoint(lease, options.TunnelEndpoint) || !matchesKeyExchange(lease, options)) {
 			if ctx.Err() != nil || controller.isClosing() {
 				controller.finishClosed()
 				return
@@ -692,6 +743,10 @@ func (controller *ConnectionController) run(ctx context.Context) {
 		}
 		if claimed.lease.artifact.value.Session.InitExpireAtUnixSeconds <= controller.clock.wallNow().Unix() {
 			_ = claimed.retire(ctx)
+			if fallbackFrom != nil {
+				controller.fail(ConnectionFailureConnect, &ConnectError{code: ConnectExpired}, terminalDisposition())
+				return
+			}
 			cycle.consecutiveFailures = saturatingControllerIncrement(cycle.consecutiveFailures)
 			cycle.lastFailure = &ConnectError{code: ConnectExpired}
 			cycle.lastFailurePhase = ConnectionFailureConnect
@@ -714,19 +769,21 @@ func (controller *ConnectionController) run(ctx context.Context) {
 		var session Session
 		var outcome controllerConnectOutcome
 		if controller.connect != nil {
-			session, outcome.err = controller.connect(ctx, claimed.lease, controller.options)
+			session, outcome.err = controller.connect(attemptCtx, claimed.lease, options)
 			outcome.spendStarted = claimed.spendStarted()
 			if outcome.err != nil && !outcome.spendStarted {
 				_ = claimed.retire(ctx)
 			}
 		} else if controller.connectDetailed != nil {
-			session, outcome = controller.connectDetailed(ctx, claimed, controller.options, allowed)
+			session, outcome = controller.connectDetailed(attemptCtx, claimed, options, allowed)
 			if outcome.err != nil && !outcome.spendStarted {
 				_ = claimed.retire(ctx)
 			}
 		} else {
-			session, outcome = connectForController(ctx, claimed, controller.options, allowed)
+			session, outcome = connectForController(attemptCtx, claimed, options, allowed)
 		}
+		cancelAttempt()
+		cancelFallback = nil
 		if ctx.Err() != nil {
 			if session != nil {
 				_ = session.Close()
@@ -739,6 +796,16 @@ func (controller *ConnectionController) run(ctx context.Context) {
 			cycle.lastFailure = outcome.err
 			cycle.lastFailurePhase = ConnectionFailureConnect
 			code := connectErrorCode(outcome.err)
+			if fallbackFrom != nil || code == ConnectHybridUnavailable {
+				_, supportsFresh := controller.source.(KeyExchangeArtifactSource)
+				if fallbackFrom == nil && outcome.verifiedHybridRefusal && supportsFresh && options.KeyExchange == KeyExchangeHybridPreferred && outcome.spendStarted && time.Now().Before(fallbackDeadline) {
+					fallbackFrom = claimed.lease.artifact.value
+					cycle.mode = controllerAcquirePrimary
+					continue
+				}
+				controller.fail(ConnectionFailureConnect, outcome.err, terminalDisposition())
+				return
+			}
 			// The mandatory race-end expiry check is authoritative over any
 			// candidate diagnostic collected before that boundary. In particular,
 			// stale TLS diagnostics cannot turn an expired artifact into a policy
@@ -791,6 +858,7 @@ func (controller *ConnectionController) run(ctx context.Context) {
 		}
 
 		cycle = newControllerCycle()
+		fallbackFrom = nil
 		if controller.rotation != nil && controller.rotation.options.Ready != nil {
 			if err := controller.rotation.options.Ready(ctx, session); err != nil {
 				_ = session.Close()

@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/floegence/flowersec/flowersec-go/v7/egress"
+	"github.com/floegence/flowersec/flowersec-go/v8/egress"
 )
 
 func TestConnectorExplicitHTTPSProxy(t *testing.T) {

@@ -11,14 +11,14 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/artifactv3"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/carrier"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/fserrors"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/protocolv3"
-	internalrpc "github.com/floegence/flowersec/flowersec-go/v7/internal/rpc"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/runtimev3"
-	session "github.com/floegence/flowersec/flowersec-go/v7/internal/sessionv3"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/transportsecurity"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/artifactv3"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/carrier"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/fserrors"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/protocolv3"
+	internalrpc "github.com/floegence/flowersec/flowersec-go/v8/internal/rpc"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/runtimev3"
+	session "github.com/floegence/flowersec/flowersec-go/v8/internal/sessionv3"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/transportsecurity"
 )
 
 var (
@@ -103,6 +103,7 @@ type ArtifactLease struct {
 }
 
 type Connector struct {
+	hybridResponder   bool
 	lease             ArtifactLease
 	factory           CandidateFactory
 	state             atomic.Uint32
@@ -116,6 +117,10 @@ type Connector struct {
 }
 
 type ConnectorOption func(*Connector)
+
+func WithHybridResponder(enabled bool) ConnectorOption {
+	return func(connector *Connector) { connector.hybridResponder = enabled }
+}
 
 // WithConnectorClock supplies the wall clock used for the signed artifact
 // initiation deadline. It is primarily useful for deterministic integration
@@ -431,6 +436,7 @@ func (connector *Connector) sessionConfig(rawFSB3 []byte) session.Config {
 		}
 	}
 	return session.Config{
+		EnableHybridKeyExchange:        connector.hybridResponder,
 		Role:                           role,
 		Path:                           path,
 		ChannelID:                      artifact.Session.ChannelID,

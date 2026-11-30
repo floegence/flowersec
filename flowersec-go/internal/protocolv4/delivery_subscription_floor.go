@@ -4,7 +4,7 @@ import (
 	"sync"
 	"unsafe"
 
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/resourcev4"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/resourcev4"
 )
 
 // DeliverySubscriptionFloor is the original short-result namespace promise.

@@ -6,11 +6,11 @@ import (
 	"sync"
 	"unsafe"
 
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/carrierv4/websocket"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/cryptov4"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/resourcev4"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/sessionv4"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/timev4"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/carrierv4/websocket"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/cryptov4"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/resourcev4"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/sessionv4"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/timev4"
 )
 
 // WebSocketAcceptedConfig is captured before the original HTTP callback starts

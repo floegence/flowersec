@@ -12,7 +12,10 @@ import {
   retireArtifactLeaseV3,
   type ArtifactLeaseV3,
   type ClaimedArtifactLeaseV3,
+  type KeyExchangeMode,
 } from "./artifactLease.js";
+import { canonicalizeJCSV3, type JCSValue } from "./jcs.js";
+import { SDK_DEFAULTS } from "../defaults.js";
 import {
   ControllerCycleStateV3,
   ControllerRetryWaitV3,
@@ -26,6 +29,7 @@ import {
 } from "./controller.js";
 import {
   ConnectErrorV3,
+  VerifiedHybridRefusalV3,
   TransportFailureV3,
   validateRetryDispositionV3,
   type RetryDispositionV3,
@@ -46,6 +50,7 @@ const ARTIFACT_SOURCE_FAILURE_CODES_V3 = new Set([
 ]);
 
 export type ArtifactSourceV3 = Readonly<{
+  acquireForKeyExchange?(mode: "classic" | "hybridRequired", options: Readonly<{ signal: AbortSignal }>): Promise<ArtifactSourceResultV3>;
   acquire(options: Readonly<{
     signal: AbortSignal;
   }>): Promise<ArtifactSourceResultV3>;
@@ -135,6 +140,8 @@ export interface RotationDriver<Session> {
 }
 
 export type ConnectionControllerOptionsV3 = Readonly<{
+  keyExchange?: KeyExchangeMode;
+  connectTimeoutMs?: number;
   tunnelIngressURL?: string;
   maximumAttempts?: number;
   clock?: ControllerClockV3;
@@ -169,6 +176,8 @@ export class ConnectionControllerV3<Session extends ManagedSessionV3 = ManagedSe
   readonly #source: ArtifactSourceV3;
   readonly #connector: LeaseConnectorV3<Session>;
   readonly #maximumAttempts: number;
+  readonly #keyExchange: KeyExchangeMode;
+  readonly #connectTimeout: number;
   readonly #tunnelIngressURL: string | undefined;
   readonly #nowUnixSeconds: () => number;
   readonly #retry: ControllerRetryWaitV3;
@@ -201,6 +210,11 @@ export class ConnectionControllerV3<Session extends ManagedSessionV3 = ManagedSe
     this.#source = source;
     this.#connector = connector;
     this.#maximumAttempts = maximumAttempts;
+    this.#keyExchange = options.keyExchange ?? "classic";
+    if (!["classic", "hybridRequired", "hybridPreferred"].includes(this.#keyExchange)) {
+      throw new TypeError("Unsupported Flowersec key exchange mode");
+    }
+    this.#connectTimeout = options.connectTimeoutMs ?? SDK_DEFAULTS.transport.connectTimeoutMs;
     this.#tunnelIngressURL = options.tunnelIngressURL;
     this.#cycle = new ControllerCycleStateV3(maximumAttempts);
     this.#nowUnixSeconds = options.nowUnixSeconds ?? (() => Math.floor(Date.now() / 1_000));
@@ -333,6 +347,7 @@ export class ConnectionControllerV3<Session extends ManagedSessionV3 = ManagedSe
   }
 
   async #run(): Promise<void> {
+    let fallback: { from: ArtifactV3; deadline: number } | undefined;
     let next: "primary" | "replacement" = "primary";
     let pendingDisposition: RetryDispositionV3 | undefined;
     let replacementContext: Readonly<{
@@ -377,7 +392,12 @@ export class ConnectionControllerV3<Session extends ManagedSessionV3 = ManagedSe
         this.#forceTerminalDisposition();
         return;
       }
-      const acquisition = await this.#acquire();
+      const deadline = fallback?.deadline ?? performance.now() + this.#connectTimeout;
+      const mode = fallback || this.#keyExchange === "classic" ? "classic" : "hybridRequired";
+      const signal = fallback
+        ? AbortSignal.any([this.#lifetime.signal, AbortSignal.timeout(Math.max(0, Math.ceil(deadline - performance.now())))])
+        : this.#lifetime.signal;
+      const acquisition = await this.#acquire(mode, signal);
       if (this.#lifetime.signal.aborted) {
         if (acquisition.kind === "lease") await this.#claimAndRetire(acquisition.lease);
         return;
@@ -385,7 +405,8 @@ export class ConnectionControllerV3<Session extends ManagedSessionV3 = ManagedSe
       if (acquisition.kind === "failure") {
         const error = sourceFailure(acquisition);
         const ordinal = this.#cycle.recordFailedAcquisitionOrLease();
-        this.#recordFailure("artifact", error.code, error.retryDisposition);
+        this.#recordFailure("artifact", error.code, fallback ? {kind: "terminal"} : error.retryDisposition);
+        if (fallback) return;
         if (error.retryDisposition.kind === "terminal" || this.#attemptBudgetExhausted()) return;
         pendingDisposition = error.retryDisposition;
         void ordinal;
@@ -394,7 +415,7 @@ export class ConnectionControllerV3<Session extends ManagedSessionV3 = ManagedSe
 
       let claim: ClaimedArtifactLeaseV3;
       try {
-        claim = claimConnectionLeaseV3(acquisition.lease, this.#tunnelIngressURL);
+        claim = claimConnectionLeaseV3(acquisition.lease, this.#tunnelIngressURL, mode);
       } catch (error) {
         this.#cycle.recordFailedAcquisitionOrLease();
         if (error instanceof ConnectErrorV3) this.#recordFailure("connect", error.code, error.retryDisposition);
@@ -412,6 +433,7 @@ export class ConnectionControllerV3<Session extends ManagedSessionV3 = ManagedSe
       let allCandidates: readonly CanonicalArtifactCandidateV3[];
       try {
         validateArtifactV3(artifact);
+        if (fallback && (performance.now() >= deadline || !validClassicReplacement(fallback.from, artifact))) throw new TypeError("invalid fallback grant");
         this.#rotation?.accept(artifact);
         allCandidates = canonicalizeCandidatesV3(artifact.path.kind, artifact.path.candidates).candidates;
       } catch {
@@ -426,8 +448,9 @@ export class ConnectionControllerV3<Session extends ManagedSessionV3 = ManagedSe
       } catch {
         await retireArtifactLeaseV3(claim);
         this.#cycle.recordFailedAcquisitionOrLease();
-        const error = new ConnectErrorV3("expired_artifact", { kind: "retryable" });
+        const error = new ConnectErrorV3("expired_artifact", { kind: fallback ? "terminal" : "retryable" });
         this.#recordFailure("connect", error.code, error.retryDisposition);
+        if (fallback) return;
         if (this.#attemptBudgetExhausted()) return;
         next = "primary";
         replacementContext = undefined;
@@ -462,7 +485,7 @@ export class ConnectionControllerV3<Session extends ManagedSessionV3 = ManagedSe
           artifact,
           candidates,
           claim,
-          signal: this.#lifetime.signal,
+          signal,
           capability,
           assertArtifactFresh: () => this.#assertArtifactFresh(artifact),
         });
@@ -493,6 +516,7 @@ export class ConnectionControllerV3<Session extends ManagedSessionV3 = ManagedSe
       }
 
       if (result.kind === "established") {
+        fallback = undefined;
         if (artifactLeaseStateV3(claim) !== "consumed") {
           if (artifactLeaseStateV3(claim) === "claimed") await retireArtifactLeaseV3(claim);
           this.#cycle.recordFailedAcquisitionOrLease();
@@ -538,6 +562,13 @@ export class ConnectionControllerV3<Session extends ManagedSessionV3 = ManagedSe
         continue;
       }
 
+      if (fallback) {
+        if (artifactLeaseStateV3(claim) === "claimed") await retireArtifactLeaseV3(claim);
+        this.#cycle.recordFailedAcquisitionOrLease();
+        const failure = result.kind === "candidate_failures" ? aggregateCandidateFailuresV3(result.failures, false) : result.error;
+        this.#recordFailure("connect", failure === "policy_refresh" ? "transport_security_failed" : failure.code, {kind: "terminal"});
+        return;
+      }
       if (result.kind === "pre_spend_failure") {
         if (artifactLeaseStateV3(claim) !== "claimed") {
           this.#cycle.recordFailedAcquisitionOrLease();
@@ -568,6 +599,14 @@ export class ConnectionControllerV3<Session extends ManagedSessionV3 = ManagedSe
           };
         }
         this.#cycle.recordFailedAcquisitionOrLease();
+        if (this.#keyExchange === "hybridPreferred" && this.#source.acquireForKeyExchange &&
+            postSpendResult.error instanceof VerifiedHybridRefusalV3 && performance.now() < deadline &&
+            !this.#attemptBudgetExhausted()) {
+          fallback = { from: artifact, deadline };
+          next = "primary";
+          replacementContext = undefined;
+          continue;
+        }
         this.#recordFailure("connect", postSpendResult.error.code, postSpendResult.error.retryDisposition);
         if (postSpendResult.error.retryDisposition.kind === "terminal" || this.#attemptBudgetExhausted()) return;
         next = "primary";
@@ -619,8 +658,8 @@ export class ConnectionControllerV3<Session extends ManagedSessionV3 = ManagedSe
     }
   }
 
-  async #acquire(): Promise<ArtifactSourceResultV3> {
-    const acquisition = new SourceAcquisitionRaceV3(this.#source, this.#lifetime.signal);
+  async #acquire(mode: "classic" | "hybridRequired", signal: AbortSignal): Promise<ArtifactSourceResultV3> {
+    const acquisition = new SourceAcquisitionRaceV3(this.#source, signal, mode);
     let deliveredLeaseSnapshot: ArtifactLeaseV3 | undefined;
     try {
       const result = await acquisition.value();
@@ -773,7 +812,7 @@ class SourceAcquisitionRaceV3 {
   readonly #signal: AbortSignal;
   readonly #abort: () => void;
 
-  constructor(source: ArtifactSourceV3, signal: AbortSignal) {
+  constructor(source: ArtifactSourceV3, signal: AbortSignal, mode: "classic" | "hybridRequired") {
     this.#signal = signal;
     this.#settled = new Promise((resolve, reject) => {
       this.#resolveSettled = resolve;
@@ -782,7 +821,7 @@ class SourceAcquisitionRaceV3 {
     try {
       // Invoke the source before returning so a synchronous close cannot abort
       // before the source has installed its own cancellation observer.
-      this.#sourcePromise = Promise.resolve(source.acquire({ signal }));
+      this.#sourcePromise = Promise.resolve(source.acquireForKeyExchange ? source.acquireForKeyExchange(mode, {signal}) : source.acquire({signal}));
     } catch (error) {
       this.#sourcePromise = Promise.reject(error);
     }
@@ -856,6 +895,7 @@ const LEASE_ATTEMPT_RESULT_KINDS_V3 = new Set([
   "post_spend_failure",
 ]);
 const CONNECT_ERROR_CODES_V3 = new Set([
+  "hybrid_unavailable",
   "tunnel_ingress_mismatch",
   "artifact_invalid",
   "expired_artifact",
@@ -910,11 +950,23 @@ function normalizeLeaseAttemptResultV3<Session extends ManagedSessionV3>(
     if (!hasExactOwnKeys(value, ["kind", "error"])) return undefined;
     const error = Reflect.get(value, "error");
     if (!(error instanceof ConnectErrorV3) || !CONNECT_ERROR_CODES_V3.has(error.code)) return undefined;
-    const normalizedError = new ConnectErrorV3(error.code, validateRetryDispositionV3(error.retryDisposition));
+    const normalizedError = error instanceof VerifiedHybridRefusalV3 ? new VerifiedHybridRefusalV3() : new ConnectErrorV3(error.code, validateRetryDispositionV3(error.retryDisposition));
     return Object.freeze({ kind, error: normalizedError }) as LeaseAttemptResultV3<Session>;
   } catch {
     return undefined;
   }
+}
+
+function validClassicReplacement(previous: ArtifactV3, next: ArtifactV3): boolean {
+  const before = previous.path, after = next.path;
+  if (previous.session.default_suite !== 3 || next.session.default_suite === 3 ||
+      previous.session.channel_id !== next.session.channel_id || previous.session.e2ee_psk_b64u === next.session.e2ee_psk_b64u ||
+      before.listener_audience !== after.listener_audience || canonicalizeJCSV3(previous.scoped as JCSValue) !== canonicalizeJCSV3(next.scoped as JCSValue) ||
+      canonicalizeCandidatesV3(before.kind, before.candidates).hashBase64URL !== canonicalizeCandidatesV3(after.kind, after.candidates).hashBase64URL) return false;
+  if (before.kind === "direct") return after.kind === "direct" && before.routing_token !== after.routing_token;
+  return after.kind === "tunnel" && before.role === 1 && after.role === 1 && before.token !== after.token &&
+    before.rendezvous_group_id !== after.rendezvous_group_id && before.local_endpoint_instance_id === after.local_endpoint_instance_id &&
+    before.expected_peer_endpoint_instance_id === after.expected_peer_endpoint_instance_id;
 }
 
 function isManagedSessionV3(value: unknown): value is ManagedSessionV3 {

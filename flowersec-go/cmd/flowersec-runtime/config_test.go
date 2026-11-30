@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/admissionv3"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/admissionv3"
 )
 
 func TestDecodeConfigAppliesBoundedDefaults(t *testing.T) {

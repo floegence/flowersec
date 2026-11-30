@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/floegence/flowersec/flowersec-go/v7/controlplane"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/carrier"
+	"github.com/floegence/flowersec/flowersec-go/v8/controlplane"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/carrier"
 )
 
 func TestTunnelRuntimeServeWaitsForAcceptedNativeSessions(t *testing.T) {

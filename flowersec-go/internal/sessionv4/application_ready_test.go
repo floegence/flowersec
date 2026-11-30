@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/cryptov4"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/resourcev4"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/cryptov4"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/resourcev4"
 )
 
 func readyExecutorFixture(t *testing.T, ready, residentReady uint32) *executorFixture {

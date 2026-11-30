@@ -13,9 +13,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/carrierv4/numeric"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/protocolv4"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/resourcev4"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/carrierv4/numeric"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/protocolv4"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/resourcev4"
 	ws "github.com/gorilla/websocket"
 )
 

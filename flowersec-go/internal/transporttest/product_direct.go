@@ -21,19 +21,19 @@ import (
 	"sync/atomic"
 	"time"
 
-	flowersec "github.com/floegence/flowersec/flowersec-go/v7"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/admissionv3"
-	websocketadmission "github.com/floegence/flowersec/flowersec-go/v7/internal/admissionv3/websocket"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/artifactv3"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/carrier"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/carrier/quicbase"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/carrier/rawquicv3"
-	carrierwsv3 "github.com/floegence/flowersec/flowersec-go/v7/internal/carrier/websocketv3"
-	carrierwtv3 "github.com/floegence/flowersec/flowersec-go/v7/internal/carrier/webtransportv3"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/protocolv3"
-	internalrpc "github.com/floegence/flowersec/flowersec-go/v7/internal/rpc"
-	rpcv1 "github.com/floegence/flowersec/flowersec-go/v7/internal/rpcwire"
-	flowersessionv3 "github.com/floegence/flowersec/flowersec-go/v7/internal/sessionv3"
+	flowersec "github.com/floegence/flowersec/flowersec-go/v8"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/admissionv3"
+	websocketadmission "github.com/floegence/flowersec/flowersec-go/v8/internal/admissionv3/websocket"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/artifactv3"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/carrier"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/carrier/quicbase"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/carrier/rawquicv3"
+	carrierwsv3 "github.com/floegence/flowersec/flowersec-go/v8/internal/carrier/websocketv3"
+	carrierwtv3 "github.com/floegence/flowersec/flowersec-go/v8/internal/carrier/webtransportv3"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/protocolv3"
+	internalrpc "github.com/floegence/flowersec/flowersec-go/v8/internal/rpc"
+	rpcv1 "github.com/floegence/flowersec/flowersec-go/v8/internal/rpcwire"
+	flowersessionv3 "github.com/floegence/flowersec/flowersec-go/v8/internal/sessionv3"
 	gorillaws "github.com/gorilla/websocket"
 )
 
@@ -296,16 +296,20 @@ func (endpoint *ProductDirectEndpoint) reportWebTransportAdmissionDiagnostic(err
 // IssueBrowserArtifact registers a fresh one-shot artifact without opening a
 // Go client connection. The caller must await or cancel every issued artifact.
 func (endpoint *ProductDirectEndpoint) IssueBrowserArtifact() (*ProductDirectBrowserArtifact, error) {
-	return endpoint.issueBrowserArtifact(artifactv3.TLSModePin)
+	return endpoint.issueBrowserArtifact(artifactv3.TLSModePin, endpoint.suite)
+}
+
+func (endpoint *ProductDirectEndpoint) IssueHybridBrowserArtifact() (*ProductDirectBrowserArtifact, error) {
+	return endpoint.issueBrowserArtifact(artifactv3.TLSModePin, protocolv3.SuiteXWing)
 }
 
 // IssueBrowserCAArtifact registers a one-shot artifact that delegates endpoint
 // authentication to the browser platform trust store.
 func (endpoint *ProductDirectEndpoint) IssueBrowserCAArtifact() (*ProductDirectBrowserArtifact, error) {
-	return endpoint.issueBrowserArtifact(artifactv3.TLSModeCA)
+	return endpoint.issueBrowserArtifact(artifactv3.TLSModeCA, endpoint.suite)
 }
 
-func (endpoint *ProductDirectEndpoint) issueBrowserArtifact(mode artifactv3.TLSMode) (*ProductDirectBrowserArtifact, error) {
+func (endpoint *ProductDirectEndpoint) issueBrowserArtifact(mode artifactv3.TLSMode, suite protocolv3.Suite) (*ProductDirectBrowserArtifact, error) {
 	if endpoint == nil || endpoint.kind != carrier.KindWebTransport || endpoint.ctx == nil {
 		return nil, errors.New("browser artifact endpoint is not initialized")
 	}
@@ -315,7 +319,7 @@ func (endpoint *ProductDirectEndpoint) issueBrowserArtifact(mode artifactv3.TLSM
 	if err := context.Cause(endpoint.ctx); err != nil {
 		return nil, err
 	}
-	contract, err := releaseSessionContractV3WithStreams(endpoint.suite, endpoint.maxInboundStreams)
+	contract, err := releaseSessionContractV3WithStreams(suite, endpoint.maxInboundStreams)
 	if err != nil {
 		return nil, err
 	}
@@ -1010,7 +1014,8 @@ func establishProductServer(ctx context.Context, carrierSession carrier.Session,
 		return append(json.RawMessage(nil), payload...), nil
 	})
 	config := flowersessionv3.Config{
-		Role: flowersessionv3.RoleServer, Path: flowersessionv3.PathDirect,
+		EnableHybridKeyExchange: true,
+		Role:                    flowersessionv3.RoleServer, Path: flowersessionv3.PathDirect,
 		ChannelID: contract.ChannelID, SessionContractHash: contract.ContractHash,
 		Suite: protocolv3.Suite(contract.DefaultSuite), PSK: contract.E2EEPSK,
 		MaxInboundStreams:      contract.MaxInboundStreams,

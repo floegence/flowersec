@@ -6,8 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/floegence/flowersec/flowersec-go/adapters/sqlite/v7"
-	"github.com/floegence/flowersec/flowersec-go/v7/controlplane"
+	"github.com/floegence/flowersec/flowersec-go/adapters/sqlite/v8"
+	"github.com/floegence/flowersec/flowersec-go/v8/controlplane"
 )
 
 func TestTunnelRotationPersistsExclusiveGrantsAndBothBarriers(t *testing.T) {

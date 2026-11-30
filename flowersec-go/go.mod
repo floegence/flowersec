@@ -1,4 +1,4 @@
-module github.com/floegence/flowersec/flowersec-go/v7
+module github.com/floegence/flowersec/flowersec-go/v8
 
 go 1.27.1
 
@@ -19,6 +19,7 @@ require (
 
 require (
 	filippo.io/edwards25519 v1.2.0
+	github.com/cloudflare/circl v1.6.5
 	github.com/flynn/noise v1.1.0
 	github.com/gorilla/websocket v1.5.3
 	github.com/libp2p/go-yamux/v5 v5.1.0

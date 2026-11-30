@@ -9,10 +9,10 @@ import (
 	"sync"
 	"unsafe"
 
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/cryptov4"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/protocolv4"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/resourcev4"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/rpcv4"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/cryptov4"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/protocolv4"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/resourcev4"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/rpcv4"
 )
 
 var ErrReferenceSaveUnknown = errors.New("sessionv4: reference persistence unconfirmed")

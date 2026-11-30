@@ -6,8 +6,8 @@ import (
 	"sync"
 	"unsafe"
 
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/resourcev4"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/timev4"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/resourcev4"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/timev4"
 )
 
 // RevocationWorkspace owns one complete State, its decoder and two bounded

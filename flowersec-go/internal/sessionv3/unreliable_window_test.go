@@ -5,7 +5,7 @@ import (
 	"math"
 	"testing"
 
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/protocolv3"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/protocolv3"
 )
 
 func TestDatagramEpochEligibilityWithRetainedRoots(t *testing.T) {

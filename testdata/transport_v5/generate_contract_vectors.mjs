@@ -1204,6 +1204,7 @@ const controllerVectors = {
     maximum_policy_sensitive_replacement_leases_per_cycle: 1,
   },
   public_errors: [
+    "hybrid_unavailable",
     "artifact_invalid",
     "expired_artifact",
     "transport_security_unsupported",
@@ -1213,6 +1214,7 @@ const controllerVectors = {
   failure_phases: ["artifact", "connect", "session"],
   sdk_api_consistency: {
     connection_error_codes: [
+      "hybrid_unavailable",
       "artifact_invalid",
       "expired_artifact",
       "transport_security_unsupported",

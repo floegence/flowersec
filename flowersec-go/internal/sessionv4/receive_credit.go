@@ -3,7 +3,7 @@ package sessionv4
 import (
 	"math"
 
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/protocolv4"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/protocolv4"
 )
 
 // protectReceiveCredit converts an already admitted promise into continuous

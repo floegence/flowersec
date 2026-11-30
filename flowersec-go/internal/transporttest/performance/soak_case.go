@@ -16,9 +16,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/carrier/quicbase"
-	rawquic "github.com/floegence/flowersec/flowersec-go/v7/internal/carrier/rawquicv3"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/transporttest"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/carrier/quicbase"
+	rawquic "github.com/floegence/flowersec/flowersec-go/v8/internal/carrier/rawquicv3"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/transporttest"
 )
 
 var (

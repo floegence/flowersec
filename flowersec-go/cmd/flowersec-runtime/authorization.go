@@ -16,11 +16,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/admissionv3"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/artifactv3"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/carrier"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/transportsecurity"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/tunnelv3"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/admissionv3"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/artifactv3"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/carrier"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/transportsecurity"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/tunnelv3"
 )
 
 const (

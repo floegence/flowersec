@@ -17,7 +17,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/carrier/rawquicv3"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/carrier/rawquicv3"
 	quic "github.com/quic-go/quic-go"
 	"github.com/quic-go/quic-go/http3"
 )

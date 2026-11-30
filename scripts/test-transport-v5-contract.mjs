@@ -45,7 +45,7 @@ const issuer = json("testdata/transport_v5/go_issuer_admission_vectors.json");
 assert.equal(issuer.version, 5);
 assert.equal(JSON.parse(issuer.artifact_json).profile, registry.profiles.session);
 assert.ok(issuer.fsb5_hex.startsWith("4653423505"));
-assert.match(read("docs/TRANSPORT_V5_ARCHITECTURE.md"), /Flowersec 7 endpoints speak `flowersec\/5`/u);
+assert.match(read("docs/TRANSPORT_V5_ARCHITECTURE.md"), /Flowersec 8 endpoints speak `flowersec\/5`/u);
 for (const [file, definition] of [
   ["flowersec-go/internal/protocolv3/handshake_wire.go", /message\.Profile != "flowersec\/5"/u],
   ["flowersec-ts/src/v3/transportConstants.ts", /FLOWERSEC_V3_PROFILE = "flowersec\/5"/u],

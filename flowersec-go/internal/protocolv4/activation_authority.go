@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"unsafe"
 
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/timev4"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/timev4"
 )
 
 // ActivationTrustBinding identifies one immutable independent-trust entry and

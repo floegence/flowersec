@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/protocolv4"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/protocolv4"
 )
 
 func roundDecoder(t *testing.T, e *Engine) func(protocolv4.FrameType, protocolv4.RecordHeader, []byte) (*protocolv4.Frame, error) {

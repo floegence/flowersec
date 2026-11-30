@@ -1,20 +1,20 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:4387d417-bb8e-5448-8a2c-421e8db927f9",
+  "serialNumber": "urn:uuid:be690cce-41ba-5d4c-8d19-f115e3b37714",
   "version": 1,
   "metadata": {
     "component": {
       "type": "library",
       "name": "flowersec",
-      "version": "7.5.0",
-      "purl": "pkg:cargo/flowersec@7.5.0",
-      "bom-ref": "pkg:cargo/flowersec@7.5.0"
+      "version": "8.0.0",
+      "purl": "pkg:cargo/flowersec@8.0.0",
+      "bom-ref": "pkg:cargo/flowersec@8.0.0"
     },
     "properties": [
       {
         "name": "flowersec:source-inventory-sha256",
-        "value": "080b7c525c3ed88d59b3849aa39e0e97d8207d0396ae05dd220f2f2b2c333308"
+        "value": "3e7fa9421a80e93ec6fa7f27cb5f041d58f215f7b7bd8d0405d9c1c1234d0038"
       }
     ]
   },
@@ -2289,6 +2289,62 @@
     },
     {
       "type": "library",
+      "name": "keccak",
+      "version": "0.2.2",
+      "purl": "pkg:cargo/keccak@0.2.2",
+      "bom-ref": "pkg:cargo/keccak@0.2.2",
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://github.com/RustCrypto/sponges"
+        }
+      ],
+      "properties": [
+        {
+          "name": "flowersec:declared-license",
+          "value": "Apache-2.0 OR MIT"
+        },
+        {
+          "name": "flowersec:source-offer-required",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "kem",
+      "version": "0.3.0",
+      "purl": "pkg:cargo/kem@0.3.0",
+      "bom-ref": "pkg:cargo/kem@0.3.0",
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://github.com/RustCrypto/traits"
+        }
+      ],
+      "properties": [
+        {
+          "name": "flowersec:declared-license",
+          "value": "Apache-2.0 OR MIT"
+        },
+        {
+          "name": "flowersec:source-offer-required",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
       "name": "lazy_static",
       "version": "1.5.0",
       "purl": "pkg:cargo/lazy_static@1.5.0",
@@ -2532,6 +2588,62 @@
         {
           "name": "flowersec:declared-license",
           "value": "MIT"
+        },
+        {
+          "name": "flowersec:source-offer-required",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "ml-kem",
+      "version": "0.3.4",
+      "purl": "pkg:cargo/ml-kem@0.3.4",
+      "bom-ref": "pkg:cargo/ml-kem@0.3.4",
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://github.com/RustCrypto/KEMs"
+        }
+      ],
+      "properties": [
+        {
+          "name": "flowersec:declared-license",
+          "value": "Apache-2.0 OR MIT"
+        },
+        {
+          "name": "flowersec:source-offer-required",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "module-lattice",
+      "version": "0.2.4",
+      "purl": "pkg:cargo/module-lattice@0.2.4",
+      "bom-ref": "pkg:cargo/module-lattice@0.2.4",
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://github.com/RustCrypto/KEMs"
+        }
+      ],
+      "properties": [
+        {
+          "name": "flowersec:declared-license",
+          "value": "Apache-2.0 OR MIT"
         },
         {
           "name": "flowersec:source-offer-required",
@@ -4149,6 +4261,62 @@
     },
     {
       "type": "library",
+      "name": "sha3",
+      "version": "0.12.0",
+      "purl": "pkg:cargo/sha3@0.12.0",
+      "bom-ref": "pkg:cargo/sha3@0.12.0",
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://github.com/RustCrypto/hashes"
+        }
+      ],
+      "properties": [
+        {
+          "name": "flowersec:declared-license",
+          "value": "MIT OR Apache-2.0"
+        },
+        {
+          "name": "flowersec:source-offer-required",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "shake",
+      "version": "0.1.0",
+      "purl": "pkg:cargo/shake@0.1.0",
+      "bom-ref": "pkg:cargo/shake@0.1.0",
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://github.com/RustCrypto/XOFs"
+        }
+      ],
+      "properties": [
+        {
+          "name": "flowersec:declared-license",
+          "value": "MIT OR Apache-2.0"
+        },
+        {
+          "name": "flowersec:source-offer-required",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
       "name": "shlex",
       "version": "2.0.1",
       "purl": "pkg:cargo/shlex@2.0.1",
@@ -4336,6 +4504,34 @@
         {
           "name": "flowersec:declared-license",
           "value": "Apache-2.0 OR MIT"
+        },
+        {
+          "name": "flowersec:source-offer-required",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "sponge-cursor",
+      "version": "0.1.0",
+      "purl": "pkg:cargo/sponge-cursor@0.1.0",
+      "bom-ref": "pkg:cargo/sponge-cursor@0.1.0",
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://github.com/RustCrypto/utils"
+        }
+      ],
+      "properties": [
+        {
+          "name": "flowersec:declared-license",
+          "value": "MIT OR Apache-2.0"
         },
         {
           "name": "flowersec:source-offer-required",
@@ -5801,6 +5997,34 @@
     },
     {
       "type": "library",
+      "name": "x-wing",
+      "version": "0.1.1",
+      "purl": "pkg:cargo/x-wing@0.1.1",
+      "bom-ref": "pkg:cargo/x-wing@0.1.1",
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://github.com/RustCrypto/KEMs/tree/master/x-wing"
+        }
+      ],
+      "properties": [
+        {
+          "name": "flowersec:declared-license",
+          "value": "Apache-2.0 OR MIT"
+        },
+        {
+          "name": "flowersec:source-offer-required",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
       "name": "x25519-dalek",
       "version": "3.0.0",
       "purl": "pkg:cargo/x25519-dalek@3.0.0",
@@ -6166,7 +6390,7 @@
   ],
   "dependencies": [
     {
-      "ref": "pkg:cargo/flowersec@7.5.0",
+      "ref": "pkg:cargo/flowersec@8.0.0",
       "dependsOn": [
         "pkg:cargo/aes-gcm@0.11.1",
         "pkg:cargo/async-trait@0.1.92",
@@ -6203,6 +6427,7 @@
         "pkg:cargo/tokio@1.54.1",
         "pkg:cargo/unicode-normalization@0.1.25",
         "pkg:cargo/url@2.5.9",
+        "pkg:cargo/x-wing@0.1.1",
         "pkg:cargo/x25519-dalek@3.0.0",
         "pkg:cargo/x509-parser@0.18.1",
         "pkg:cargo/yamux@0.14.0",
@@ -6671,6 +6896,7 @@
     {
       "ref": "pkg:cargo/hybrid-array@0.4.14",
       "dependsOn": [
+        "pkg:cargo/ctutils@0.4.8",
         "pkg:cargo/subtle@2.6.1",
         "pkg:cargo/typenum@1.20.1",
         "pkg:cargo/zeroize@1.9.2"
@@ -6807,6 +7033,20 @@
       ]
     },
     {
+      "ref": "pkg:cargo/keccak@0.2.2",
+      "dependsOn": [
+        "pkg:cargo/cfg-if@1.0.4",
+        "pkg:cargo/cpufeatures@0.3.1"
+      ]
+    },
+    {
+      "ref": "pkg:cargo/kem@0.3.0",
+      "dependsOn": [
+        "pkg:cargo/crypto-common@0.2.2",
+        "pkg:cargo/rand_core@0.10.1"
+      ]
+    },
+    {
       "ref": "pkg:cargo/lazy_static@1.5.0",
       "dependsOn": []
     },
@@ -6846,6 +7086,27 @@
         "pkg:cargo/libc@0.2.189",
         "pkg:cargo/wasi@0.11.1+wasi-snapshot-preview1",
         "pkg:cargo/windows-sys@0.61.2"
+      ]
+    },
+    {
+      "ref": "pkg:cargo/ml-kem@0.3.4",
+      "dependsOn": [
+        "pkg:cargo/hybrid-array@0.4.14",
+        "pkg:cargo/kem@0.3.0",
+        "pkg:cargo/module-lattice@0.2.4",
+        "pkg:cargo/rand_core@0.10.1",
+        "pkg:cargo/sha3@0.12.0",
+        "pkg:cargo/shake@0.1.0",
+        "pkg:cargo/zeroize@1.9.2"
+      ]
+    },
+    {
+      "ref": "pkg:cargo/module-lattice@0.2.4",
+      "dependsOn": [
+        "pkg:cargo/ctutils@0.4.8",
+        "pkg:cargo/hybrid-array@0.4.14",
+        "pkg:cargo/num-traits@0.2.19",
+        "pkg:cargo/zeroize@1.9.2"
       ]
     },
     {
@@ -7261,6 +7522,22 @@
       ]
     },
     {
+      "ref": "pkg:cargo/sha3@0.12.0",
+      "dependsOn": [
+        "pkg:cargo/digest@0.11.3",
+        "pkg:cargo/keccak@0.2.2",
+        "pkg:cargo/sponge-cursor@0.1.0"
+      ]
+    },
+    {
+      "ref": "pkg:cargo/shake@0.1.0",
+      "dependsOn": [
+        "pkg:cargo/digest@0.11.3",
+        "pkg:cargo/keccak@0.2.2",
+        "pkg:cargo/sponge-cursor@0.1.0"
+      ]
+    },
+    {
       "ref": "pkg:cargo/shlex@2.0.1",
       "dependsOn": []
     },
@@ -7299,6 +7576,10 @@
         "pkg:cargo/base64ct@1.8.3",
         "pkg:cargo/der@0.8.1"
       ]
+    },
+    {
+      "ref": "pkg:cargo/sponge-cursor@0.1.0",
+      "dependsOn": []
     },
     {
       "ref": "pkg:cargo/stable_deref_trait@1.2.1",
@@ -7634,6 +7915,17 @@
     {
       "ref": "pkg:cargo/writeable@0.6.4",
       "dependsOn": []
+    },
+    {
+      "ref": "pkg:cargo/x-wing@0.1.1",
+      "dependsOn": [
+        "pkg:cargo/kem@0.3.0",
+        "pkg:cargo/ml-kem@0.3.4",
+        "pkg:cargo/sha3@0.12.0",
+        "pkg:cargo/shake@0.1.0",
+        "pkg:cargo/x25519-dalek@3.0.0",
+        "pkg:cargo/zeroize@1.9.2"
+      ]
     },
     {
       "ref": "pkg:cargo/x25519-dalek@3.0.0",

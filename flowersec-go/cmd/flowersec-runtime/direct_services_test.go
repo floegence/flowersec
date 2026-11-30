@@ -17,12 +17,12 @@ import (
 	"testing"
 	"time"
 
-	flowersec "github.com/floegence/flowersec/flowersec-go/v7"
-	"github.com/floegence/flowersec/flowersec-go/v7/controlplane"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/framing/jsonframe"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/rpc"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/rpcwire"
-	session "github.com/floegence/flowersec/flowersec-go/v7/internal/sessionv3"
+	flowersec "github.com/floegence/flowersec/flowersec-go/v8"
+	"github.com/floegence/flowersec/flowersec-go/v8/controlplane"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/framing/jsonframe"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/rpc"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/rpcwire"
+	session "github.com/floegence/flowersec/flowersec-go/v8/internal/sessionv3"
 )
 
 func TestDirectMethodsAuthenticatedTCP(t *testing.T) {

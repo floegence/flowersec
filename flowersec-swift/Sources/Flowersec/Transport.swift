@@ -234,6 +234,10 @@ public protocol Session: Sendable {
 }
 
 extension Session {
+  public var usesHybridKeyExchange: Bool { (self as? OpaqueSessionV3)?.negotiatedHybrid ?? false }
+}
+
+extension Session {
   public func openStream(kind: String) async throws -> any ByteStream {
     try await openStream(kind: kind, metadata: .empty)
   }

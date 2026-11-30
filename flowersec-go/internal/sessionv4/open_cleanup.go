@@ -4,7 +4,7 @@ import (
 	"context"
 	"math"
 
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/cryptov4"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/cryptov4"
 )
 
 // Method tails protect the whole admission graph. Slot references separately

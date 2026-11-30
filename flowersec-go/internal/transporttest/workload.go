@@ -13,9 +13,9 @@ import (
 	"sync"
 	"time"
 
-	flowersec "github.com/floegence/flowersec/flowersec-go/v7"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/carrier"
-	flowersession "github.com/floegence/flowersec/flowersec-go/v7/internal/sessionv3"
+	flowersec "github.com/floegence/flowersec/flowersec-go/v8"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/carrier"
+	flowersession "github.com/floegence/flowersec/flowersec-go/v8/internal/sessionv3"
 )
 
 // Operation records one real workload operation without pre-aggregating its

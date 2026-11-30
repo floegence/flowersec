@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/framing/jsonframe"
-	rpcv1 "github.com/floegence/flowersec/flowersec-go/v7/internal/rpcwire"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/framing/jsonframe"
+	rpcv1 "github.com/floegence/flowersec/flowersec-go/v8/internal/rpcwire"
 )
 
 func TestNewServerWithOptionsRejectsInvalidLimits(t *testing.T) {

@@ -2,9 +2,10 @@ module example.com/flowersec/parity
 
 go 1.27.1
 
-require github.com/floegence/flowersec/flowersec-go/v7 v7.5.0
+require github.com/floegence/flowersec/flowersec-go/v8 v8.0.0
 
 require (
+	github.com/cloudflare/circl v1.6.5 // indirect
 	github.com/dunglas/httpsfv v1.1.1 // indirect
 	github.com/flynn/noise v1.1.0 // indirect
 	github.com/gorilla/websocket v1.5.3 // indirect
@@ -19,4 +20,4 @@ require (
 	golang.org/x/text v0.43.0 // indirect
 )
 
-replace github.com/floegence/flowersec/flowersec-go/v7 => ../../../flowersec-go
+replace github.com/floegence/flowersec/flowersec-go/v8 => ../../../flowersec-go

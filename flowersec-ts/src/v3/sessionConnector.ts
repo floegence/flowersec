@@ -22,6 +22,7 @@ import {
   retireArtifactLeaseV3,
   type ClaimedArtifactLeaseV3,
   type ArtifactLeaseV3,
+  type KeyExchangeMode,
 } from "./artifactLease.js";
 import type {
   CarrierSessionV3,
@@ -35,11 +36,13 @@ import type { LeaseAttemptContextV3, LeaseAttemptResultV3 } from "./connectionCo
 import { projectSessionV3 } from "./publicSession.js";
 import {
   ConnectErrorV3,
+  VerifiedHybridRefusalV3,
   TransportFailureV3,
   snapshotTransportSecurityPolicyV3,
 } from "./security.js";
 import {
   establishSessionV3,
+  HybridUnavailableV3,
   type SessionConfigV3,
   type SessionDeadlineFactoryV3,
   type SessionProtocolRuntimeV3,
@@ -80,6 +83,8 @@ export type CandidateDialerV3 = (
 ) => Promise<ReadyAdmissionTransportV3>;
 
 export type SessionConnectorRuntimeV3 = Readonly<{
+  keyExchange?: KeyExchangeMode;
+  enableHybridKeyExchange?: boolean;
   capabilitySnapshot(): RuntimeCapabilityDescriptorV3;
   candidateEligible?: (candidate: CanonicalArtifactCandidateV3) => boolean;
   dial: CandidateDialerV3;
@@ -100,7 +105,7 @@ export async function connectArtifactLeaseV3(
 ): Promise<Session> {
   let claim;
   try {
-    claim = claimConnectionLeaseV3(lease, runtime.tunnelIngressURL);
+    claim = claimConnectionLeaseV3(lease, runtime.tunnelIngressURL, runtime.keyExchange);
   } catch (error) {
     if (error instanceof ConnectErrorV3) throw error;
     throw new ConnectErrorV3("artifact_invalid", { kind: "terminal" });
@@ -110,14 +115,14 @@ export async function connectArtifactLeaseV3(
 
 export async function connectArtifactLeaseWithRuntimeV3(
   lease: ArtifactLeaseV3,
-  options: Readonly<{ connectTimeoutMs?: number; signal?: AbortSignal; tunnelIngressURL?: string }>,
+  options: Readonly<{ connectTimeoutMs?: number; signal?: AbortSignal; tunnelIngressURL?: string; keyExchange?: KeyExchangeMode; enableHybridKeyExchange?: boolean }>,
   createRuntime: (signal: AbortSignal) => SessionConnectorRuntimeV3 | Promise<SessionConnectorRuntimeV3>,
 ): Promise<Session> {
   let claim: ClaimedArtifactLeaseV3;
   let ingress: string | undefined;
   try {
     ingress = options.tunnelIngressURL;
-    claim = claimConnectionLeaseV3(lease, ingress);
+    claim = claimConnectionLeaseV3(lease, ingress, options.keyExchange);
   } catch (error) {
     if (error instanceof ConnectErrorV3) throw error;
     throw new ConnectErrorV3("artifact_invalid", { kind: "terminal" });
@@ -393,6 +398,7 @@ async function attemptClaimedArtifactLeaseWithinDeadlineV3(
         return { kind: "established", session: projectSessionV3(session) };
       } catch (error) {
         carrier.abort({ code: 6, reason: "session establishment failed" });
+        if (error instanceof HybridUnavailableV3 && config.role === "client") throw new VerifiedHybridRefusalV3();
         throw error instanceof ConnectErrorV3
           ? error
           : new ConnectErrorV3("connection_failed", { kind: "retryable" });
@@ -425,6 +431,7 @@ function sessionConfigFromArtifactV3(
   const tunnel = artifact.path.kind === "tunnel" ? artifact.path : undefined;
   return {
     role: tunnel?.role === 2 ? "server" : "client",
+    enableHybridKeyExchange: runtime.enableHybridKeyExchange === true,
     path: artifact.path.kind,
     channelID: artifact.session.channel_id,
     sessionContractHash: base64urlDecode(artifact.session.contract_hash_b64u),

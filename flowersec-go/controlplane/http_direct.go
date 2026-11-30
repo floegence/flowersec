@@ -3,7 +3,7 @@ package controlplane
 import (
 	"slices"
 
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/httpdirectv1"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/httpdirectv1"
 )
 
 const HTTPDirectProfile = httpdirectv1.Profile

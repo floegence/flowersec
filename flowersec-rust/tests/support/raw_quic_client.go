@@ -9,7 +9,7 @@ import (
 	"os"
 	"time"
 
-	flowersec "github.com/floegence/flowersec/flowersec-go/v7"
+	flowersec "github.com/floegence/flowersec/flowersec-go/v8"
 )
 
 func main() {
@@ -24,6 +24,7 @@ func run() error {
 		Artifact string
 		Root     []byte
 		Origin   string
+		Hybrid   bool
 	}
 	if err := json.NewDecoder(os.Stdin).Decode(&input); err != nil {
 		return err
@@ -45,11 +46,18 @@ func run() error {
 	roots.AddCert(cert)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	session, err := flowersec.Connect(ctx, lease, flowersec.ConnectorOptions{TrustRoots: roots, Origin: input.Origin})
+	options := flowersec.ConnectorOptions{TrustRoots: roots, Origin: input.Origin}
+	if input.Hybrid {
+		options.KeyExchange = flowersec.KeyExchangeHybridRequired
+	}
+	session, err := flowersec.Connect(ctx, lease, options)
 	if err != nil {
 		return err
 	}
 	defer session.Close()
+	if flowersec.SessionUsesHybridKeyExchange(session) != input.Hybrid {
+		return fmt.Errorf("unexpected negotiated key exchange")
+	}
 	if spent != 1 {
 		return fmt.Errorf("unexpected spend count %d", spent)
 	}

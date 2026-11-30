@@ -12,19 +12,19 @@ import (
 	"sync"
 	"time"
 
-	flowersec "github.com/floegence/flowersec/flowersec-go/v7"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/admissionv3"
-	websocketadmission "github.com/floegence/flowersec/flowersec-go/v7/internal/admissionv3/websocket"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/artifactv3"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/carrier"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/carrier/quicbase"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/carrier/rawquicv3"
-	carrierws "github.com/floegence/flowersec/flowersec-go/v7/internal/carrier/websocketv3"
-	carrierwt "github.com/floegence/flowersec/flowersec-go/v7/internal/carrier/webtransportv3"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/protocolv3"
-	session "github.com/floegence/flowersec/flowersec-go/v7/internal/sessionv3"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/transportsecurity"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/tunnelv3"
+	flowersec "github.com/floegence/flowersec/flowersec-go/v8"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/admissionv3"
+	websocketadmission "github.com/floegence/flowersec/flowersec-go/v8/internal/admissionv3/websocket"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/artifactv3"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/carrier"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/carrier/quicbase"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/carrier/rawquicv3"
+	carrierws "github.com/floegence/flowersec/flowersec-go/v8/internal/carrier/websocketv3"
+	carrierwt "github.com/floegence/flowersec/flowersec-go/v8/internal/carrier/webtransportv3"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/protocolv3"
+	session "github.com/floegence/flowersec/flowersec-go/v8/internal/sessionv3"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/transportsecurity"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/tunnelv3"
 	gorillaws "github.com/gorilla/websocket"
 )
 
@@ -552,7 +552,8 @@ func (runtime *runtimeServer) serveAuthorizedDirect(ctx, establishCtx context.Co
 		return
 	}
 	config := session.Config{
-		Role: session.RoleServer, Path: session.PathDirect, ChannelID: contract.ChannelID,
+		EnableHybridKeyExchange: runtime.config.EnableHybridKeyExchange,
+		Role:                    session.RoleServer, Path: session.PathDirect, ChannelID: contract.ChannelID,
 		SessionContractHash: contract.ContractHash, Suite: protocolv3.Suite(contract.DefaultSuite),
 		PSK: contract.E2EEPSK, MaxInboundStreams: contract.MaxInboundStreams,
 		IdleTimeout:            time.Duration(contract.IdleTimeoutSeconds) * time.Second,

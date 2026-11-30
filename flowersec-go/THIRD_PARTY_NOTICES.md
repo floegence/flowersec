@@ -5,6 +5,7 @@ Do not edit it manually. License decisions are reviewed by the repository source
 
 - Flowersec Noise public-length adapter 1.1.0-flowersec.1 (Declared: BSD-3-Clause; selected: BSD-3-Clause; source: https://github.com/flynn/noise/tree/4d9f71cd4ba1fe81415efac312664ccc4bc79b46)
 - filippo.io/edwards25519 v1.2.0 (Declared: BSD-3-Clause; selected: BSD-3-Clause; source: https://filippo.io/edwards25519)
+- github.com/cloudflare/circl v1.6.5 (Declared: BSD-3-Clause; selected: BSD-3-Clause; source: https://github.com/cloudflare/circl)
 - github.com/dunglas/httpsfv v1.1.1 (Declared: BSD-3-Clause; selected: BSD-3-Clause; source: https://github.com/dunglas/httpsfv)
 - github.com/flynn/noise v1.1.0 (Declared: BSD-3-Clause; selected: BSD-3-Clause; source: https://github.com/flynn/noise)
 - github.com/gorilla/websocket v1.5.3 (Declared: BSD-2-Clause; selected: BSD-2-Clause; source: https://github.com/gorilla/websocket)

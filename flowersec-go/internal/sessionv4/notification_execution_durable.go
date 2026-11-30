@@ -4,8 +4,8 @@ import (
 	"context"
 	"unsafe"
 
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/resourcev4"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/rpcv4"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/resourcev4"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/rpcv4"
 )
 
 func (d *NotificationDispatch) admitDurableNotification(message *rpcv4.NotifyMessage, history *rpcv4.DurableExecutions, access *notificationExecutionAccess, registration NotificationMethod) (bool, error) {

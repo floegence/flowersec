@@ -22,6 +22,7 @@ test("derives the published production dependency ranges with lock coverage", ()
       "@noble/ciphers": "2.4.0",
       "@noble/curves": "2.4.0",
       "@noble/hashes": "2.4.0",
+      "@noble/post-quantum": "0.7.1",
       "@types/node": "26.4.0",
       tr46: "7.0.0",
       ws: "8.22.0",

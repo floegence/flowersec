@@ -13,11 +13,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/connectv3"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/fserrors"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/protocolv3"
-	internalrpc "github.com/floegence/flowersec/flowersec-go/v7/internal/rpc"
-	session "github.com/floegence/flowersec/flowersec-go/v7/internal/sessionv3"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/connectv3"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/fserrors"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/protocolv3"
+	internalrpc "github.com/floegence/flowersec/flowersec-go/v8/internal/rpc"
+	session "github.com/floegence/flowersec/flowersec-go/v8/internal/sessionv3"
 )
 
 func mustParseInternalFixtureArtifact(t *testing.T) Artifact {

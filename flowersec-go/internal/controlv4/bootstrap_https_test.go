@@ -17,8 +17,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/protocolv4"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/resourcev4"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/protocolv4"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/resourcev4"
 )
 
 func testHTTPSBootstrap(t *testing.T, handler http.Handler, customize func(*HTTPSBootstrapConfig)) (*HTTPSBootstrapProvider, *resourcev4.Root) {

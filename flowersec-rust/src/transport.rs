@@ -512,6 +512,9 @@ where
 /// Public Flowersec session contract shared by WSS and raw QUIC.
 #[async_trait]
 pub trait Session: fmt::Debug + Send + Sync + 'static {
+    fn uses_hybrid_key_exchange(&self) -> bool {
+        false
+    }
     fn remaining_stream_ids(&self) -> Option<u64> {
         None
     }

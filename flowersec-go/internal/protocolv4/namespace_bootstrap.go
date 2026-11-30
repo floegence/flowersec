@@ -3,8 +3,8 @@ package protocolv4
 import (
 	"context"
 
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/resourcev4"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/timev4"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/resourcev4"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/timev4"
 )
 
 // NamespaceBootstrap is the authenticated original online bootstrap pair.

@@ -4,8 +4,8 @@ import (
 	"encoding/base64"
 	"testing"
 
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/carrier/websocketv3"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/sessionv3"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/carrier/websocketv3"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/sessionv3"
 )
 
 func TestInteropContractMatchesSharedV5Vector(t *testing.T) {

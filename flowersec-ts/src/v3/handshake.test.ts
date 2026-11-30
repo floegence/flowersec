@@ -9,7 +9,10 @@ import {
   computeHandshakeH2V3,
   computeHandshakeH3V3,
   computeServerConfirmV3,
-  computeSharedSecretV3,
+  clientSharedSecretV3,
+  generateEphemeralKeyV3,
+  serverKeyShareV3,
+  serverUnavailableV3,
   decodeClientFinishedV3,
   decodeClientInitV3,
   decodeServerFinishedV3,
@@ -18,13 +21,13 @@ import {
   encodeClientFinishedCoreV3,
   encodeControlPrefaceV3,
   encodeServerFinishedCoreV3,
-  ephemeralPublicKeyV3,
   parseControlPrefaceV3,
 } from "./handshake.js";
 import { ProtocolV3Error, type CipherSuiteV3 } from "./protocol.js";
 
 type HandshakeVector = Readonly<{
-  suite: 1 | 2;
+  suite: 1 | 2 | 3;
+  server_unavailable_hex?: string;
   client_private_hex: string;
   server_private_hex: string;
   client_public_b64u: string;
@@ -57,7 +60,7 @@ const hex = (value: Uint8Array): string => Buffer.from(value).toString("hex");
 describe("transport v5 FSC5 and FSH5 handshake", () => {
   test("matches both shared suite transcripts and session keys", () => {
     expect(fixture.profile).toBe("flowersec/5");
-    expect(fixture.vectors.map(({ suite }) => suite)).toEqual([1, 2]);
+    expect(fixture.vectors.map(({ suite }) => suite)).toEqual([1, 2, 3]);
     for (const vector of fixture.vectors) {
       const suite = vector.suite as CipherSuiteV3;
       const preface = encodeControlPrefaceV3();
@@ -67,11 +70,13 @@ describe("transport v5 FSC5 and FSH5 handshake", () => {
       const serverPrivate = fromHex(vector.server_private_hex);
       const clientPublic = base64urlDecode(vector.client_public_b64u);
       const serverPublic = base64urlDecode(vector.server_public_b64u);
-      expect(ephemeralPublicKeyV3(suite, clientPrivate)).toEqual(clientPublic);
-      expect(ephemeralPublicKeyV3(suite, serverPrivate)).toEqual(serverPublic);
-      const shared = computeSharedSecretV3(suite, clientPrivate, serverPublic);
+      const clientKey = generateEphemeralKeyV3(suite, () => clientPrivate);
+      expect(clientKey.publicKey).toEqual(clientPublic);
+      const peer = serverKeyShareV3(suite, clientPublic, () => serverPrivate.slice());
+      expect(peer.publicKey).toEqual(serverPublic);
+      const shared = clientSharedSecretV3(suite, clientKey.privateKey, serverPublic);
       expect(hex(shared)).toBe(vector.shared_secret_hex);
-      expect(computeSharedSecretV3(suite, serverPrivate, clientPublic)).toEqual(shared);
+      expect(peer.shared).toEqual(shared);
 
       const clientInitRaw = fromHex(vector.client_init_hex);
       const serverFinishedRaw = fromHex(vector.server_finished_hex);
@@ -85,6 +90,7 @@ describe("transport v5 FSC5 and FSH5 handshake", () => {
 
       const handshakePRK = deriveHandshakePRKV3(fromHex(vector.psk_hex), shared);
       const h0 = computeHandshakeH0V3(preface, clientInitRaw);
+      if (suite === 3) expect(hex(serverUnavailableV3(fromHex(vector.psk_hex), h0, serverFinished.core.serverAdmissionBinding, serverFinished.core.serverEndpointInstanceID))).toBe(vector.server_unavailable_hex);
       const h1 = computeHandshakeH1V3(h0, fromHex(vector.server_core_hex));
       const h2 = computeHandshakeH2V3(h1, serverFinishedRaw, fromHex(vector.client_core_hex));
       const h3 = computeHandshakeH3V3(h2, clientFinishedRaw);

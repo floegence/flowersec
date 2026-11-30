@@ -113,6 +113,7 @@ final class ConnectionControllerTests: XCTestCase {
     XCTAssertEqual(
       api["connection_error_codes"] as? [String],
       [
+        "hybrid_unavailable",
         "artifact_invalid", "expired_artifact", "transport_security_unsupported",
         "transport_security_failed", "connection_failed",
       ])

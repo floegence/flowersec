@@ -1,10 +1,35 @@
-# Flowersec 7 Public API Contract
+# Flowersec 8 Public API Contract
+
+The initiator chooses classic (default), hybrid required, or hybrid preferred
+for each connection. Request a dedicated hybrid grant from the issuer for
+either hybrid mode. In Go, set `controlplane.SessionOptions.HybridKeyExchange`
+when issuing it and `ConnectorOptions.KeyExchange` when dialing. Its type is
+`flowersec.KeyExchangeMode`. Select `flowersec.KeyExchangeClassic`,
+`flowersec.KeyExchangeHybridRequired`, or `flowersec.KeyExchangeHybridPreferred`.
+Implement `flowersec.KeyExchangeArtifactSource` to issue the requested grant.
+The error code for a verified refusal is `flowersec.ConnectHybridUnavailable`. Enable
+`EnableHybridKeyExchange` on a direct acceptor or on the connecting tunnel
+responder. An upgraded responder with the option off authenticates its refusal
+using the grant PSK. A one-shot connection returns `hybrid_unavailable` after
+verifying that response. A static grant can be spent only once.
+
+A preferred-mode controller can request a fresh classic grant from its source
+after an authenticated refusal. Grant the same channel, endpoints, application
+scope, candidates and TLS policy, a new PSK and fresh single-use credentials.
+Issue a new paired rendezvous group for tunnel fallback. Each attempt counts
+toward the existing acquisition budget. After a successful classic fallback,
+the next connection starts in the configured hybrid mode again. Use the
+session's actual hybrid status for display (`flowersec.SessionUsesHybridKeyExchange`
+in Go). The handshake adds 2,272 raw key-share bytes compared with suite 1
+and uses the existing three handshake messages and symmetric record layer.
+Swift initiators require X-Wing support on Apple platforms (iOS 26 or macOS
+26 and later). The client checks this requirement before claiming its grant.
 
 `flowersec.NewRotatingConnectionController(...)` accepts a refreshable artifact source and `flowersec.SessionRotationOptions`. Start it and wait for the initial session. At the start of each operation call `flowersec.ConnectionController.AcquireSession(...)`. Hold the returned release function until the response body, upgrade or bidirectional stream finishes. The operation stays on its acquired session through a generation change. A single scheduler opens the successor using a fresh authorization for the same relationship. `Ready` can confirm application readiness before publishing the successor. `Drain` joins remote work after the last local release. A tunnel deployment must supply both callbacks and a freshly issued rendezvous group for both legs. Both callbacks must honor cancellation. `MinimumRemaining` defaults to 4,096, `SetupBudget` to ten seconds, and a zero `DrainTimeout` permits natural completion. A finite drain deadline closes the old session and delivers its real outcome to its owners.
 
 Flowersec exposes opaque artifacts, carrier-neutral one-shot connection functions, sessions, RPC, byte streams, and an optional `ConnectionController` for long-lived connections. Applications cannot inspect candidates, selected carriers, Yamux, QUIC handles, wire frames, credentials, keys, endpoint identities, logical stream IDs, or spend ledgers.
 
-The source tree defines the Flowersec 7 SDK contract over Transport v5. The
+The source tree defines the Flowersec 8 SDK contract over Transport v5. The
 wire is strict and fail-closed: artifacts, candidates, TLS policy, FSB5/FSA5,
 and the frame family are versioned. Production artifacts use WSS, QUIC, or
 HTTPS carriers; there is no version negotiation, protocol fallback, or CA/pin downgrade. TLS policy
@@ -206,7 +231,7 @@ contract. Standard v5 connectors remain TLS-only.
 
 ## Go
 
-Applications import `github.com/floegence/flowersec/flowersec-go/v7`, conventionally named `flowersec`. The Go SDK uses the `flowersec/5` session protocol.
+Applications import `github.com/floegence/flowersec/flowersec-go/v8`, conventionally named `flowersec`. The Go SDK uses the `flowersec/5` session protocol.
 
 `flowersec.Artifact.LookupKey()` identifies the credential in the host's spend history without exposing it. From an inbound RPC handler, `flowersec.RPCChannelID(...)` looks up the admitted channel ID in the request context. Each peer sets `flowersec.RPCFrameLimits` for its own reads and writes: a zero limit means 1 MiB, and each limit applies to the encoded envelope before its four-byte length prefix is added. `flowersec.SessionInventory(...)` reports whether a session is active and how many encrypted streams it owns, including RPC streams. Check the final `ok` result before interpreting the counts.
 
@@ -235,7 +260,7 @@ Opaque values have fixed redacted string and JSON behavior. Zero-value or deseri
 
 When a relay has several WebSocket listeners, use `flowersec.TunnelRuntime.HandlerFor(...)` to bind the HTTP server to its configured listener. A host authorization store uses `controlplane.AuthorizationResponse.Allowed()` or `controlplane.TunnelAuthorizationResponse.Allowed()` to identify a decision that requires atomic credential consumption before admission.
 
-The Go-only server import `github.com/floegence/flowersec/flowersec-go/v7/controlplane`, conventionally named `controlplane`, issues v5 artifacts and answers the `flowersec-runtime` authorization callback without exposing carrier, candidate, FSB5, PSK, or session-contract objects.
+The Go-only server import `github.com/floegence/flowersec/flowersec-go/v8/controlplane`, conventionally named `controlplane`, issues v5 artifacts and answers the `flowersec-runtime` authorization callback without exposing carrier, candidate, FSB5, PSK, or session-contract objects.
 
 - Endpoint policy: `controlplane.EndpointSet` is created by `controlplane.NewEndpointSet(...)` from structured `controlplane.EndpointConfig` values containing a URL plus `controlplane.TLSPolicy`; URL schemes and TLS policy are converted to internal candidate fields only during issuance. `controlplane.CAPolicy()` selects CA verification, while `controlplane.PinPolicy(...)` accepts normalized `controlplane.CertificatePin` values. `controlplane.CertificatePin.String()`, `controlplane.CertificatePin.GoString()`, `controlplane.TLSPolicy.String()`, and `controlplane.TLSPolicy.GoString()` are redacted and never reveal pin bytes.
 - Endpoint validation: invalid structured endpoints return `controlplane.ControlPlaneError` with a stable `controlplane.ControlPlaneErrorCode`. `controlplane.ControlPlaneError.Error()`, `controlplane.ControlPlaneError.Code()`, `controlplane.ControlPlaneError.FieldPath()`, and `controlplane.ControlPlaneError.Unwrap()` expose only the bounded failure and field boundary. Callers use `errors.As` to recover `controlplane.ControlPlaneError`; its `Unwrap()` returns only `controlplane.ErrInvalidControlPlaneInput`, which is matched with `errors.Is`. `controlplane.ErrIssuanceFailed` is an independent non-input failure and is never a `controlplane.ControlPlaneError`. The closed codes are `controlplane.InvalidEndpointCount`, `controlplane.InvalidEndpointID`, `controlplane.InvalidEndpointURL`, `controlplane.DuplicateEndpoint`, `controlplane.InvalidTLSPolicy`, and `controlplane.InvalidPin`. The complete public symbol/error inventory is `stability/api_contract_manifest.json`.
@@ -522,7 +547,7 @@ Node WSS listeners bound concurrent TCP connections awaiting upgrade separately 
 
 ## Explicit Go HTTPS egress
 
-`github.com/floegence/flowersec/flowersec-go/v7/egress` owns the Go-native
+`github.com/floegence/flowersec/flowersec-go/v8/egress` owns the Go-native
 network route. `egress.NewHTTPSProxy(...)` constructs an opaque
 `egress.HTTPSProxy` from `egress.HTTPSProxyOptions`: an HTTPS origin, a separate
 proxy TLS configuration (including optional client certificates), and a bounded

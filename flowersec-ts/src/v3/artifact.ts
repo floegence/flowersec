@@ -545,7 +545,7 @@ function validateSession(session: SessionContractV3): void {
   let previous = 0;
   const suites = new Set<number>();
   for (const suite of session.allowed_suites) {
-    if ((suite !== 1 && suite !== 2) || suite <= previous || suites.has(suite)) {
+    if ((suite !== 1 && suite !== 2 && !(suite === 3 && session.allowed_suites.length === 1)) || suite <= previous || suites.has(suite)) {
       throw invalidArtifact("allowed suites");
     }
     previous = suite;

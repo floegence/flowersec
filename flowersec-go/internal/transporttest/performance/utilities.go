@@ -12,8 +12,8 @@ import (
 	"os/exec"
 	"time"
 
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/carrier"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/transporttest/linuxnetlab"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/carrier"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/transporttest/linuxnetlab"
 )
 
 func supportedLinuxRunnerArchitecture(goos, goarch string) bool {

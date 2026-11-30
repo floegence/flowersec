@@ -12,11 +12,11 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/artifactv3"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/carrier"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/connectv3"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/fserrors"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/runtimev3"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/artifactv3"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/carrier"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/connectv3"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/fserrors"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/runtimev3"
 )
 
 func TestAllEligibleCandidatesUnsupportedCreatesNoTransport(t *testing.T) {

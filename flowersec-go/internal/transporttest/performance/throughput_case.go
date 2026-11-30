@@ -9,10 +9,10 @@ import (
 	"sync/atomic"
 	"time"
 
-	flowersec "github.com/floegence/flowersec/flowersec-go/v7"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/carrier"
-	flowersession "github.com/floegence/flowersec/flowersec-go/v7/internal/sessionv3"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/transporttest"
+	flowersec "github.com/floegence/flowersec/flowersec-go/v8"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/carrier"
+	flowersession "github.com/floegence/flowersec/flowersec-go/v8/internal/sessionv3"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/transporttest"
 )
 
 type payloadThroughputContract struct {

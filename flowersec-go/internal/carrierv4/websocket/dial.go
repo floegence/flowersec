@@ -6,7 +6,7 @@ import (
 	"net/netip"
 	"time"
 
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/carrierv4/numeric"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/carrierv4/numeric"
 )
 
 func checkDialPlatform(address netip.AddrPort) error { return numeric.CheckPlatform(address) }

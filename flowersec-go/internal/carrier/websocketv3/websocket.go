@@ -16,9 +16,9 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/carrier"
-	carrierlife "github.com/floegence/flowersec/flowersec-go/v7/internal/carrier/internal/lifecycle"
-	fsyamux "github.com/floegence/flowersec/flowersec-go/v7/internal/mux/yamux"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/carrier"
+	carrierlife "github.com/floegence/flowersec/flowersec-go/v8/internal/carrier/internal/lifecycle"
+	fsyamux "github.com/floegence/flowersec/flowersec-go/v8/internal/mux/yamux"
 	gorillaws "github.com/gorilla/websocket"
 )
 

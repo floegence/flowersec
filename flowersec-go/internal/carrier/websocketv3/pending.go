@@ -9,8 +9,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/carrier"
-	fsyamux "github.com/floegence/flowersec/flowersec-go/v7/internal/mux/yamux"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/carrier"
+	fsyamux "github.com/floegence/flowersec/flowersec-go/v8/internal/mux/yamux"
 	gorillaws "github.com/gorilla/websocket"
 )
 

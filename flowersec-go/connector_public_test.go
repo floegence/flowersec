@@ -13,12 +13,12 @@ import (
 	"testing"
 	"time"
 
-	flowersec "github.com/floegence/flowersec/flowersec-go/v7"
+	flowersec "github.com/floegence/flowersec/flowersec-go/v8"
 )
 
 func TestConnectorPublicSurfaceIsCarrierNeutral(t *testing.T) {
 	optionsType := reflect.TypeOf(flowersec.ConnectorOptions{})
-	wantFields := []string{"TrustRoots", "Origin", "ConnectTimeout", "RPCHandlers", "RPCFrameLimits", "TunnelEndpoint", "MaxConcurrentRPCRequests", "HTTPSProxy"}
+	wantFields := []string{"TrustRoots", "Origin", "ConnectTimeout", "RPCHandlers", "RPCFrameLimits", "TunnelEndpoint", "MaxConcurrentRPCRequests", "HTTPSProxy", "KeyExchange", "EnableHybridKeyExchange"}
 	if optionsType.NumField() != len(wantFields) {
 		t.Fatalf("ConnectorOptions has %d fields, want %d", optionsType.NumField(), len(wantFields))
 	}

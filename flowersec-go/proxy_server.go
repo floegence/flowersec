@@ -12,9 +12,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/defaults"
-	internaljsonframe "github.com/floegence/flowersec/flowersec-go/v7/internal/framing/jsonframe"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/sessionv3"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/defaults"
+	internaljsonframe "github.com/floegence/flowersec/flowersec-go/v8/internal/framing/jsonframe"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/sessionv3"
 	"github.com/gorilla/websocket"
 )
 

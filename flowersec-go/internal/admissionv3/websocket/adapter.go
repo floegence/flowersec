@@ -9,9 +9,9 @@ import (
 	"net"
 	"sync"
 
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/admissionv3"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/artifactv3"
-	carrierws "github.com/floegence/flowersec/flowersec-go/v7/internal/carrier/websocketv3"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/admissionv3"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/artifactv3"
+	carrierws "github.com/floegence/flowersec/flowersec-go/v8/internal/carrier/websocketv3"
 	gorillaws "github.com/gorilla/websocket"
 )
 

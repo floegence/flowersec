@@ -22,7 +22,7 @@ import (
 	"syscall"
 	"time"
 
-	cp "github.com/floegence/flowersec/flowersec-go/v7/controlplane"
+	cp "github.com/floegence/flowersec/flowersec-go/v8/controlplane"
 )
 
 type issuePairReceipt struct {

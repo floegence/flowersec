@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/artifactv3"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/artifactv3"
 )
 
 var ErrInvalidConfig = errors.New("invalid Flowersec runtime configuration")
@@ -29,6 +29,7 @@ func (err *ConfigError) Error() string {
 func (err *ConfigError) Unwrap() error { return ErrInvalidConfig }
 
 type Config struct {
+	EnableHybridKeyExchange bool                 `json:"enable_hybrid_key_exchange,omitempty"`
 	Role                    string               `json:"role,omitempty"`
 	DirectServices          *directServiceConfig `json:"direct_services,omitempty"`
 	TLS                     TLSConfig            `json:"tls"`

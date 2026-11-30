@@ -1,6 +1,6 @@
 package rpcv4
 
-import "github.com/floegence/flowersec/flowersec-go/v7/internal/protocolv4"
+import "github.com/floegence/flowersec/flowersec-go/v8/internal/protocolv4"
 
 // ReserveShortRequest binds the trusted local short call to this original
 // channel. It grants no publication or payload/result reservation by itself.

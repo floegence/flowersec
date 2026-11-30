@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"testing"
 
-	flowersec "github.com/floegence/flowersec/flowersec-go/v7"
+	flowersec "github.com/floegence/flowersec/flowersec-go/v8"
 )
 
 // This compile contract keeps listener registration carrier-neutral. Concrete

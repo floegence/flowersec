@@ -12,7 +12,9 @@ import (
 	"reflect"
 	"testing"
 
-	protocolv3 "github.com/floegence/flowersec/flowersec-go/v7/internal/protocolv3"
+	"github.com/cloudflare/circl/kem/xwing"
+
+	protocolv3 "github.com/floegence/flowersec/flowersec-go/v8/internal/protocolv3"
 )
 
 type handshakeVectorFile struct {
@@ -28,6 +30,7 @@ type handshakeVectorFile struct {
 }
 
 type handshakeVector struct {
+	ServerUnavailableHex            string `json:"server_unavailable_hex"`
 	ID                              string `json:"id"`
 	Suite                           uint16 `json:"suite"`
 	Path                            string `json:"path"`
@@ -67,7 +70,7 @@ func TestNodeHandshakeVectors(t *testing.T) {
 	if vectorFile.Version != 1 || vectorFile.Profile != "flowersec/5" || vectorFile.Source.Implementation != "Node.js built-in crypto only" {
 		t.Fatalf("unexpected vector provenance: %+v", vectorFile)
 	}
-	if vectorFile.Source.Generator != "testdata/transport_v5/generate_handshake_vectors.mjs" || len(vectorFile.Vectors) != 2 {
+	if vectorFile.Source.Generator != "testdata/transport_v5/generate_handshake_vectors.mjs" || len(vectorFile.Vectors) != 3 {
 		t.Fatalf("unexpected vectors: %+v", vectorFile.Source)
 	}
 
@@ -79,13 +82,26 @@ func TestNodeHandshakeVectors(t *testing.T) {
 			serverPrivate := mustHandshakeHex(t, vector.ServerPrivateHex)
 			clientPublic := mustB64(t, vector.ClientPublicBase64URL)
 			serverPublic := mustB64(t, vector.ServerPublicBase64URL)
-			if got, err := protocolv3.EphemeralPublicKey(suite, clientPrivate); err != nil || !bytes.Equal(got, clientPublic) {
-				t.Fatalf("client public = %x, error=%v", got, err)
+			if suite == protocolv3.SuiteXWing {
+				private, public := xwing.DeriveKeyPairPacked(clientPrivate)
+				_, ciphertext, err := xwing.Encapsulate(public, serverPrivate)
+				if err != nil || !bytes.Equal(clientPublic, public) || !bytes.Equal(serverPublic, ciphertext) {
+					t.Fatal("X-Wing vector key shares", err)
+				}
+				clientPrivate = private
+				refusal, err := protocolv3.MarshalServerUnavailable([32]byte(psk), handshakeArray32(t, vector.H0Hex), [32]byte(mustB64(t, vector.ServerAdmissionBindingBase64URL)), vector.ServerEndpointInstanceID)
+				if err != nil || !bytes.Equal(refusal, mustHandshakeHex(t, vector.ServerUnavailableHex)) {
+					t.Fatal("X-Wing refusal vector", err)
+				}
+			} else {
+				if got, err := protocolv3.EphemeralPublicKey(suite, clientPrivate); err != nil || !bytes.Equal(got, clientPublic) {
+					t.Fatalf("client public = %x, error=%v", got, err)
+				}
+				if got, err := protocolv3.EphemeralPublicKey(suite, serverPrivate); err != nil || !bytes.Equal(got, serverPublic) {
+					t.Fatalf("server public = %x, error=%v", got, err)
+				}
 			}
-			if got, err := protocolv3.EphemeralPublicKey(suite, serverPrivate); err != nil || !bytes.Equal(got, serverPublic) {
-				t.Fatalf("server public = %x, error=%v", got, err)
-			}
-			shared, err := protocolv3.ComputeECDHSharedSecret(suite, clientPrivate, serverPublic)
+			shared, err := protocolv3.ClientSharedSecret(suite, clientPrivate, serverPublic)
 			if err != nil || !bytes.Equal(shared, mustHandshakeHex(t, vector.SharedSecretHex)) {
 				t.Fatalf("shared = %x, error=%v", shared, err)
 			}

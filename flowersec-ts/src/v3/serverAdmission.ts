@@ -94,6 +94,7 @@ export async function acceptReceivedSessionV3(
   artifact: ArtifactV3,
   options: Readonly<{
     runtime: SessionProtocolRuntimeV3;
+    enableHybridKeyExchange?: boolean;
     maxRpcFrameBytes?: number;
     maxConcurrentRpcRequests?: number;
     admissionReasons: ReadonlySet<string>;
@@ -113,6 +114,7 @@ async function acceptCarrierBoundSessionV3(
   artifact: ArtifactV3,
   options: Readonly<{
     runtime: SessionProtocolRuntimeV3;
+    enableHybridKeyExchange?: boolean;
     maxRpcFrameBytes?: number;
     maxConcurrentRpcRequests?: number;
     admissionReasons: ReadonlySet<string>;
@@ -163,6 +165,7 @@ async function acceptCarrierBoundSessionV3(
     const binding = received.decoded.localAdmissionBinding;
     return await establishSessionV3(received.carrier, {
       role: "server",
+      enableHybridKeyExchange: options.enableHybridKeyExchange === true,
       path: artifact.path.kind,
       channelID: artifact.session.channel_id,
       sessionContractHash: base64urlDecode(artifact.session.contract_hash_b64u),
@@ -200,6 +203,7 @@ export async function acceptCarrierSessionV3(
   authorize: AdmissionAuthorizerV3,
   options: Readonly<{
     runtime: SessionProtocolRuntimeV3;
+    enableHybridKeyExchange?: boolean;
     maxRpcFrameBytes?: number;
     maxConcurrentRpcRequests?: number;
     admissionReasons: ReadonlySet<string>;

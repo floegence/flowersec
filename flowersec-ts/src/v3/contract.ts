@@ -61,6 +61,7 @@ export interface InternalIncomingStreamV3 {
 }
 
 export interface InternalSessionV3 {
+  readonly usesHybridKeyExchange?: boolean;
   readonly path: PathKind;
   readonly endpointInstanceId: string | undefined;
   readonly rpc: InternalRpcPeerV3;

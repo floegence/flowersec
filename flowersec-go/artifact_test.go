@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	flowersec "github.com/floegence/flowersec/flowersec-go/v7"
+	flowersec "github.com/floegence/flowersec/flowersec-go/v8"
 )
 
 func TestOpaqueArtifactAndLease(t *testing.T) {

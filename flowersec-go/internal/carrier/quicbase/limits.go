@@ -6,7 +6,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/carrier"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/carrier"
 )
 
 const MinimumInitialPacketSize uint16 = 1200

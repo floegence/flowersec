@@ -388,7 +388,8 @@ struct SessionConnectorV3: Sendable {
           path: path,
           role: role,
           admissionBinding: admission.admissionBinding, handlers: options.rpcHandlers,
-          frameLimits: options.rpcFrameLimits, maxConcurrentRequests: options.maxConcurrentRPCRequests
+          frameLimits: options.rpcFrameLimits, maxConcurrentRequests: options.maxConcurrentRPCRequests,
+          enableHybridKeyExchange: options.enableHybridKeyExchange
         ), connectionLease: reservation
       )
       reservation = nil
@@ -410,7 +411,8 @@ struct SessionConnectorV3: Sendable {
     artifact: ArtifactWireV3,
     path: PathKind,
     role: SessionRoleV3,
-    admissionBinding: Data, handlers: RPCHandlers, frameLimits: RPCFrameLimits, maxConcurrentRequests: Int
+    admissionBinding: Data, handlers: RPCHandlers, frameLimits: RPCFrameLimits, maxConcurrentRequests: Int,
+    enableHybridKeyExchange: Bool = false
   ) throws -> TransportV3SessionConfig {
     guard
       let suite = TransportCipherSuiteV3(rawValue: UInt16(artifact.session.defaultSuite)),
@@ -431,6 +433,7 @@ struct SessionConnectorV3: Sendable {
       localEndpointInstanceID: artifact.path.localEndpointInstanceID ?? "",
       expectedPeerEndpointInstanceID: artifact.path.expectedPeerEndpointInstanceID ?? ""
     )
+    config.enableHybridKeyExchange = enableHybridKeyExchange
     config.deadlines.establish = .seconds(Int64(artifact.session.establishTimeoutSeconds))
     config.rpcRouter = RPCRouter(handlers)
     config.rpcServerOptions.frameLimits = frameLimits

@@ -17,11 +17,89 @@ import (
 	"testing"
 	"time"
 
-	flowersec "github.com/floegence/flowersec/flowersec-go/v7"
-	"github.com/floegence/flowersec/flowersec-go/v7/controlplane"
+	flowersec "github.com/floegence/flowersec/flowersec-go/v8"
+	"github.com/floegence/flowersec/flowersec-go/v8/controlplane"
 )
 
 func TestRawQUICAcceptorListenerEstablishesApplicationSession(t *testing.T) {
+	for _, scenario := range []struct {
+		name            string
+		hybrid, enabled bool
+	}{
+		{"classic", false, false}, {"hybrid", true, true}, {"disabled", true, false},
+	} {
+		t.Run(scenario.name, func(t *testing.T) { runRawQUICKeyExchange(t, scenario.hybrid, scenario.enabled) })
+	}
+}
+
+type hybridGrantSource func(context.Context, flowersec.KeyExchangeMode) (flowersec.ArtifactLease, *flowersec.ArtifactSourceError)
+
+func (source hybridGrantSource) Acquire(ctx context.Context) (flowersec.ArtifactLease, *flowersec.ArtifactSourceError) {
+	return source(ctx, flowersec.KeyExchangeClassic)
+}
+
+func (source hybridGrantSource) AcquireForKeyExchange(ctx context.Context, mode flowersec.KeyExchangeMode) (flowersec.ArtifactLease, *flowersec.ArtifactSourceError) {
+	return source(ctx, mode)
+}
+
+func TestPreferredHybridUsesTwoFreshGrantsOnVerifiedRefusal(t *testing.T) {
+	serverTLS, roots := acceptorListenerTLS(t)
+	listener, err := flowersec.NewRawQUICDirectListener(flowersec.RawQUICListenerOptions{Address: "127.0.0.1:0", TLSConfig: serverTLS, MaxInboundStreams: 8})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var record atomic.Pointer[controlplane.AuthorizationRecord]
+	acceptor, err := flowersec.NewAcceptor(flowersec.AcceptorOptions{
+		Listeners: []flowersec.DirectListener{listener},
+		Authorize: func(_ context.Context, request controlplane.RuntimeAuthorizationRequest) (controlplane.AuthorizationResponse, error) {
+			return controlplane.AuthorizeRuntime(request, *record.Load(), request.LookupKey())
+		},
+		Release:   func(context.Context, string) {},
+		OnSession: func(ctx context.Context, _ flowersec.Session, _ string) error { <-ctx.Done(); return nil },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	serving := make(chan struct{})
+	go func() { defer close(serving); _ = acceptor.Serve(ctx) }()
+	t.Cleanup(func() { cancel(); <-serving })
+	endpoints := mustEndpointSet(t, "quic://"+listener.Address())
+	var acquired, spent atomic.Int32
+	source := hybridGrantSource(func(_ context.Context, mode flowersec.KeyExchangeMode) (flowersec.ArtifactLease, *flowersec.ArtifactSourceError) {
+		hybrid := acquired.Add(1) == 1
+		if hybrid != (mode == flowersec.KeyExchangeHybridRequired) {
+			return flowersec.ArtifactLease{}, flowersec.NewTerminalArtifactSourceError(errors.New("unexpected grant request"))
+		}
+		issued, err := controlplane.NewIssuer().IssueDirect(controlplane.DirectIssueOptions{Session: controlplane.SessionOptions{ChannelID: "fallback", ExpiresAt: time.Now().Add(time.Minute), MaxInboundStreams: 8, HybridKeyExchange: hybrid}, Endpoints: endpoints, RendezvousGroupID: "fallback", ListenerAudience: "test", UpstreamAddress: "127.0.0.1:1"})
+		if err != nil {
+			return flowersec.ArtifactLease{}, flowersec.NewTerminalArtifactSourceError(err)
+		}
+		grant := issued.AuthorizationRecord()
+		record.Store(&grant)
+		artifact, err := flowersec.ParseArtifact(issued.ArtifactJSON())
+		if err != nil {
+			return flowersec.ArtifactLease{}, flowersec.NewTerminalArtifactSourceError(err)
+		}
+		lease, err := flowersec.NewArtifactLease(artifact, func(context.Context) error { spent.Add(1); return nil })
+		if err != nil {
+			return flowersec.ArtifactLease{}, flowersec.NewTerminalArtifactSourceError(err)
+		}
+		return lease, nil
+	})
+	controller, err := flowersec.NewConnectionController(source, flowersec.ConnectionControllerOptions{Connector: flowersec.ConnectorOptions{KeyExchange: flowersec.KeyExchangeHybridPreferred, TrustRoots: roots}, MaximumAttempts: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	controller.Start(ctx)
+	defer controller.Close(ctx)
+	session, err := controller.WaitForSession(ctx)
+	if err != nil || session == nil || flowersec.SessionUsesHybridKeyExchange(session) || acquired.Load() != 2 || spent.Load() != 2 {
+		t.Fatalf("fallback result: %v, acquired=%d, spent=%d", err, acquired.Load(), spent.Load())
+	}
+}
+
+func runRawQUICKeyExchange(t *testing.T, hybrid, enabled bool) {
 	serverTLS, trustRoots := acceptorListenerTLS(t)
 	listener, err := flowersec.NewRawQUICDirectListener(flowersec.RawQUICListenerOptions{
 		Address: "127.0.0.1:0", TLSConfig: serverTLS, MaxInboundStreams: 8,
@@ -34,7 +112,8 @@ func TestRawQUICAcceptorListenerEstablishesApplicationSession(t *testing.T) {
 	started := make(chan struct{})
 	finish := make(chan struct{})
 	acceptor, err := flowersec.NewAcceptor(flowersec.AcceptorOptions{
-		Listeners: []flowersec.DirectListener{listener},
+		EnableHybridKeyExchange: enabled,
+		Listeners:               []flowersec.DirectListener{listener},
 		Authorize: func(_ context.Context, request controlplane.RuntimeAuthorizationRequest) (controlplane.AuthorizationResponse, error) {
 			return controlplane.AuthorizeRuntime(request, record, "lease-native-raw-quic")
 		},
@@ -64,7 +143,7 @@ func TestRawQUICAcceptorListenerEstablishesApplicationSession(t *testing.T) {
 	})
 
 	issued, err := controlplane.NewIssuer().IssueDirect(controlplane.DirectIssueOptions{
-		Session:   controlplane.SessionOptions{ChannelID: "native-raw-quic", ExpiresAt: time.Now().Add(time.Minute), MaxInboundStreams: 8},
+		Session:   controlplane.SessionOptions{ChannelID: "native-raw-quic", ExpiresAt: time.Now().Add(time.Minute), MaxInboundStreams: 8, HybridKeyExchange: hybrid},
 		Endpoints: mustEndpointSet(t, "quic://"+listener.Address()), RendezvousGroupID: "native-raw-quic", ListenerAudience: "test",
 		UpstreamAddress: "127.0.0.1:1",
 	})
@@ -82,9 +161,28 @@ func TestRawQUICAcceptorListenerEstablishesApplicationSession(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	client, err := flowersec.Connect(ctx, lease, flowersec.ConnectorOptions{TrustRoots: trustRoots})
+	options := flowersec.ConnectorOptions{TrustRoots: trustRoots}
+	if hybrid {
+		options.KeyExchange = flowersec.KeyExchangeHybridRequired
+	}
+	client, err := flowersec.Connect(ctx, lease, options)
+	if hybrid && !enabled {
+		var rejection *flowersec.ConnectError
+		if !errors.As(err, &rejection) || rejection.Code() != flowersec.ConnectHybridUnavailable || client != nil {
+			t.Fatalf("unexpected rejection: %v", err)
+		}
+		select {
+		case <-started:
+			t.Fatal("admitted disabled session")
+		default:
+		}
+		return
+	}
 	if err != nil {
 		t.Fatal(err)
+	}
+	if flowersec.SessionUsesHybridKeyExchange(client) != hybrid {
+		t.Fatal("wrong established key exchange")
 	}
 	defer client.Close()
 	select {

@@ -15,8 +15,8 @@ import (
 	"testing"
 	"time"
 
-	flowersession "github.com/floegence/flowersec/flowersec-go/v7/internal/sessionv3"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/transporttest"
+	flowersession "github.com/floegence/flowersec/flowersec-go/v8/internal/sessionv3"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/transporttest"
 )
 
 func TestBrowserCapacityArtifactBrokerSpendsExactlyOnceAndAuthenticatesTermination(t *testing.T) {

@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/transporttest/tunnelworkload"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/transporttest/tunnelworkload"
 )
 
 type browserCapacityWorkerPlan struct {

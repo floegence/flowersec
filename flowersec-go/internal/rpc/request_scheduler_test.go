@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	rpcv1 "github.com/floegence/flowersec/flowersec-go/v7/internal/rpcwire"
+	rpcv1 "github.com/floegence/flowersec/flowersec-go/v8/internal/rpcwire"
 )
 
 func TestRequestSchedulerIsIdleUntilSubmit(t *testing.T) {

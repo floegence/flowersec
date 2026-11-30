@@ -122,10 +122,10 @@ function p256KeyAgreement(clientRaw, serverRaw) {
   };
 }
 
-function buildVector({ id, suite, clientPrivate, serverPrivate, path, maxInboundStreams }) {
-  const agreement = suite === 1
+function buildVector({ id, suite, clientPrivate, serverPrivate, path, maxInboundStreams, kem }) {
+  const agreement = kem ?? (suite === 1
     ? x25519KeyAgreement(clientPrivate, serverPrivate)
-    : p256KeyAgreement(clientPrivate, serverPrivate);
+    : p256KeyAgreement(clientPrivate, serverPrivate));
   const psk = fixedBytes(suite * 16, 32);
   const sessionHash = fixedBytes(0x40 + suite, 32);
   const clientAdmission = fixedBytes(0x70 + suite, 32);
@@ -189,11 +189,15 @@ function buildVector({ id, suite, clientPrivate, serverPrivate, path, maxInbound
   });
   const h3 = sha256(h2, withLength(clientFinished));
   const sessionPRK = hkdfExtract(h3, handshakePRK);
+  const rejectCore = { reason: "hybrid_unavailable", server_admission_binding_b64u: b64u(serverAdmission), server_endpoint_instance_id: serverEndpoint, suite: 3 };
+  const rejectKey = hkdfExpand(psk, Buffer.from("flowersec v5 server hybrid unavailable"), 32);
+  const tag = hmac(rejectKey, h0, withLength(Buffer.from(canonicalJSON(rejectCore))));
 
   return {
     id,
     suite,
     path,
+    ...(kem ? {server_unavailable_hex: frame(4, {...rejectCore, tag_b64u: b64u(tag)}).toString("hex")} : {}),
     max_inbound_streams: maxInboundStreams,
     channel_id: channelID,
     client_endpoint_instance_id: clientEndpoint,
@@ -226,6 +230,7 @@ function buildVector({ id, suite, clientPrivate, serverPrivate, path, maxInbound
   };
 }
 
+const kat = JSON.parse(readFileSync(new URL("./xwing_draft11_case0.json", import.meta.url), "utf8"));
 const vectors = [
   buildVector({
     id: "x25519-direct",
@@ -242,6 +247,11 @@ const vectors = [
     serverPrivate: Buffer.concat([Buffer.alloc(31), Buffer.from([2])]),
     path: "tunnel",
     maxInboundStreams: 128,
+  }),
+  buildVector({
+    id: "xwing-tunnel", suite: 3, path: "tunnel", maxInboundStreams: 128,
+    clientPrivate: Buffer.from(kat.seed, "hex"), serverPrivate: Buffer.from(kat.eseed, "hex"),
+    kem: {clientPublic: Buffer.from(kat.pk, "hex"), serverPublic: Buffer.from(kat.ct, "hex"), shared: Buffer.from(kat.ss, "hex")},
   }),
 ];
 

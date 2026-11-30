@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/protocolv3"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/protocolv3"
 )
 
 var errPeerSessionClose = errors.New("peer closed flowersec v5 session")

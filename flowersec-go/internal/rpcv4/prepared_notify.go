@@ -3,8 +3,8 @@ package rpcv4
 import (
 	"encoding/binary"
 
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/protocolv4"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/resourcev4"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/protocolv4"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/resourcev4"
 )
 
 // NotifyPreparation shares the original request engine without any response

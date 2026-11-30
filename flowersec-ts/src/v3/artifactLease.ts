@@ -1,5 +1,6 @@
 import { canonicalizeCandidatesV3, type ArtifactV3 } from "./artifact.js";
 import { selectTunnelIngress } from "./tunnelIngress.js";
+import { ConnectErrorV3 } from "./security.js";
 
 export class ArtifactLeaseV3Error extends Error {
   readonly code = "already_consumed";
@@ -76,10 +77,16 @@ export function leaseScopeV3(lease: ArtifactLeaseV3, name: string) {
 }
 
 /** Local routing mistakes must not claim, retire or spend the invitation. */
-export function claimConnectionLeaseV3(lease: ArtifactLeaseV3, ingress?: string): ClaimedArtifactLeaseV3 {
+export type KeyExchangeMode = "classic" | "hybridRequired" | "hybridPreferred";
+
+export function claimConnectionLeaseV3(lease: ArtifactLeaseV3, ingress?: string, mode: KeyExchangeMode = "classic"): ClaimedArtifactLeaseV3 {
   const state = leaseStates.get(lease);
   if (state === undefined || state.status !== "idle") throw new ArtifactLeaseV3Error();
   const path = state.artifact?.path;
+  if (mode !== "classic" && mode !== "hybridRequired" && mode !== "hybridPreferred") throw new ConnectErrorV3("artifact_invalid", {kind: "terminal"});
+  if (path?.kind === "tunnel" && path.role === 2 ? mode !== "classic" : (state.artifact?.session?.default_suite === 3) !== (mode !== "classic")) {
+    throw new ConnectErrorV3("artifact_invalid", {kind: "terminal"});
+  }
   if (path?.kind === "tunnel" || (path?.kind === "direct" && ingress !== undefined)) {
     selectTunnelIngress(path.kind, canonicalizeCandidatesV3(path.kind, path.candidates).candidates, ingress);
   }

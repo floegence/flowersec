@@ -23,6 +23,7 @@ private enum TransportV3SessionLifecycle: Equatable, Sendable {
 }
 
 actor TransportV3Session {
+  nonisolated let usesHybridKeyExchange: Bool
   nonisolated let path: PathKind
   nonisolated let endpointInstanceID: String?
   nonisolated let rpc: any RPCPeer
@@ -125,6 +126,7 @@ actor TransportV3Session {
     rpc: any RPCPeer
   ) throws {
     self.carrier = carrier
+    usesHybridKeyExchange = config.suite == .xWing
     self.config = RuntimeConfig(role: config.role, suite: config.suite, maxInboundStreams: config.maxInboundStreams,
       idleTimeout: config.idleTimeout, deadlines: config.deadlines, rpcServerOptions: config.rpcServerOptions)
     rpcRouter = config.rpcRouter ?? RPCRouter()

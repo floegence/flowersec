@@ -4,7 +4,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/floegence/flowersec/flowersec-go/v7/controlplane"
+	"github.com/floegence/flowersec/flowersec-go/v8/controlplane"
 )
 
 func TestOpaqueControlPlaneValuesExportNoImplementationFields(t *testing.T) {

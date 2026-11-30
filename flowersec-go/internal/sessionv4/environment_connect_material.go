@@ -3,7 +3,7 @@ package sessionv4
 import (
 	"context"
 
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/cryptov4"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/cryptov4"
 )
 
 // MaterialConnectConfig is the private static-input projection of the common

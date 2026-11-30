@@ -15,10 +15,10 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/protocolv3"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/rpc"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/rpcwire"
-	session "github.com/floegence/flowersec/flowersec-go/v7/internal/sessionv3"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/protocolv3"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/rpc"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/rpcwire"
+	session "github.com/floegence/flowersec/flowersec-go/v8/internal/sessionv3"
 )
 
 type directServiceConfig struct {

@@ -13,9 +13,9 @@ import (
 	"os"
 	"time"
 
-	flowersession "github.com/floegence/flowersec/flowersec-go/v7/internal/sessionv3"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/transporttest"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/transporttest/tunnelworkload"
+	flowersession "github.com/floegence/flowersec/flowersec-go/v8/internal/sessionv3"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/transporttest"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/transporttest/tunnelworkload"
 )
 
 type endpoint struct {
@@ -30,6 +30,7 @@ func main() {
 	rawTunnel := flag.Bool("raw-quic-tunnel", false, "serve one WebTransport to raw QUIC tunnel")
 	publicCA := flag.Bool("v3-public-ca", false, "use deployment-provided public-CA TLS material")
 	exchangeDatagram := flag.Bool("v3-datagram", false, "exchange one encrypted Transport v3 datagram")
+	hybrid := flag.Bool("hybrid", false, "issue a pinned X-Wing grant")
 	origin := flag.String("origin", "", "exact browser Origin")
 	flag.Parse()
 	if *rawTunnel && !*productDirect && !*publicCA && !*exchangeDatagram && flag.NArg() == 0 {
@@ -41,10 +42,10 @@ func main() {
 	if *rawTunnel || !*productDirect || flag.NArg() != 0 {
 		fail(errors.New("usage: browser-webtransport-peer --origin <origin> (--raw-quic-tunnel | --v3-product-direct [--v3-public-ca] [--v3-datagram])"))
 	}
-	fail(runProductDirect(*origin, *publicCA, *exchangeDatagram))
+	fail(runProductDirect(*origin, *publicCA, *exchangeDatagram, *hybrid))
 }
 
-func runProductDirect(origin string, publicCA, exchangeDatagram bool) error {
+func runProductDirect(origin string, publicCA, exchangeDatagram, hybrid bool) error {
 	if origin == "" {
 		return errors.New("product-direct mode requires an exact browser Origin")
 	}
@@ -81,6 +82,8 @@ func runProductDirect(origin string, publicCA, exchangeDatagram bool) error {
 	var issued *transporttest.ProductDirectBrowserArtifact
 	if publicCA {
 		issued, err = server.IssueBrowserCAArtifact()
+	} else if hybrid {
+		issued, err = server.IssueHybridBrowserArtifact()
 	} else {
 		issued, err = server.IssueBrowserArtifact()
 	}

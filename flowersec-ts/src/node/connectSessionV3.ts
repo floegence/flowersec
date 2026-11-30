@@ -3,7 +3,7 @@ import type { Session } from "../public/contract.js";
 import { SDK_DEFAULTS } from "../defaults.js";
 import { rpcFrameLimit } from "../framing/jsonframe.js";
 import { rpcConcurrency } from "../rpc/server.js";
-import type { ArtifactLeaseV3 } from "../v3/artifactLease.js";
+import type { ArtifactLeaseV3, KeyExchangeMode } from "../v3/artifactLease.js";
 import {
   createConnectionControllerV3 as createCoreControllerV3,
   type ArtifactSourceV3,
@@ -39,6 +39,8 @@ import {
 export type NodeTLSRootsV3 = string | Uint8Array | readonly (string | Uint8Array)[];
 
 export type SessionOptionsV3 = Readonly<{
+  keyExchange?: KeyExchangeMode;
+  enableHybridKeyExchange?: boolean;
   webTransport?: boolean;
   origin?: string;
   roots?: NodeTLSRootsV3;
@@ -53,6 +55,8 @@ export type SessionOptionsV3 = Readonly<{
 }>;
 
 export type ConnectionControllerOptionsV3 = Readonly<{
+  keyExchange?: KeyExchangeMode;
+  enableHybridKeyExchange?: boolean;
   webTransport?: boolean;
   origin?: string;
   roots?: NodeTLSRootsV3;
@@ -82,6 +86,8 @@ export function createConnectionControllerV3(
   }
   const runtime = nodeRuntime(options);
   const coreOptions: CoreControllerOptionsV3 = {
+    keyExchange: options.keyExchange ?? "classic",
+    connectTimeoutMs: options.connectTimeoutMs ?? SDK_DEFAULTS.transport.connectTimeoutMs,
     ...(runtime.tunnelIngressURL === undefined ? {} : { tunnelIngressURL: runtime.tunnelIngressURL }),
     capabilitySnapshot: runtime.capabilitySnapshot,
     projectSessionFailure,
@@ -109,6 +115,8 @@ function nodeRuntime(options: Readonly<{
   maxRpcFrameBytes?: number;
   maxConcurrentRpcRequests?: number;
   tunnelIngressURL?: string;
+  keyExchange?: KeyExchangeMode;
+  enableHybridKeyExchange?: boolean;
 }>): SessionConnectorRuntimeV3 {
   const connectTimeoutMilliseconds = options.connectTimeoutMs ?? SDK_DEFAULTS.transport.connectTimeoutMs;
   if (!Number.isSafeInteger(connectTimeoutMilliseconds) || connectTimeoutMilliseconds < 1) {
@@ -134,6 +142,8 @@ function nodeRuntime(options: Readonly<{
       (candidate.carrier === "raw_quic" || options.origin !== undefined),
     connectTimeoutMilliseconds,
     protocolRuntime: nodeSessionRuntimeV3,
+    keyExchange: options.keyExchange ?? "classic",
+    enableHybridKeyExchange: options.enableHybridKeyExchange === true,
     maxRpcFrameBytes: rpcFrameLimit(options.maxRpcFrameBytes),
     maxConcurrentRpcRequests: rpcConcurrency(options.maxConcurrentRpcRequests),
     ...(options.tunnelIngressURL === undefined ? {} : { tunnelIngressURL: options.tunnelIngressURL }),

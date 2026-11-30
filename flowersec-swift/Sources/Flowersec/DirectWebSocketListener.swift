@@ -16,6 +16,7 @@ public struct DirectAdmissionRequest: Sendable {
 }
 
 public struct DirectAdmissionGrant: Sendable {
+  public var enableHybridKeyExchange = false
   let artifact: Artifact
   let handlers: RPCHandlers
   let consume: @Sendable () async throws -> ConnectionLease?
@@ -296,7 +297,7 @@ private struct DirectWSSConfigV3: Sendable {
       try checkAuthority()
       config = try SessionConnectorV3.sessionConfig(artifact: artifact.value, path: .direct, role: .server,
         admissionBinding: expected.admissionBinding, handlers: grant.handlers, frameLimits: frameLimits,
-        maxConcurrentRequests: maxConcurrentRequests)
+        maxConcurrentRequests: maxConcurrentRequests, enableHybridKeyExchange: grant.enableHybridKeyExchange)
       reservation = try await grant.consume()
       try checkAuthority()
     } catch {

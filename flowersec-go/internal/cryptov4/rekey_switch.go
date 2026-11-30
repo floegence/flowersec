@@ -3,7 +3,7 @@ package cryptov4
 import (
 	"errors"
 
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/protocolv4"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/protocolv4"
 )
 
 var ErrInputPending = errors.New("cryptov4: original application epoch pending")

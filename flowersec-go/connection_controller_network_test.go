@@ -15,13 +15,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/admissionv3"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/artifactv3"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/carrier/quicbase"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/carrier/rawquicv3"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/protocolv3"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/rpc"
-	flowersession "github.com/floegence/flowersec/flowersec-go/v7/internal/sessionv3"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/admissionv3"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/artifactv3"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/carrier/quicbase"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/carrier/rawquicv3"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/protocolv3"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/rpc"
+	flowersession "github.com/floegence/flowersec/flowersec-go/v8/internal/sessionv3"
 )
 
 // TestConnectionControllerRealNetworkRestartReconnect owns a real raw QUIC

@@ -14,11 +14,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/artifactv3"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/candidatev3"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/connectv3"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/runtimev3"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/transportsecurity"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/artifactv3"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/candidatev3"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/connectv3"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/runtimev3"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/transportsecurity"
 )
 
 type controllerVectorObserved struct {

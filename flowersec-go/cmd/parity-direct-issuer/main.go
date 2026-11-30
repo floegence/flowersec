@@ -12,7 +12,7 @@ import (
 	"regexp"
 	"time"
 
-	"github.com/floegence/flowersec/flowersec-go/v7/controlplane"
+	"github.com/floegence/flowersec/flowersec-go/v8/controlplane"
 )
 
 var registryID = regexp.MustCompile(`^[A-Za-z0-9._~-]{1,128}$`)

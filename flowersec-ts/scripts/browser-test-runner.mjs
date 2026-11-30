@@ -837,6 +837,7 @@ function browserPage() {
 <script type="importmap">{"imports":{
 "@noble/ciphers/":"/node_modules/@noble/ciphers/",
 "@noble/curves/":"/node_modules/@noble/curves/",
+"@noble/post-quantum/":"/node_modules/@noble/post-quantum/",
 "@noble/hashes/":"/node_modules/@noble/hashes/"}}</script>
 </head><body></body></html>`;
 }

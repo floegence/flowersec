@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"testing"
 
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/timev4"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/timev4"
 )
 
 func (f *namespaceFixture) certificate(t *testing.T) (*SignedMap, IssuerPermission) {

@@ -10,17 +10,17 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/floegence/flowersec/flowersec-go/v7/egress"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/admissionv3"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/artifactv3"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/candidatev3"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/connectv3"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/defaults"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/framing/jsonframe"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/fserrors"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/protocolv3"
-	internalrpc "github.com/floegence/flowersec/flowersec-go/v7/internal/rpc"
-	sessionv3 "github.com/floegence/flowersec/flowersec-go/v7/internal/sessionv3"
+	"github.com/floegence/flowersec/flowersec-go/v8/egress"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/admissionv3"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/artifactv3"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/candidatev3"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/connectv3"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/defaults"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/framing/jsonframe"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/fserrors"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/protocolv3"
+	internalrpc "github.com/floegence/flowersec/flowersec-go/v8/internal/rpc"
+	sessionv3 "github.com/floegence/flowersec/flowersec-go/v8/internal/sessionv3"
 )
 
 var (
@@ -37,6 +37,15 @@ const (
 	ConnectTransportSecurityUnsupported ConnectErrorCode = "transport_security_unsupported"
 	ConnectTransportSecurityFailed      ConnectErrorCode = "transport_security_failed"
 	ConnectConnectionFailed             ConnectErrorCode = "connection_failed"
+	ConnectHybridUnavailable            ConnectErrorCode = "hybrid_unavailable"
+)
+
+type KeyExchangeMode string
+
+const (
+	KeyExchangeClassic         KeyExchangeMode = ""
+	KeyExchangeHybridRequired  KeyExchangeMode = "hybrid_required"
+	KeyExchangeHybridPreferred KeyExchangeMode = "hybrid_preferred"
 )
 
 func (code ConnectErrorCode) String() string { return string(code) }
@@ -65,7 +74,9 @@ type ConnectorOptions struct {
 	MaxConcurrentRPCRequests int
 	// HTTPSProxy enforces an explicit network route without changing peer trust.
 	// Unsupported transports are excluded before any connection attempt.
-	HTTPSProxy *egress.HTTPSProxy
+	HTTPSProxy              *egress.HTTPSProxy
+	KeyExchange             KeyExchangeMode
+	EnableHybridKeyExchange bool
 }
 
 type connector struct {
@@ -236,7 +247,7 @@ func (err *ConnectError) Code() ConnectErrorCode {
 	}
 	switch err.code {
 	case ConnectArtifactInvalid, ConnectExpired, ConnectTransportSecurityUnsupported,
-		ConnectTransportSecurityFailed, ConnectConnectionFailed:
+		ConnectTransportSecurityFailed, ConnectConnectionFailed, ConnectHybridUnavailable:
 		return err.code
 	default:
 		return ConnectConnectionFailed
@@ -306,20 +317,21 @@ type transportEndpointKey struct {
 }
 
 type controllerConnectOutcome struct {
-	err               error
-	spendStarted      bool
-	retryDisposition  RetryDisposition
-	hasDisposition    bool
-	securityFailure   bool
-	opaqueTrigger     bool
-	triggerCandidates map[transportEndpointKey]artifactv3.Candidate
-	failedEndpoints   map[transportEndpointKey]struct{}
+	verifiedHybridRefusal bool
+	err                   error
+	spendStarted          bool
+	retryDisposition      RetryDisposition
+	hasDisposition        bool
+	securityFailure       bool
+	opaqueTrigger         bool
+	triggerCandidates     map[transportEndpointKey]artifactv3.Candidate
+	failedEndpoints       map[transportEndpointKey]struct{}
 }
 
 // Connect establishes one carrier-neutral session from a single-use artifact
 // lease. Carrier selection and connection-attempt state remain internal.
 func Connect(ctx context.Context, lease ArtifactLease, options ConnectorOptions) (Session, error) {
-	if !hasTunnelEndpoint(lease, options.TunnelEndpoint) {
+	if !matchesKeyExchange(lease, options) || !hasTunnelEndpoint(lease, options.TunnelEndpoint) {
 		return nil, &ConnectError{code: ConnectArtifactInvalid, disposition: terminalDisposition(), detail: connectErrorDetailInvalidOptions}
 	}
 	claimed, ok := lease.claimArtifact()
@@ -353,6 +365,20 @@ func hasTunnelEndpoint(lease ArtifactLease, endpoint string) bool {
 	return false
 }
 
+func matchesKeyExchange(lease ArtifactLease, options ConnectorOptions) bool {
+	if options.KeyExchange != KeyExchangeClassic && options.KeyExchange != KeyExchangeHybridPreferred && options.KeyExchange != KeyExchangeHybridRequired {
+		return false
+	}
+	artifact := lease.artifact.value
+	if artifact == nil {
+		return false
+	}
+	if artifact.Path.Kind == artifactv3.PathTunnel && artifact.Path.Role == 2 {
+		return options.KeyExchange == KeyExchangeClassic
+	}
+	return (artifact.Session.DefaultSuite == uint16(protocolv3.SuiteXWing)) == (options.KeyExchange != KeyExchangeClassic)
+}
+
 func connectClaimed(
 	ctx context.Context,
 	claimed claimedArtifactLease,
@@ -379,7 +405,7 @@ func newConnectorWithFilter(lease ArtifactLease, options ConnectorOptions, filte
 	if lease.artifact.value == nil || lease.state == nil || lease.state.commitSpend == nil {
 		return nil, &ConnectError{code: ConnectArtifactInvalid}
 	}
-	if !validConnectorOptions(options) || !hasTunnelEndpoint(lease, options.TunnelEndpoint) {
+	if !validConnectorOptions(options) || !matchesKeyExchange(lease, options) || !hasTunnelEndpoint(lease, options.TunnelEndpoint) {
 		return nil, &ConnectError{
 			code: ConnectArtifactInvalid, disposition: terminalDisposition(),
 			detail: connectErrorDetailInvalidOptions,
@@ -397,6 +423,7 @@ func newConnectorWithFilter(lease ArtifactLease, options ConnectorOptions, filte
 		}
 	}
 	connectorOptions := []connectv3.ConnectorOption{connectv3.WithRPCOptions(internalrpc.ServerOptions{FrameLimits: internalrpc.FrameLimits(options.RPCFrameLimits), MaxConcurrentRequests: options.MaxConcurrentRPCRequests})}
+	connectorOptions = append(connectorOptions, connectv3.WithHybridResponder(options.EnableHybridKeyExchange))
 	if options.RPCHandlers != nil {
 		connectorOptions = append(connectorOptions, connectv3.WithRPCRouter(newRPCRouter(options.RPCHandlers.freeze())))
 	}
@@ -426,7 +453,8 @@ func validConnectorOptions(options ConnectorOptions) bool {
 }
 
 func validConnectorPolicy(options ConnectorOptions) bool {
-	return (options.TrustRoots == nil || len(options.TrustRoots.Subjects()) != 0) &&
+	return (options.KeyExchange == KeyExchangeClassic || options.KeyExchange == KeyExchangeHybridRequired || options.KeyExchange == KeyExchangeHybridPreferred) &&
+		(options.TrustRoots == nil || len(options.TrustRoots.Subjects()) != 0) &&
 		options.ConnectTimeout >= 0 && validOrigin(options.Origin) &&
 		internalrpc.FrameLimits(options.RPCFrameLimits).Valid() &&
 		options.MaxConcurrentRPCRequests >= 0 &&
@@ -496,6 +524,15 @@ func (err *RPCError) Error() string {
 
 type opaqueSessionV3 struct {
 	inner sessionv3.Session
+}
+
+func SessionUsesHybridKeyExchange(current Session) bool {
+	wrapped, ok := current.(*opaqueSessionV3)
+	if !ok || wrapped == nil {
+		return false
+	}
+	engine, ok := wrapped.inner.(interface{ UsesHybridKeyExchange() bool })
+	return ok && engine.UsesHybridKeyExchange()
 }
 
 // SessionInventory returns the live state and number of registered encrypted
@@ -731,6 +768,9 @@ func redactConnectError(err error) error {
 	if err == nil {
 		return nil
 	}
+	if errors.Is(err, protocolv3.ErrHybridUnavailable) {
+		return &ConnectError{code: ConnectHybridUnavailable, disposition: terminalDisposition()}
+	}
 	code := ConnectConnectionFailed
 	var internal *fserrors.Error
 	if errors.As(err, &internal) {
@@ -809,6 +849,7 @@ func analyzeControllerConnectOutcome(claimed claimedArtifactLease, internalErr e
 		return outcome
 	}
 	outcome.err = redactConnectError(internalErr)
+	outcome.verifiedHybridRefusal = errors.Is(internalErr, protocolv3.ErrHybridUnavailable)
 	switch {
 	case errors.Is(internalErr, admissionv3.ErrAdmissionRejected):
 		outcome.retryDisposition = terminalDisposition()

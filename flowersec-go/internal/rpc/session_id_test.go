@@ -10,7 +10,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	rpcv1 "github.com/floegence/flowersec/flowersec-go/v7/internal/rpcwire"
+	rpcv1 "github.com/floegence/flowersec/flowersec-go/v8/internal/rpcwire"
 )
 
 func TestDecodeEnvelopeRPCErrorInvariant(t *testing.T) {

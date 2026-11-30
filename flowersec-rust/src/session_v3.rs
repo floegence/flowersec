@@ -627,6 +627,7 @@ pub async fn establish_session_v3(
         RpcFrameLimit::default(),
         DEFAULT_RPC_CONCURRENCY,
         None,
+        false,
     )
     .await
 }
@@ -637,6 +638,7 @@ pub(crate) async fn establish_session_with_limit(
     limit: RpcFrameLimit,
     concurrency: NonZeroU16,
     lease: Option<ConsumedArtifactLeaseV3>,
+    hybrid_responder: bool,
 ) -> io::Result<Arc<dyn Session>> {
     config.validate()?;
     let expected_carrier_limit =
@@ -650,7 +652,7 @@ pub(crate) async fn establish_session_with_limit(
     let deadline = config.deadlines.establish;
     let session = tokio::time::timeout(
         deadline,
-        establish_inner_with_limit(carrier, config, limit, concurrency, lease),
+        establish_inner_with_limit(carrier, config, limit, concurrency, lease, hybrid_responder),
     )
     .await
     .map_err(|_| io::Error::new(io::ErrorKind::TimedOut, "Flowersec v5 establish timeout"))??;
@@ -667,6 +669,7 @@ async fn establish_session_v3_inner(
         RpcFrameLimit::default(),
         DEFAULT_RPC_CONCURRENCY,
         None,
+        false,
     )
     .await
 }
@@ -677,6 +680,7 @@ async fn establish_inner_with_limit(
     rpc_frame_limit: RpcFrameLimit,
     rpc_concurrency: NonZeroU16,
     lease: Option<ConsumedArtifactLeaseV3>,
+    hybrid_responder: bool,
 ) -> io::Result<Arc<SelfSession>> {
     let locally_supported_features = if carrier
         .unreliable_message_max_size()
@@ -695,8 +699,13 @@ async fn establish_inner_with_limit(
         }
         SessionRole::Server => {
             let control = carrier.accept_stream().await?;
-            let material =
-                server_handshake_v3(&control, &config, locally_supported_features).await?;
+            let material = server_handshake_v3(
+                &control,
+                &config,
+                locally_supported_features,
+                hybrid_responder,
+            )
+            .await?;
             (control, material)
         }
     };
@@ -1109,6 +1118,9 @@ impl UnreliableMessageChannel for SessionUnreliableMessageChannelV3 {
 
 #[async_trait]
 impl Session for SelfSession {
+    fn uses_hybrid_key_exchange(&self) -> bool {
+        self.config.suite == CipherSuiteV3::XWing
+    }
     fn remaining_stream_ids(&self) -> Option<u64> {
         if self.lifecycle() != SessionLifecycleV3::Open
             || self.sent_goaway.load(Ordering::Acquire)
@@ -1520,6 +1532,12 @@ async fn client_handshake_v3(
     write_all_v3(control, &preface).await?;
     write_all_v3(control, &init_raw).await?;
     let server_raw = read_handshake_frame_v3(control, 2).await?;
+    if server_raw[5] == 4 {
+        let h0 = hash_parts(&[HANDSHAKE_DOMAIN_V3, &preface, &length_prefix(&init_raw)]);
+        verify_unavailable(&server_raw, config, &h0)?;
+        control.close_write().await?;
+        return Err(io::Error::other(HybridUnavailable));
+    }
     let server: ServerFinishedWire = canonical_handshake_v3(&server_raw[HANDSHAKE_HEADER_BYTES..])?;
     validate_server_v3(&server, config, locally_supported_features)?;
     let peer_public = decode_b64(&server.server_eph_pub_b64u)?;
@@ -1570,6 +1588,7 @@ async fn server_handshake_v3(
     control: &Arc<dyn CarrierStreamV3>,
     config: &SessionConfigV3,
     locally_supported_features: u32,
+    hybrid_responder: bool,
 ) -> io::Result<HandshakeMaterialV3> {
     let mut preface = [0; CONTROL_PREFACE_BYTES];
     read_exact_v3(control, &mut preface).await?;
@@ -1579,10 +1598,44 @@ async fn server_handshake_v3(
     let init_raw = read_handshake_frame_v3(control, 1).await?;
     let init: ClientInitWire = canonical_handshake_v3(&init_raw[HANDSHAKE_HEADER_BYTES..])?;
     validate_client_v3(&init, config)?;
-    let (private, public) =
-        generate_ephemeral_keypair(handshake_suite(config.suite)).map_err(proto)?;
     let peer_public = decode_b64(&init.client_eph_pub_b64u)?;
-    let shared = private.derive_shared_secret(&peer_public).map_err(proto)?;
+    if config.suite == CipherSuiteV3::XWing && !hybrid_responder {
+        if peer_public.len() != x_wing::ENCAPSULATION_KEY_SIZE {
+            return Err(invalid("invalid hybrid key length"));
+        }
+        let h0 = hash_parts(&[HANDSHAKE_DOMAIN_V3, &preface, &length_prefix(&init_raw)]);
+        let core = UnavailableCore {
+            reason: "hybrid_unavailable".into(),
+            server_admission_binding_b64u: b64(&config.local_admission_binding),
+            server_endpoint_instance_id: config
+                .local_endpoint_instance_id
+                .clone()
+                .unwrap_or_default(),
+            suite: 3,
+        };
+        let tag = unavailable_mac(&config.psk, &h0, &core)?
+            .finalize()
+            .into_bytes();
+        write_all_v3(
+            control,
+            &handshake_frame_v3(
+                4,
+                &UnavailableWire {
+                    core,
+                    tag_b64u: b64(&tag),
+                },
+            )?,
+        )
+        .await?;
+        control.close_write().await?;
+        if control.read(&mut [0; 1]).await? != 0 {
+            return Err(invalid("trailing rejection data"));
+        }
+        return Err(io::Error::other(HybridUnavailable));
+    }
+    let (public, shared) =
+        crate::crypto_v3::server_key_share(handshake_suite(config.suite), &peer_public)
+            .map_err(proto)?;
     let handshake_prk = hkdf_extract_v3(&config.psk, shared.expose());
     let mut nonce = [0; 32];
     let mut handshake_id = [0; 16];
@@ -1708,12 +1761,14 @@ fn handshake_suite(suite: CipherSuiteV3) -> Suite {
     match suite {
         CipherSuiteV3::ChaCha20Poly1305 => Suite::X25519HkdfSha256Aes256Gcm,
         CipherSuiteV3::Aes256Gcm => Suite::P256HkdfSha256Aes256Gcm,
+        CipherSuiteV3::XWing => Suite::XWing,
     }
 }
 fn suite_id(suite: CipherSuiteV3) -> u16 {
     match suite {
         CipherSuiteV3::ChaCha20Poly1305 => 1,
         CipherSuiteV3::Aes256Gcm => 2,
+        CipherSuiteV3::XWing => 3,
     }
 }
 fn control_preface_v3() -> [u8; CONTROL_PREFACE_BYTES] {
@@ -1743,7 +1798,7 @@ async fn read_handshake_frame_v3(
     read_exact_v3(control, &mut header).await?;
     if &header[..4] != b"FSH5"
         || header[4] != 5
-        || header[5] != kind
+        || (header[5] != kind && !(kind == 2 && header[5] == 4))
         || header[6] != 0
         || header[7] != 0
     {
@@ -1796,6 +1851,56 @@ fn hash_parts(parts: &[&[u8]]) -> [u8; 32] {
     }
     hash.finalize().into()
 }
+#[derive(Debug, thiserror::Error)]
+#[error("hybrid key exchange unavailable")]
+pub(crate) struct HybridUnavailable;
+
+#[derive(Deserialize, Serialize)]
+struct UnavailableCore {
+    reason: String,
+    server_admission_binding_b64u: String,
+    server_endpoint_instance_id: String,
+    suite: u16,
+}
+
+#[derive(Deserialize, Serialize)]
+struct UnavailableWire {
+    #[serde(flatten)]
+    core: UnavailableCore,
+    tag_b64u: String,
+}
+
+fn unavailable_mac(
+    psk: &[u8; 32],
+    h0: &[u8; 32],
+    core: &UnavailableCore,
+) -> io::Result<Hmac<Sha256>> {
+    let mut key = zeroize::Zeroizing::new([0u8; 32]);
+    Hkdf::<Sha256>::from_prk(psk)
+        .map_err(proto)?
+        .expand(b"flowersec v5 server hybrid unavailable", &mut key[..])
+        .map_err(proto)?;
+    let mut mac = <Hmac<Sha256> as KeyInit>::new_from_slice(&key[..]).map_err(proto)?;
+    mac.update(h0);
+    mac.update(&length_prefix(&serde_json::to_vec(core).map_err(proto)?));
+    Ok(mac)
+}
+
+fn verify_unavailable(raw: &[u8], config: &SessionConfigV3, h0: &[u8; 32]) -> io::Result<()> {
+    let wire: UnavailableWire = canonical_handshake_v3(&raw[HANDSHAKE_HEADER_BYTES..])?;
+    if config.suite != CipherSuiteV3::XWing
+        || wire.core.reason != "hybrid_unavailable"
+        || wire.core.suite != 3
+    {
+        return Err(invalid("unexpected rejection"));
+    }
+    validate_peer_binding_v3(&wire.core.server_admission_binding_b64u, config)?;
+    validate_peer_endpoint_v3(&wire.core.server_endpoint_instance_id, config)?;
+    unavailable_mac(&config.psk, h0, &wire.core)?
+        .verify_slice(&decode_fixed_32(&wire.tag_b64u)?)
+        .map_err(proto)
+}
+
 fn hkdf_extract_v3(salt: &[u8], input: &[u8]) -> [u8; 32] {
     let (prk, _) = Hkdf::<Sha256>::extract(Some(salt), input);
     let mut out = [0; 32];
@@ -7192,6 +7297,7 @@ mod tests {
             let suite = match vector["suite"].as_u64().expect("suite") {
                 1 => CipherSuiteV3::ChaCha20Poly1305,
                 2 => CipherSuiteV3::Aes256Gcm,
+                3 => CipherSuiteV3::XWing,
                 other => panic!("{id}: unknown suite {other}"),
             };
             let fsc3 = vector_hex(vector, "fsc5_hex");
@@ -7268,13 +7374,15 @@ mod tests {
                 &server_public,
             )
             .unwrap_or_else(|error| panic!("{id}: client ECDH: {error}"));
-            let server_shared = crate::crypto_v3::derive_shared_secret(
-                handshake_suite(suite),
-                &server_private,
-                &client_public,
-            )
-            .unwrap_or_else(|error| panic!("{id}: server ECDH: {error}"));
-            assert_eq!(client_shared.expose(), server_shared.expose(), "{id}: ECDH");
+            if suite != CipherSuiteV3::XWing {
+                let server_shared = crate::crypto_v3::derive_shared_secret(
+                    handshake_suite(suite),
+                    &server_private,
+                    &client_public,
+                )
+                .unwrap_or_else(|error| panic!("{id}: server ECDH: {error}"));
+                assert_eq!(client_shared.expose(), server_shared.expose(), "{id}: ECDH");
+            }
             assert_eq!(
                 client_shared.expose().as_slice(),
                 vector_hex(vector, "shared_secret_hex"),

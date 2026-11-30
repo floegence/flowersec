@@ -17,12 +17,12 @@ import (
 	"strings"
 	"testing"
 
-	artifactv3 "github.com/floegence/flowersec/flowersec-go/v7/internal/artifactv3"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/carrier/quicbase"
-	rawquicv3 "github.com/floegence/flowersec/flowersec-go/v7/internal/carrier/rawquicv3"
-	websocketv3 "github.com/floegence/flowersec/flowersec-go/v7/internal/carrier/websocketv3"
-	webtransportv3 "github.com/floegence/flowersec/flowersec-go/v7/internal/carrier/webtransportv3"
-	runtimev3 "github.com/floegence/flowersec/flowersec-go/v7/internal/runtimev3"
+	artifactv3 "github.com/floegence/flowersec/flowersec-go/v8/internal/artifactv3"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/carrier/quicbase"
+	rawquicv3 "github.com/floegence/flowersec/flowersec-go/v8/internal/carrier/rawquicv3"
+	websocketv3 "github.com/floegence/flowersec/flowersec-go/v8/internal/carrier/websocketv3"
+	webtransportv3 "github.com/floegence/flowersec/flowersec-go/v8/internal/carrier/webtransportv3"
+	runtimev3 "github.com/floegence/flowersec/flowersec-go/v8/internal/runtimev3"
 	gorillaws "github.com/gorilla/websocket"
 )
 

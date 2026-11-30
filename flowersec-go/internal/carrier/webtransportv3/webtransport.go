@@ -19,9 +19,9 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/carrier"
-	carrierlife "github.com/floegence/flowersec/flowersec-go/v7/internal/carrier/internal/lifecycle"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/carrier/quicbase"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/carrier"
+	carrierlife "github.com/floegence/flowersec/flowersec-go/v8/internal/carrier/internal/lifecycle"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/carrier/quicbase"
 	quic "github.com/quic-go/quic-go"
 	"github.com/quic-go/quic-go/http3"
 	wt "github.com/quic-go/webtransport-go"

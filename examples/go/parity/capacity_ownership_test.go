@@ -7,7 +7,7 @@ import (
 	"reflect"
 	"testing"
 
-	fs "github.com/floegence/flowersec/flowersec-go/v7"
+	fs "github.com/floegence/flowersec/flowersec-go/v8"
 )
 
 func retiredTunnelPositions(count int) *capacityProduct {

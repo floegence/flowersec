@@ -7,7 +7,7 @@ import (
 	"sync"
 	"unicode/utf8"
 
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/unicode151"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/unicode151"
 	"golang.org/x/net/idna"
 )
 

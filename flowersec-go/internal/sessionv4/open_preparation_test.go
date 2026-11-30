@@ -7,8 +7,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/cryptov4"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/protocolv4"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/cryptov4"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/protocolv4"
 )
 
 func tightOpenPreparationEndpoint(t *testing.T, role protocolv4.Direction, active uint32) *openEndpoint {

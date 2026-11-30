@@ -33,9 +33,10 @@ var handshakeRegistryIDPattern = regexp.MustCompile(`^[A-Za-z0-9._~-]+$`)
 type HandshakeMessageType uint8
 
 const (
-	HandshakeClientInit     HandshakeMessageType = 1
-	HandshakeServerFinished HandshakeMessageType = 2
-	HandshakeClientFinished HandshakeMessageType = 3
+	HandshakeClientInit        HandshakeMessageType = 1
+	HandshakeServerFinished    HandshakeMessageType = 2
+	HandshakeClientFinished    HandshakeMessageType = 3
+	HandshakeServerUnavailable HandshakeMessageType = 4
 )
 
 type HandshakeFrame struct {
@@ -173,7 +174,7 @@ func ReadHandshakeFrame(reader io.Reader) (*HandshakeFrame, error) {
 		return nil, ErrInvalidHandshakeFrame
 	}
 	typ := HandshakeMessageType(header[5])
-	if typ < HandshakeClientInit || typ > HandshakeClientFinished {
+	if typ < HandshakeClientInit || typ > HandshakeServerUnavailable {
 		return nil, ErrInvalidHandshakeFrame
 	}
 	payloadLength := binary.BigEndian.Uint32(header[8:12])
@@ -440,14 +441,11 @@ func ValidateServerFinished(message ServerFinished, expected HandshakeExpectatio
 
 func validateClientInitFields(message ClientInit) error {
 	if message.Profile != "flowersec/5" || !validHandshakeRegistryID(message.ChannelID, false) || message.ClientRole != byte(RoleClient) ||
-		(message.Suite != SuiteChaCha20Poly1305 && message.Suite != SuiteAES256GCM) || message.SelectedFeatures & ^SupportedFeatureMask != 0 ||
+		message.SelectedFeatures & ^SupportedFeatureMask != 0 ||
 		message.MaxInboundStreams < 1 || message.MaxInboundStreams > 128 || !validHandshakeRegistryID(message.ClientEndpointInstanceID, true) {
 		return ErrInvalidHandshakeMessage
 	}
-	if _, err := ParseEphemeralPublicKey(message.Suite, message.ClientEphemeralPublic); err != nil {
-		return err
-	}
-	return nil
+	return validateHandshakeShare(message.Suite, message.ClientEphemeralPublic, false)
 }
 
 func validateServerCoreFields(core ServerFinishedCore) error {
@@ -455,10 +453,7 @@ func validateServerCoreFields(core ServerFinishedCore) error {
 		core.MaxInboundStreams < 1 || core.MaxInboundStreams > 128 || !validHandshakeRegistryID(core.ServerEndpointInstanceID, true) {
 		return ErrInvalidHandshakeMessage
 	}
-	if _, err := ParseEphemeralPublicKey(core.Suite, core.ServerEphemeralPublic); err != nil {
-		return err
-	}
-	return nil
+	return validateHandshakeShare(core.Suite, core.ServerEphemeralPublic, true)
 }
 
 func marshalHandshakeMessage(typ HandshakeMessageType, value any) ([]byte, error) {

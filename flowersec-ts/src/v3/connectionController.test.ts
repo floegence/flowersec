@@ -22,10 +22,11 @@ import {
   type ManagedSessionV3,
 } from "./connectionController.js";
 import type { ControllerClockV3 } from "./controller.js";
-import { ConnectErrorV3, TransportFailureV3 } from "./security.js";
+import { ConnectErrorV3, TransportFailureV3, VerifiedHybridRefusalV3 } from "./security.js";
 import { detectNodeRuntimeCapabilityV3 } from "./nodeRuntime.js";
 import {
   canonicalizeCandidatesV3,
+  computeSessionContractHashV3,
   decodeArtifactV3JSON,
   type ArtifactV3,
 } from "./artifact.js";
@@ -36,6 +37,43 @@ const fixture = JSON.parse(readFileSync(
   "utf8",
 )) as Readonly<{ positive: readonly Readonly<{ artifact_json: string }>[] }>;
 const primaryArtifact = decodeArtifactV3JSON(fixture.positive[0]!.artifact_json);
+
+test.each([
+  ["hybridPreferred", true, true, true],
+  ["hybridPreferred", true, false, false],
+  ["hybridPreferred", false, true, false],
+  ["hybridRequired", true, true, false],
+] as const)("%s verified=%s fresh=%s establishes classic=%s", async (keyExchange, verified, fresh, establishes) => {
+  const hybridSession = { ...primaryArtifact.session, allowed_suites: [3], default_suite: 3 };
+  const hybrid = { ...primaryArtifact, session: {
+    ...hybridSession, contract_hash_b64u: computeSessionContractHashV3(hybridSession).hashBase64URL,
+  } };
+  if (primaryArtifact.path.kind !== "direct") throw new Error("expected a direct fixture");
+  const classic = { ...primaryArtifact, path: { ...primaryArtifact.path, routing_token: "fresh-routing-token" },
+    session: { ...primaryArtifact.session, e2ee_psk_b64u: fresh ? Buffer.alloc(32, 91).toString("base64url") : hybrid.session.e2ee_psk_b64u },
+  };
+  const requested: string[] = [];
+  const spend = vi.fn(async () => undefined);
+  const controller = createConnectionControllerV3({
+    acquire: async () => { throw new Error("expected a mode-specific request"); },
+    acquireForKeyExchange: async mode => {
+      requested.push(mode);
+      return { kind: "lease", lease: createArtifactLeaseV3Internal(mode === "classic" ? classic : hybrid, spend) };
+    },
+  }, async ({ claim, artifact }) => {
+    await commitArtifactLeaseSpendV3(claim);
+    if (artifact.session.default_suite !== 3) return { kind: "established", session: managedSession() };
+    const error = verified ? new VerifiedHybridRefusalV3() : new ConnectErrorV3("hybrid_unavailable", { kind: "terminal" });
+    return { kind: "post_spend_failure", error };
+  }, { keyExchange, maximumAttempts: 2, nowUnixSeconds: () => 1_900_000_000, capabilitySnapshot });
+  try {
+    controller.start();
+    if (establishes) await expect(controller.waitForSession()).resolves.toBeDefined();
+    else await expect(controller.waitForSession()).rejects.toThrow();
+    expect(requested).toEqual(keyExchange === "hybridPreferred" && verified ? ["hybridRequired", "classic"] : ["hybridRequired"]);
+    expect(spend).toHaveBeenCalledTimes(establishes ? 2 : 1);
+  } finally { await controller.close(); }
+});
 
 test("keeps one scheduler through two rotation handovers and waits for the retiring generation", async () => {
   const budgets: Array<() => void> = [];

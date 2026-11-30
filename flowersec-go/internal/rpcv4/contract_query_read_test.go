@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/protocolv4"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/timev4"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/protocolv4"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/timev4"
 )
 
 func queryTargets(t *testing.T, target protocolv4.ContractQueryTarget, known *protocolv4.ServiceContract) protocolv4.ContractQueryTargets {

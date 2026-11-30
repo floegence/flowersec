@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/defaults"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/defaults"
 )
 
 func TestDefaultsMatchStabilityContract(t *testing.T) {

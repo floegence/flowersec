@@ -3,7 +3,7 @@ package sessionv4
 import (
 	"math"
 
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/cryptov4"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/cryptov4"
 )
 
 // OpenPreparation is the original peer OPEN's once-only application metadata

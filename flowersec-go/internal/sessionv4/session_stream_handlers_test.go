@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/protocolv4"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/protocolv4"
 )
 
 func handlerCorePair(t *testing.T, framing string, handler func(role int) RawStreamHandlerConfig, configure func(role int, c *SessionStreamHandlerConfig)) ([2]*SessionCore, *[2]initialCoreFixture, [2]*ApplicationExecutor, context.Context) {

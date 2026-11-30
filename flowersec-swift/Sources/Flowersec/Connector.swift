@@ -83,7 +83,11 @@ public struct RPCHandlers: Sendable {
   }
 }
 
+public enum KeyExchangeMode: Sendable { case classic, hybridRequired, hybridPreferred }
+
 public struct ConnectorOptions: Sendable {
+  public var keyExchange: KeyExchangeMode = .classic
+  public var enableHybridKeyExchange = false
   public var origin: String
   public var connectTimeout: Duration
   public var trustRootsPEM: [Data]
@@ -110,6 +114,12 @@ public struct ConnectorOptions: Sendable {
   }
 
   func ingressCandidates(_ artifact: Artifact) throws -> [CanonicalCandidateV3] {
+    let responder = artifact.value.path.kind == "tunnel" && artifact.value.path.role == 2
+    let hybridInvitation = artifact.value.session.defaultSuite == 3
+    guard responder ? keyExchange == .classic : hybridInvitation == (keyExchange != .classic) else { throw ConnectError.invalidOptions }
+    if hybridInvitation && !responder {
+      guard #available(macOS 26, iOS 26, *) else { throw ConnectError.transportSecurityUnsupported }
+    }
     let candidates = artifact.canonicalCandidates
     guard artifact.value.path.kind == "tunnel" else {
       guard tunnelIngress == nil else { throw ConnectError.invalidOptions }
@@ -130,6 +140,7 @@ public struct ConnectorOptions: Sendable {
 
 /// The complete public Transport v5 connection error code set.
 public enum ConnectErrorCode: String, CaseIterable, Equatable, Sendable {
+  case hybridUnavailable = "hybrid_unavailable"
   case artifactInvalid = "artifact_invalid"
   case expiredArtifact = "expired_artifact"
   case transportSecurityUnsupported = "transport_security_unsupported"
@@ -144,6 +155,7 @@ public struct ConnectError: Error, Equatable, Sendable {
   public let leaseReleaseFailed: Bool
 
   public static let artifactInvalid = ConnectError(.artifactInvalid, .terminal)
+  public static let hybridUnavailable = ConnectError(.hybridUnavailable, .terminal)
   public static let expiredArtifact = ConnectError(.expiredArtifact, .retryable)
   public static let transportSecurityUnsupported = ConnectError(
     .transportSecurityUnsupported, .terminal)

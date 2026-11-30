@@ -21,6 +21,7 @@ enum TransportDirectionV3: UInt8, Codable, Equatable, Sendable {
 enum TransportCipherSuiteV3: UInt16, Codable, Equatable, Sendable {
   case chacha20Poly1305 = 1
   case aes256GCM = 2
+  case xWing = 3
 }
 
 enum StreamOpenerRoleV3: UInt8, Codable, Equatable, Sendable {
@@ -656,7 +657,7 @@ enum TransportV3Crypto {
 
     do {
       switch suite {
-      case .chacha20Poly1305:
+      case .chacha20Poly1305, .xWing:
         let sealed = try ChaChaPoly.seal(
           plaintext,
           using: symmetricKey,
@@ -710,7 +711,7 @@ enum TransportV3Crypto {
 
     do {
       switch suite {
-      case .chacha20Poly1305:
+      case .chacha20Poly1305, .xWing:
         let box = try ChaChaPoly.SealedBox(
           nonce: ChaChaPoly.Nonce(data: nonce),
           ciphertext: encrypted,
@@ -764,7 +765,7 @@ enum TransportV3Crypto {
 
     do {
       switch suite {
-      case .chacha20Poly1305:
+      case .chacha20Poly1305, .xWing:
         let sealed = try ChaChaPoly.seal(
           plaintext,
           using: symmetricKey,
@@ -809,7 +810,7 @@ enum TransportV3Crypto {
 
     do {
       switch suite {
-      case .chacha20Poly1305:
+      case .chacha20Poly1305, .xWing:
         let box = try ChaChaPoly.SealedBox(
           nonce: ChaChaPoly.Nonce(data: nonce), ciphertext: encrypted, tag: tag)
         return try ChaChaPoly.open(box, using: symmetricKey, authenticating: aad)

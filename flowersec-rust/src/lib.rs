@@ -95,7 +95,7 @@ pub use connection_controller::{
     ConnectionState, RetryDisposition,
 };
 pub use connector_v3::{
-    ConnectError, ConnectErrorCode, ConnectorOptions, connect_v3 as connect,
+    ConnectError, ConnectErrorCode, ConnectorOptions, KeyExchangeMode, connect_v3 as connect,
     connect_v3_with_cancellation as connect_with_cancellation,
 };
 pub use proxy_server::{ProxyErrorReporter, ProxyServer, ProxyServerError, ProxyServerOptions};

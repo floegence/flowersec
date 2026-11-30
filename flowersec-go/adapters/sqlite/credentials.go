@@ -5,8 +5,8 @@ import (
 	"crypto/rand"
 	"errors"
 
-	flowersec "github.com/floegence/flowersec/flowersec-go/v7"
-	"github.com/floegence/flowersec/flowersec-go/v7/controlplane"
+	flowersec "github.com/floegence/flowersec/flowersec-go/v8"
+	"github.com/floegence/flowersec/flowersec-go/v8/controlplane"
 )
 
 // Lease binds an outbound artifact to its permanent spend marker.

@@ -19,7 +19,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/floegence/flowersec/flowersec-go/v7/egress"
+	"github.com/floegence/flowersec/flowersec-go/v8/egress"
 )
 
 func proxyFixture(t *testing.T, handler http.HandlerFunc) (*httptest.Server, *tls.Config) {

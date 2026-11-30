@@ -3,8 +3,8 @@ package sessionv4
 import (
 	"context"
 
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/ledgerv4"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/rpcv4"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/ledgerv4"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/rpcv4"
 )
 
 // SaveContent explicitly saves application-selected bytes. The trusted local

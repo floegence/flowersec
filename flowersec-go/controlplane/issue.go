@@ -14,7 +14,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/artifactv3"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/artifactv3"
 )
 
 const (
@@ -27,6 +27,7 @@ const (
 // SessionOptions contains carrier-neutral session policy. Cryptographic suites,
 // keys, protocol deadlines, and contract hashes are selected internally.
 type SessionOptions struct {
+	HybridKeyExchange bool
 	ChannelID         string
 	ExpiresAt         time.Time
 	IdleTimeout       time.Duration
@@ -291,6 +292,9 @@ func (issuer *Issuer) session(options SessionOptions, now time.Time) (artifactv3
 		RekeyPrepareTimeoutSeconds: 10, RekeyCompletionTimeoutSeconds: 30,
 		MaxInboundStreams: maxInbound, E2EEPSK: psk,
 		AllowedSuites: []uint16{1, 2}, DefaultSuite: 1,
+	}
+	if options.HybridKeyExchange {
+		contract.AllowedSuites, contract.DefaultSuite = []uint16{3}, 3
 	}
 	hash, _, err := artifactv3.ComputeSessionContractHash(contract)
 	if err != nil {

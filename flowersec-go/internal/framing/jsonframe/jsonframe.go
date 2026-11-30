@@ -6,8 +6,8 @@ import (
 	"io"
 	"math"
 
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/bin"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/defaults"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/bin"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/defaults"
 )
 
 var ErrFrameTooLarge = errors.New("json frame too large")

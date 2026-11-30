@@ -120,6 +120,7 @@ export type SessionTermination = Readonly<{
 }>;
 
 export interface Session {
+  readonly usesHybridKeyExchange?: boolean;
   readonly rpc: RpcPeer;
   readonly unreliableMessages?: UnreliableMessageChannel;
 

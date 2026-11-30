@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/cryptov4"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/protocolv4"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/resourcev4"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/cryptov4"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/protocolv4"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/resourcev4"
 )
 
 func acceptedAdmissionFixture(t *testing.T, configure ...func(*admissionIntegrationFixture, *SessionAdmissionConfig)) (*admissionIntegrationFixture, *AcceptedEntrance, *InitialExchange, *SessionAdmissionReservation, *protocolv4.SignedMap) {

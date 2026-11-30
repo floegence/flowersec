@@ -96,7 +96,7 @@ contract_hash_b64u
 | rekey_completion_timeout_seconds | 30 |
 | max_inbound_streams | integer 1..128 |
 | e2ee_psk_b64u | canonical encoding of exactly 32 bytes |
-| allowed_suites | non-empty, strictly ascending, values only 1 and 2 |
+| allowed_suites | non-empty, strictly ascending subset of `[1,2]`, or exactly `[3]` |
 | default_suite | a member of allowed_suites |
 | selected_features | 0 |
 | contract_hash_b64u | exact 32-byte contract hash |
@@ -368,6 +368,32 @@ narrow or replace those general rules. Wrong magic, version, route, ALPN,
 subprotocol, reserved data, truncation, or trailing data fails closed.
 
 FSH5 uses the canonical Transport v5 handshake JSON payload rather than JCS.
+
+Suite 3 uses X-Wing as specified in `draft-connolly-cfrg-xwing-kem-11`, with
+ML-KEM-768 and X25519. ClientInit carries the fresh 1,216-byte encapsulation
+public key in `client_eph_pub_b64u`. ServerFinished carries the 1,120-byte
+ciphertext in `server_eph_pub_b64u`. Both endpoints use the 32-byte X-Wing
+output as the input key material for the existing PSK-salted HKDF. Finished,
+record encryption (ChaCha20-Poly1305), rekey and datagram framing follow
+the suite 1 rules. Suite 3 requires a separate, single-suite grant.
+
+A responder with hybrid disabled validates ClientInit and sends FSH5 type 4
+(`ServerUnavailable`) on the control stream. Its sorted canonical JSON core
+contains `reason="hybrid_unavailable"`, `server_admission_binding_b64u`,
+`server_endpoint_instance_id` and `suite=3`. The payload adds `tag_b64u`,
+the unpadded base64url encoding of the following 32-byte tag.
+
+```text
+key = HKDF-Expand-SHA256(PSK, ASCII("flowersec v5 server hybrid unavailable"), 32)
+tag = HMAC-SHA256(key, H0 || uint32be(len(core)) || core)
+```
+
+Only the initiator awaiting suite 3 ServerFinished accepts this frame. It
+checks canonical encoding, expected endpoint and admission binding as for
+ServerFinished, and authenticates the tag against its own ClientInit transcript.
+The response ends the attempt. Both ends finish their control-stream writes.
+A classic fallback requires a fresh grant, fresh connection, and explicit
+client policy. Transport failures and admission responses cannot authorize it.
 
 The session rekey transition counter starts at 1 and never wraps on the wire.
 `UINT64_MAX` is usable exactly once; its committed successor is the internal

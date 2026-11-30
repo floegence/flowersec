@@ -67,6 +67,7 @@ export type AcceptorListenerV3 =
     }>;
 
 export type AcceptorOptionsV3 = Readonly<{
+  enableHybridKeyExchange?: boolean;
   listeners: readonly AcceptorListenerV3[];
   maxInboundStreams: number;
   /** Bounds admissions in progress and authenticated sessions awaiting accept. */
@@ -199,6 +200,7 @@ async function admit(state: AcceptorStateV3, carrier: CarrierSessionV3, ingress:
         };
         const internal = await acceptCarrierSessionV3(carrier, authorize, {
           runtime: nodeSessionRuntimeV3,
+          enableHybridKeyExchange: state.enableHybridKeyExchange,
           maxRpcFrameBytes: state.maxRpcFrameBytes,
           maxConcurrentRpcRequests: state.maxConcurrentRpcRequests,
           admissionReasons: state.admissionReasons,
@@ -239,6 +241,7 @@ function ownProvider<T>(providers: Set<Promise<unknown>>, value: T | Promise<T>)
 type ListenerV3 = NodeWebSocketListenerV3 | NodeRawQuicListenerV3;
 type AcceptWaiter = { resolve(value: AcceptedSessionV3): void; reject(error: unknown): void };
 type AcceptorStateV3 = {
+  enableHybridKeyExchange: boolean;
   listeners: readonly ListenerV3[];
   authorize: AcceptorAuthorizerV3;
   resolveHandlers?: AcceptorOptionsV3["resolveHandlers"];
@@ -304,6 +307,7 @@ export async function createAcceptorV3(options: AcceptorOptionsV3): Promise<Acce
   }
   const acceptor = new (AcceptorV3 as unknown as { new(): AcceptorV3 })();
   const state: AcceptorStateV3 = {
+    enableHybridKeyExchange: options.enableHybridKeyExchange === true,
     listeners: Object.freeze(listeners),
     authorize: options.authorize,
     ...(options.resolveHandlers === undefined ? {} : { resolveHandlers: options.resolveHandlers }),

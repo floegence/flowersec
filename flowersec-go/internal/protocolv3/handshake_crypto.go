@@ -9,7 +9,7 @@ import (
 	"errors"
 	"io"
 
-	internalhkdf "github.com/floegence/flowersec/flowersec-go/v7/internal/hkdf"
+	internalhkdf "github.com/floegence/flowersec/flowersec-go/v8/internal/hkdf"
 )
 
 var (

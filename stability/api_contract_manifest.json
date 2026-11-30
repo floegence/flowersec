@@ -17,12 +17,12 @@
     ]
   },
   "go": {
-    "module_path": "github.com/floegence/flowersec/flowersec-go/v7",
+    "module_path": "github.com/floegence/flowersec/flowersec-go/v8",
     "compile_targets": [
       {
-        "package": "github.com/floegence/flowersec/flowersec-go/v7",
+        "package": "github.com/floegence/flowersec/flowersec-go/v8",
         "alias": "flowersec",
-        "doc_package_token": "`github.com/floegence/flowersec/flowersec-go/v7`",
+        "doc_package_token": "`github.com/floegence/flowersec/flowersec-go/v8`",
         "stability_group": "transport_v3",
         "entries": [
           {
@@ -530,6 +530,53 @@
             "kind": "const",
             "expr": "flowersec.ConnectArtifactInvalid",
             "doc_token": "`flowersec.ConnectArtifactInvalid`"
+          },
+          {
+            "kind": "const",
+            "expr": "flowersec.ConnectHybridUnavailable",
+            "doc_token": "`flowersec.ConnectHybridUnavailable`"
+          },
+          {
+            "kind": "type",
+            "expr": "flowersec.KeyExchangeMode",
+            "doc_token": "`flowersec.KeyExchangeMode`"
+          },
+          {
+            "kind": "const",
+            "expr": "flowersec.KeyExchangeClassic",
+            "doc_token": "`flowersec.KeyExchangeClassic`"
+          },
+          {
+            "kind": "const",
+            "expr": "flowersec.KeyExchangeHybridRequired",
+            "doc_token": "`flowersec.KeyExchangeHybridRequired`"
+          },
+          {
+            "kind": "const",
+            "expr": "flowersec.KeyExchangeHybridPreferred",
+            "doc_token": "`flowersec.KeyExchangeHybridPreferred`"
+          },
+          {
+            "kind": "func",
+            "expr": "flowersec.SessionUsesHybridKeyExchange",
+            "doc_token": "`flowersec.SessionUsesHybridKeyExchange`"
+          },
+          {
+            "kind": "type",
+            "expr": "flowersec.KeyExchangeArtifactSource",
+            "doc_token": "`flowersec.KeyExchangeArtifactSource`"
+          },
+          {
+            "kind": "interface_method",
+            "expr": "flowersec.KeyExchangeArtifactSource.Acquire",
+            "doc_token": "`flowersec.KeyExchangeArtifactSource`",
+            "signature": "func(flowersec.KeyExchangeArtifactSource, context.Context) (flowersec.ArtifactLease, *flowersec.ArtifactSourceError)"
+          },
+          {
+            "kind": "interface_method",
+            "expr": "flowersec.KeyExchangeArtifactSource.AcquireForKeyExchange",
+            "doc_token": "`flowersec.KeyExchangeArtifactSource`",
+            "signature": "func(flowersec.KeyExchangeArtifactSource, context.Context, flowersec.KeyExchangeMode) (flowersec.ArtifactLease, *flowersec.ArtifactSourceError)"
           },
           {
             "kind": "const",
@@ -1472,9 +1519,9 @@
         ]
       },
       {
-        "package": "github.com/floegence/flowersec/flowersec-go/v7/controlplane",
+        "package": "github.com/floegence/flowersec/flowersec-go/v8/controlplane",
         "alias": "controlplane",
-        "doc_package_token": "`github.com/floegence/flowersec/flowersec-go/v7/controlplane`",
+        "doc_package_token": "`github.com/floegence/flowersec/flowersec-go/v8/controlplane`",
         "stability_group": "transport_v3",
         "entries": [
           {
@@ -1975,9 +2022,9 @@
         ]
       },
       {
-        "package": "github.com/floegence/flowersec/flowersec-go/v7/egress",
+        "package": "github.com/floegence/flowersec/flowersec-go/v8/egress",
         "alias": "egress",
-        "doc_package_token": "`github.com/floegence/flowersec/flowersec-go/v7/egress`",
+        "doc_package_token": "`github.com/floegence/flowersec/flowersec-go/v8/egress`",
         "stability_group": "transport_v3",
         "entries": [
           {
@@ -2039,16 +2086,16 @@
       }
     ],
     "forbidden_packages": [
-      "github.com/floegence/flowersec/flowersec-go/v7/client",
-      "github.com/floegence/flowersec/flowersec-go/v7/endpoint",
-      "github.com/floegence/flowersec/flowersec-go/v7/endpoint/serve",
-      "github.com/floegence/flowersec/flowersec-go/v7/rpc",
-      "github.com/floegence/flowersec/flowersec-go/v7/stream",
-      "github.com/floegence/flowersec/flowersec-go/v7/protocolio",
-      "github.com/floegence/flowersec/flowersec-go/v7/framing/jsonframe",
-      "github.com/floegence/flowersec/flowersec-go/v7/proxy",
-      "github.com/floegence/flowersec/flowersec-go/v7/origin",
-      "github.com/floegence/flowersec/flowersec-go/v7/gen/flowersec/v1"
+      "github.com/floegence/flowersec/flowersec-go/v8/client",
+      "github.com/floegence/flowersec/flowersec-go/v8/endpoint",
+      "github.com/floegence/flowersec/flowersec-go/v8/endpoint/serve",
+      "github.com/floegence/flowersec/flowersec-go/v8/rpc",
+      "github.com/floegence/flowersec/flowersec-go/v8/stream",
+      "github.com/floegence/flowersec/flowersec-go/v8/protocolio",
+      "github.com/floegence/flowersec/flowersec-go/v8/framing/jsonframe",
+      "github.com/floegence/flowersec/flowersec-go/v8/proxy",
+      "github.com/floegence/flowersec/flowersec-go/v8/origin",
+      "github.com/floegence/flowersec/flowersec-go/v8/gen/flowersec/v1"
     ]
   },
   "ts": {
@@ -2465,7 +2512,7 @@
       "`StreamHandlers`",
       "`RetryDisposition`"
     ],
-    "signature_sha256": "413f2b41db38c75da3c6a9fc733e1f86f5ccc9a812a031e994efcad62da72ab1",
+    "signature_sha256": "ced213ecc8db93919631a91b715795bfe45ea91de7426c19c1ce11d7bba904c4",
     "symbols": [
       {
         "kind": "swift.class",
@@ -2554,6 +2601,11 @@
       },
       {
         "kind": "swift.enum",
+        "name": "KeyExchangeMode",
+        "doc_token": ""
+      },
+      {
+        "kind": "swift.enum",
         "name": "RPCNotificationError",
         "doc_token": ""
       },
@@ -2610,6 +2662,11 @@
       {
         "kind": "swift.enum.case",
         "name": "ConnectErrorCode.expiredArtifact",
+        "doc_token": ""
+      },
+      {
+        "kind": "swift.enum.case",
+        "name": "ConnectErrorCode.hybridUnavailable",
         "doc_token": ""
       },
       {
@@ -2745,6 +2802,21 @@
       {
         "kind": "swift.enum.case",
         "name": "JSONValue.string(_:)",
+        "doc_token": ""
+      },
+      {
+        "kind": "swift.enum.case",
+        "name": "KeyExchangeMode.classic",
+        "doc_token": ""
+      },
+      {
+        "kind": "swift.enum.case",
+        "name": "KeyExchangeMode.hybridPreferred",
+        "doc_token": ""
+      },
+      {
+        "kind": "swift.enum.case",
+        "name": "KeyExchangeMode.hybridRequired",
         "doc_token": ""
       },
       {
@@ -3104,6 +3176,11 @@
       },
       {
         "kind": "swift.method",
+        "name": "KeyExchangeArtifactSource.acquireArtifact(for:)",
+        "doc_token": ""
+      },
+      {
+        "kind": "swift.method",
         "name": "RPCHandlers.bound(to:)",
         "doc_token": ""
       },
@@ -3364,6 +3441,16 @@
       },
       {
         "kind": "swift.property",
+        "name": "ConnectorOptions.enableHybridKeyExchange",
+        "doc_token": ""
+      },
+      {
+        "kind": "swift.property",
+        "name": "ConnectorOptions.keyExchange",
+        "doc_token": ""
+      },
+      {
+        "kind": "swift.property",
         "name": "ConnectorOptions.maxConcurrentRPCRequests",
         "doc_token": ""
       },
@@ -3390,6 +3477,11 @@
       {
         "kind": "swift.property",
         "name": "ConnectorOptions.tunnelIngress",
+        "doc_token": ""
+      },
+      {
+        "kind": "swift.property",
+        "name": "DirectAdmissionGrant.enableHybridKeyExchange",
         "doc_token": ""
       },
       {
@@ -3539,6 +3631,11 @@
       },
       {
         "kind": "swift.property",
+        "name": "Session.usesHybridKeyExchange",
+        "doc_token": ""
+      },
+      {
+        "kind": "swift.property",
         "name": "SessionActivity.activeStreams",
         "doc_token": ""
       },
@@ -3605,6 +3702,11 @@
       {
         "kind": "swift.protocol",
         "name": "ByteStream",
+        "doc_token": ""
+      },
+      {
+        "kind": "swift.protocol",
+        "name": "KeyExchangeArtifactSource",
         "doc_token": ""
       },
       {
@@ -3780,6 +3882,11 @@
       {
         "kind": "swift.type.property",
         "name": "ConnectError.expiredArtifact",
+        "doc_token": ""
+      },
+      {
+        "kind": "swift.type.property",
+        "name": "ConnectError.hybridUnavailable",
         "doc_token": ""
       },
       {
@@ -4029,6 +4136,15 @@
       "let _ = flowersec::ArtifactSourceError::disposition",
       "let _: fn(flowersec::ArtifactSourceError) -> flowersec::ConnectErrorCode = flowersec::ArtifactSourceError::code",
       "let _: Option<&dyn flowersec::ArtifactSource> = None",
+      "let _ = flowersec::KeyExchangeMode::Classic",
+      "let _ = flowersec::KeyExchangeMode::HybridRequired",
+      "let _ = flowersec::KeyExchangeMode::HybridPreferred",
+      "let _ = flowersec::ConnectErrorCode::HybridUnavailable",
+      "let _ = flowersec::ConnectorOptions::with_key_exchange",
+      "let _ = flowersec::ConnectorOptions::with_hybrid_responder",
+      "let _ = flowersec::Acceptor::with_hybrid_key_exchange",
+      "let _ = <dyn flowersec::ArtifactSource>::acquire_for_key_exchange",
+      "let _ = <dyn flowersec::Session>::uses_hybrid_key_exchange",
       "let _ = std::mem::size_of::<flowersec::ConnectionController>()",
       "let _ = flowersec::ConnectionController::new",
       "let _ = flowersec::ConnectionController::start",
@@ -4099,11 +4215,11 @@
   "coverage": {
     "go": [
       {
-        "package": "github.com/floegence/flowersec/flowersec-go/v7",
+        "package": "github.com/floegence/flowersec/flowersec-go/v8",
         "min_statements_pct": 25
       },
       {
-        "package": "github.com/floegence/flowersec/flowersec-go/v7/controlplane",
+        "package": "github.com/floegence/flowersec/flowersec-go/v8/controlplane",
         "min_statements_pct": 75
       }
     ],

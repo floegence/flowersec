@@ -317,6 +317,12 @@ async fn tunnel_roundtrip(mixed: bool) {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn raw_quic_accepts_public_go_client_stream_and_datagram() {
+    for suite in [1, 3] {
+        run_go_raw_quic_client(suite).await;
+    }
+}
+
+async fn run_go_raw_quic_client(suite: u16) {
     use tokio::io::AsyncWriteExt;
     let (root, identity) = private_ca_identity();
     let acceptor = Acceptor::bind(AcceptorOptions {
@@ -326,11 +332,12 @@ async fn raw_quic_accepts_public_go_client_stream_and_datagram() {
         max_inbound_streams: 1,
         accept_timeout: Duration::from_secs(10),
     })
-    .unwrap();
+    .unwrap()
+    .with_hybrid_key_exchange(suite == 3);
     let address = acceptor.local_address().unwrap();
-    let artifact = artifact_with_candidates(vec![
+    let artifact = direct_artifact_for_suite(vec![
         json!({"carrier":"raw_quic","id":"quic","url":format!("quic://{address}/"),"tls":{"mode":"ca"},"wire_profile":"flowersec-direct/5"}),
-    ]);
+    ], unix_seconds() + 600, suite).unwrap();
     let dir = Path::new(env!("CARGO_MANIFEST_DIR"));
     let mut child = tokio::process::Command::new("go")
         .current_dir(dir.join("../flowersec-go"))
@@ -341,7 +348,7 @@ async fn raw_quic_accepts_public_go_client_stream_and_datagram() {
         .kill_on_drop(true)
         .spawn()
         .unwrap();
-    child.stdin.take().unwrap().write_all(&serde_json::to_vec(&json!({ "artifact": String::from_utf8(artifact.encode().into_vec()).unwrap(), "root": base64::engine::general_purpose::STANDARD.encode(root), "origin": ORIGIN })).unwrap()).await.unwrap();
+    child.stdin.take().unwrap().write_all(&serde_json::to_vec(&json!({ "artifact": String::from_utf8(artifact.encode().into_vec()).unwrap(), "root": base64::engine::general_purpose::STANDARD.encode(root), "origin": ORIGIN, "hybrid": suite == 3 })).unwrap()).await.unwrap();
     let server = tokio::time::timeout(
         Duration::from_secs(45),
         acceptor.accept(
@@ -352,6 +359,7 @@ async fn raw_quic_accepts_public_go_client_stream_and_datagram() {
     .await
     .unwrap()
     .unwrap();
+    assert_eq!(server.uses_hybrid_key_exchange(), suite == 3);
     tokio::time::timeout(Duration::from_secs(10), async {
         let incoming = server.accept_stream().await.unwrap();
         assert_eq!(

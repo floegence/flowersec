@@ -1,6 +1,6 @@
 {
   "name": "@floegence/flowersec-core",
-  "version": "7.5.0",
+  "version": "8.0.0",
   "description": "Flowersec core TypeScript library for carrier-neutral encrypted sessions and multiplexed streams.",
   "license": "MIT",
   "repository": {
@@ -79,6 +79,7 @@
     "@noble/ciphers": "2.4.0",
     "@noble/curves": "2.4.0",
     "@noble/hashes": "2.4.0",
+    "@noble/post-quantum": "0.7.1",
     "tr46": "7.0.0",
     "ws": "8.22.0"
   },

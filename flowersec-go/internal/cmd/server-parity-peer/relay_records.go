@@ -8,8 +8,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/floegence/flowersec/flowersec-go/v7/controlplane"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/artifactv3"
+	"github.com/floegence/flowersec/flowersec-go/v8/controlplane"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/artifactv3"
 )
 
 func tunnelAuthorizations(relay string, endpoints ...controlplane.IssuedArtifact) ([]tunnelAuthorizationWire, map[string]string, error) {

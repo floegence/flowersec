@@ -4,9 +4,9 @@ import (
 	"context"
 	"errors"
 
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/artifactv3"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/carrier"
-	carrierws "github.com/floegence/flowersec/flowersec-go/v7/internal/carrier/websocketv3"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/artifactv3"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/carrier"
+	carrierws "github.com/floegence/flowersec/flowersec-go/v8/internal/carrier/websocketv3"
 	gorillaws "github.com/gorilla/websocket"
 )
 

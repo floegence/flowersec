@@ -24,7 +24,11 @@ import {
   computeHandshakeH2V3,
   computeHandshakeH3V3,
   computeServerConfirmV3,
-  computeSharedSecretV3,
+  clientSharedSecretV3,
+  serverKeyShareV3,
+  serverUnavailableV3,
+  verifyServerUnavailableV3,
+  HandshakeMessageTypeV3,
   decodeClientFinishedV3,
   decodeClientInitV3,
   decodeHandshakeFrameV3,
@@ -73,7 +77,7 @@ import {
   type RecordKeyV3,
   type RecordMaterialV3,
   type RecordHeaderV3,
-  type CipherSuiteV3,
+  CipherSuiteV3,
 } from "./protocol.js";
 import {
   StreamLifetimeLedgerV3,
@@ -121,6 +125,7 @@ export type SessionDeadlinesV3 = Readonly<{
 }>;
 
 export type SessionConfigV3 = Readonly<{
+  enableHybridKeyExchange?: boolean;
   role: SessionRoleV3;
   path: PathKind;
   channelID: string;
@@ -231,7 +236,7 @@ export async function establishSessionV3(
   } catch (error) {
     control?.abort(asError(error));
     carrier.abort({ code: 6, reason: "handshake failed" });
-    if (error instanceof SessionV3Error) throw error;
+    if (error instanceof SessionV3Error || error instanceof HybridUnavailableV3) throw error;
     throw new SessionV3Error("handshake", `Flowersec v5 handshake failed: ${errorMessage(error)}`);
   } finally {
     establishSignal.cancel();
@@ -239,7 +244,10 @@ export async function establishSessionV3(
   }
 }
 
+export class HybridUnavailableV3 extends Error {}
+
 export class SessionV3 implements SessionV3Contract {
+  get usesHybridKeyExchange(): boolean { return this.suite === CipherSuiteV3.XWing; }
   readonly path: PathKind;
   readonly endpointInstanceId: string | undefined;
   readonly rpc: SessionRpcPeerV3;
@@ -2082,14 +2090,21 @@ async function clientHandshake(
   await writeAll(control, controlPreface, signal);
   await writeAll(control, initRaw, signal);
   const serverRaw = await readHandshakeFrame(reader, signal);
+  const h0 = computeHandshakeH0V3(controlPreface, initRaw);
+  if (serverRaw[5] === HandshakeMessageTypeV3.ServerUnavailable) {
+    verifyServerUnavailableV3(serverRaw, config.psk, h0, expectations(config, false));
+    await control.closeWrite();
+    throw new HybridUnavailableV3();
+  }
   const server = decodeServerFinishedV3(serverRaw, config.suite);
   validateServerFinishedV3(server, expectations(config, false));
   if ((server.core.selectedFeatures & ~offeredFeatures) !== 0) {
     throw protocolError("server selected an unoffered feature");
   }
-  const shared = computeSharedSecretV3(config.suite, key.privateKey, server.core.serverEphemeralPublic);
+  const shared = clientSharedSecretV3(config.suite, key.privateKey, server.core.serverEphemeralPublic);
+  key.privateKey.fill(0);
   const handshakePRK = deriveHandshakePRKV3(config.psk, shared);
-  const h0 = computeHandshakeH0V3(controlPreface, initRaw);
+  shared.fill(0);
   const h1 = computeHandshakeH1V3(h0, encodeServerFinishedCoreV3(server.core, config.suite));
   if (!bytesEqual(server.serverConfirm, computeServerConfirmV3(handshakePRK, h1))) {
     throw protocolError("server confirm mismatch");
@@ -2121,13 +2136,20 @@ async function serverHandshake(
   const clientRaw = await readHandshakeFrame(reader, signal);
   const client = decodeClientInitV3(clientRaw);
   validateClientInitV3(client, expectations(config, true));
-  const key = generateEphemeralKeyV3(config.suite, (length) => config.runtime.entropy(length));
-  const shared = computeSharedSecretV3(config.suite, key.privateKey, client.clientEphemeralPublic);
+  const h0 = computeHandshakeH0V3(controlPreface, clientRaw);
+  if (config.suite === CipherSuiteV3.XWing && config.enableHybridKeyExchange !== true) {
+    await writeAll(control, serverUnavailableV3(config.psk, h0, config.localAdmissionBinding, config.localEndpointInstanceID), signal);
+    await control.closeWrite();
+    await reader.readEOF(signal);
+    throw new HybridUnavailableV3();
+  }
+  const { publicKey, shared } = serverKeyShareV3(config.suite, client.clientEphemeralPublic, (length) => config.runtime.entropy(length));
   const handshakePRK = deriveHandshakePRKV3(config.psk, shared);
+  shared.fill(0);
   const core = {
     suite: config.suite,
     handshakeID: sessionRandomBytes(config, 16),
-    serverEphemeralPublic: key.publicKey,
+    serverEphemeralPublic: publicKey,
     nonceS: sessionRandomBytes(config, 32),
     sessionContractHash: config.sessionContractHash,
     selectedFeatures: client.selectedFeatures & localFeatures,
@@ -2135,7 +2157,6 @@ async function serverHandshake(
     serverAdmissionBinding: config.localAdmissionBinding,
     serverEndpointInstanceID: config.localEndpointInstanceID,
   } as const;
-  const h0 = computeHandshakeH0V3(controlPreface, clientRaw);
   const h1 = computeHandshakeH1V3(h0, encodeServerFinishedCoreV3(core, config.suite));
   const serverRaw = encodeServerFinishedV3({
     core,

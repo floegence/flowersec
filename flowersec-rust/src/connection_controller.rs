@@ -24,6 +24,7 @@ use tokio_util::sync::CancellationToken;
 use crate::{
     ArtifactLease, ConnectError, ConnectErrorCode, ConnectorOptions, SessionError,
     artifact_v3::{Artifact, ClaimedArtifactLeaseV3, TlsPolicyWireV3},
+    connector_v3::KeyExchangeMode,
     connector_v3::connect_v3_with_cancellation,
     transport::Session,
 };
@@ -129,6 +130,16 @@ impl ArtifactSourceError {
 
 #[async_trait]
 pub trait ArtifactSource: fmt::Debug + Send + Sync + 'static {
+    async fn acquire_for_key_exchange(
+        &self,
+        mode: KeyExchangeMode,
+        cancellation: CancellationToken,
+    ) -> Result<ArtifactLease, ArtifactSourceError> {
+        match mode {
+            KeyExchangeMode::Classic => Err(ArtifactSourceError::terminal()),
+            _ => self.acquire(cancellation).await,
+        }
+    }
     async fn acquire(
         &self,
         cancellation: CancellationToken,
@@ -992,6 +1003,7 @@ async fn run_controller(inner: Arc<ControllerInner>) {
     let mut replacement_used = false;
     let mut blocked_pin_policy = HashSet::new();
     let mut blocked_public_code = None;
+    let mut fallback: Option<(Artifact, tokio::time::Instant)> = None;
     loop {
         if inner.cancellation.is_cancelled() {
             close_inner(&inner).await;
@@ -999,10 +1011,29 @@ async fn run_controller(inner: Arc<ControllerInner>) {
         }
         attempt = increment_safe_counter(attempt);
         attempts_in_cycle = increment_safe_counter(attempts_in_cycle);
-        let claimed = match acquire_lease(&inner, attempt).await {
+        let mut options = inner.options.connector.clone();
+        let deadline = fallback.as_ref().map_or_else(
+            || tokio::time::Instant::now() + options.connect_timeout(),
+            |(_, deadline)| *deadline,
+        );
+        if fallback.is_some() {
+            options.key_exchange = KeyExchangeMode::Classic;
+        }
+        let claimed = match acquire_lease_for_mode(
+            &inner,
+            attempt,
+            options.key_exchange,
+            fallback.as_ref().map(|(_, deadline)| *deadline),
+        )
+        .await
+        {
             Ok(Some(claimed)) => claimed,
             Ok(None) => return,
             Err(failure) => {
+                if fallback.is_some() {
+                    inner.set_failed(attempt, terminal_failure(failure), false);
+                    return;
+                }
                 if !schedule_retry(&inner, attempt, attempts_in_cycle, retry_index, failure).await {
                     return;
                 }
@@ -1010,6 +1041,28 @@ async fn run_controller(inner: Arc<ControllerInner>) {
                 continue;
             }
         };
+        if let Some((previous, _)) = &fallback {
+            let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
+            if remaining.is_zero()
+                || !previous.permits_classic_fallback(claimed.artifact())
+                || claimed.artifact().expires_at_unix_seconds()
+                    <= unix_seconds(inner.clock.wall_now())
+            {
+                let _ = claimed.retire().await;
+                inner.set_failed(
+                    attempt,
+                    connect_failure(
+                        ConnectErrorCode::ArtifactInvalid,
+                        RetryDisposition::Terminal,
+                    ),
+                    false,
+                );
+                return;
+            }
+            options = options
+                .with_connect_timeout(remaining)
+                .expect("positive remaining time");
+        }
         if claimed.artifact().expires_at_unix_seconds() <= unix_seconds(inner.clock.wall_now()) {
             let _ = claimed.retire().await;
             if !schedule_retry(
@@ -1045,7 +1098,7 @@ async fn run_controller(inner: Arc<ControllerInner>) {
         let attempt_artifact = connector_artifact.clone();
         let result = (inner.connect_one_shot)(
             claimed.connector_lease_with_artifact(connector_artifact),
-            inner.options.connector.clone(),
+            options,
             inner.cancellation.child_token(),
         )
         .await;
@@ -1061,6 +1114,29 @@ async fn run_controller(inner: Arc<ControllerInner>) {
         let session = match result {
             Ok(session) => session,
             Err(error) => {
+                if fallback.is_some() {
+                    if !claimed.is_consumed() {
+                        let _ = claimed.retire().await;
+                    }
+                    inner.set_failed(
+                        attempt,
+                        connect_failure(error.code(), RetryDisposition::Terminal),
+                        false,
+                    );
+                    return;
+                }
+                if error.code() == ConnectErrorCode::HybridUnavailable
+                    && claimed.is_consumed()
+                    && inner.options.connector.key_exchange == KeyExchangeMode::HybridPreferred
+                    && tokio::time::Instant::now() < deadline
+                    && inner
+                        .options
+                        .maximum_attempts
+                        .is_none_or(|max| attempts_in_cycle < max.get())
+                {
+                    fallback = Some((attempt_artifact, deadline));
+                    continue;
+                }
                 let policy_sensitive = !claimed.is_consumed()
                     && !policy_identity(&attempt_artifact, error).pins.is_empty();
                 if policy_sensitive {
@@ -1136,6 +1212,7 @@ async fn run_controller(inner: Arc<ControllerInner>) {
             }
         };
 
+        fallback = None;
         attempts_in_cycle = 0;
         replacement_used = false;
         blocked_pin_policy.clear();
@@ -1212,6 +1289,16 @@ async fn acquire_lease(
     inner: &ControllerInner,
     attempt: u64,
 ) -> Result<Option<ClaimedArtifactLeaseV3>, ConnectionFailure> {
+    acquire_lease_for_mode(inner, attempt, inner.options.connector.key_exchange, None).await
+}
+
+async fn acquire_lease_for_mode(
+    inner: &ControllerInner,
+    attempt: u64,
+    mode: KeyExchangeMode,
+    deadline: Option<tokio::time::Instant>,
+) -> Result<Option<ClaimedArtifactLeaseV3>, ConnectionFailure> {
+    let cancellation = inner.cancellation.child_token();
     // ArtifactSource is a public async boundary. Isolate both panics while
     // creating its future and panics while polling it so a source contract
     // violation cannot terminate the controller scheduler.
@@ -1223,7 +1310,18 @@ async fn acquire_lease(
             return Ok(None);
         }
         match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            inner.source.acquire(inner.cancellation.child_token())
+            let request = if mode == KeyExchangeMode::HybridPreferred {
+                KeyExchangeMode::HybridRequired
+            } else {
+                mode
+            };
+            if request == KeyExchangeMode::Classic && deadline.is_none() {
+                inner.source.acquire(cancellation.clone())
+            } else {
+                inner
+                    .source
+                    .acquire_for_key_exchange(request, cancellation.clone())
+            }
         })) {
             Ok(future) => future,
             Err(_) => {
@@ -1237,6 +1335,11 @@ async fn acquire_lease(
     tokio::pin!(acquisition);
     let result = tokio::select! {
         biased;
+        _ = async { if let Some(deadline) = deadline { tokio::time::sleep_until(deadline).await } else { std::future::pending::<()>().await } } => {
+            cancellation.cancel();
+            if let Ok(Ok(lease)) = acquisition.await && let Ok(claimed) = lease.claim() { let _ = claimed.retire().await; }
+            return Err(connect_failure(ConnectErrorCode::ConnectionFailed, RetryDisposition::Terminal));
+        },
         _ = inner.cancellation.cancelled() => {
             if let Ok(Ok(lease)) = acquisition.await
                 && let Ok(claimed) = lease.claim()
@@ -1258,6 +1361,12 @@ async fn acquire_lease(
         }
         _ => ConnectionFailure::ArtifactSource(error),
     })?;
+    if !lease.artifact_for_connector().matches_key_exchange(mode) {
+        return Err(connect_failure(
+            ConnectErrorCode::ArtifactInvalid,
+            RetryDisposition::Terminal,
+        ));
+    }
     let claimed = lease
         .claim_for_controller()
         .map_err(|_| ConnectionFailure::ArtifactSource(ArtifactSourceError::invalid()))?;
@@ -1714,6 +1823,7 @@ mod tests {
         assert_eq!(
             vectors.public_errors,
             [
+                ConnectErrorCode::HybridUnavailable,
                 ConnectErrorCode::ArtifactInvalid,
                 ConnectErrorCode::Expired,
                 ConnectErrorCode::TransportSecurityUnsupported,
@@ -1725,6 +1835,7 @@ mod tests {
         assert_eq!(
             vectors.sdk_api_consistency["connection_error_codes"],
             serde_json::json!([
+                "hybrid_unavailable",
                 "artifact_invalid",
                 "expired_artifact",
                 "transport_security_unsupported",

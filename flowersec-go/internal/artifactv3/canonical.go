@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/idna15"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/idna15"
 )
 
 var (
@@ -82,7 +82,7 @@ func validateSessionFields(session SessionContract) error {
 	}
 	seen := make(map[uint16]struct{}, len(session.AllowedSuites))
 	for _, suite := range session.AllowedSuites {
-		if suite != 1 && suite != 2 {
+		if suite != 1 && suite != 2 && !(suite == 3 && len(session.AllowedSuites) == 1) {
 			return fmt.Errorf("%w: unknown suite %d", ErrInvalidArtifact, suite)
 		}
 		if _, duplicate := seen[suite]; duplicate {

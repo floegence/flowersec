@@ -43,6 +43,7 @@ use crate::{
 /// Stable, redacted Flowersec v5 connection failure code.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ConnectErrorCode {
+    HybridUnavailable,
     ArtifactInvalid,
     TunnelIngressNotAuthorized,
     Expired,
@@ -56,6 +57,7 @@ impl ConnectErrorCode {
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::ArtifactInvalid => "artifact_invalid",
+            Self::HybridUnavailable => "hybrid_unavailable",
             Self::TunnelIngressNotAuthorized => "tunnel_ingress_not_authorized",
             Self::Expired => "expired_artifact",
             Self::TransportSecurityUnsupported => "transport_security_unsupported",
@@ -146,6 +148,8 @@ impl ConnectError {
 /// Native v3 connector trust, handler, and lifecycle configuration.
 #[derive(Clone)]
 pub struct ConnectorOptions {
+    pub(crate) key_exchange: KeyExchangeMode,
+    hybrid_responder: bool,
     tunnel_ingress: Option<String>,
     rpc_frame_limit: RpcFrameLimit,
     rpc_concurrency: NonZeroU16,
@@ -164,11 +168,22 @@ impl fmt::Debug for ConnectorOptions {
 }
 
 impl ConnectorOptions {
+    pub fn with_key_exchange(mut self, mode: KeyExchangeMode) -> Self {
+        self.key_exchange = mode;
+        self
+    }
+
+    pub fn with_hybrid_responder(mut self, enabled: bool) -> Self {
+        self.hybrid_responder = enabled;
+        self
+    }
     /// Creates v3 connector options with the shared ten-second deadline.
     #[allow(clippy::new_without_default)]
     pub fn new() -> Self {
         Self {
             trust_roots_der: Vec::new(),
+            key_exchange: KeyExchangeMode::Classic,
+            hybrid_responder: false,
             tunnel_ingress: None,
             rpc_frame_limit: RpcFrameLimit::default(),
             rpc_concurrency: DEFAULT_RPC_CONCURRENCY,
@@ -395,6 +410,12 @@ pub(crate) async fn connect_v3_with_cancellation_and_preparer(
         .connection_plan()
         .map_err(|_| terminal_error(ConnectErrorCode::ArtifactInvalid))?;
     let local = options.tunnel_ingress.as_deref();
+    if !lease
+        .artifact_for_connector()
+        .matches_key_exchange(options.key_exchange)
+    {
+        return Err(terminal_error(ConnectErrorCode::ArtifactInvalid));
+    }
     if let Some(url) = local
         && (plan.path != PathKind::Tunnel
             || !plan.candidates.iter().any(|c| c.normalized_url == url))
@@ -832,13 +853,22 @@ async fn admit_and_establish(
     tokio::select! {
         biased;
         _ = cancellation.cancelled() => Err(terminal_error(ConnectErrorCode::ConnectionFailed)),
-        result = tokio::time::timeout_at(deadline, establish_session_with_limit(carrier, config, options.rpc_frame_limit, options.rpc_concurrency, Some(consumed))) => {
+        result = tokio::time::timeout_at(deadline, establish_session_with_limit(carrier, config, options.rpc_frame_limit, options.rpc_concurrency, Some(consumed), options.hybrid_responder)) => {
             match result {
+                Ok(Err(error)) if error.get_ref().is_some_and(|cause| cause.is::<crate::session_v3::HybridUnavailable>()) => Err(terminal_error(ConnectErrorCode::HybridUnavailable)),
                 Err(_) | Ok(Err(_)) => Err(public_error(ConnectErrorCode::ConnectionFailed)),
                 Ok(Ok(session)) => Ok(session),
             }
         }
     }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum KeyExchangeMode {
+    #[default]
+    Classic,
+    HybridRequired,
+    HybridPreferred,
 }
 
 async fn admit_candidate_and_establish(
@@ -2731,10 +2761,18 @@ mod tests {
         candidates: Vec<Value>,
         expires_at_unix_seconds: u64,
     ) -> Result<Artifact, crate::artifact_v3::ArtifactError> {
+        direct_artifact_for_suite(candidates, expires_at_unix_seconds, 1)
+    }
+
+    fn direct_artifact_for_suite(
+        candidates: Vec<Value>,
+        expires_at_unix_seconds: u64,
+        suite: u16,
+    ) -> Result<Artifact, crate::artifact_v3::ArtifactError> {
         let projection = json!({
-            "allowed_suites": [1],
+            "allowed_suites": [suite],
             "channel_id": "channel",
-            "default_suite": 1,
+            "default_suite": suite,
             "establish_timeout_seconds": 30,
             "idle_timeout_seconds": 0,
             "max_inbound_streams": 1,
@@ -2759,10 +2797,10 @@ mod tests {
             "profile": "flowersec/5",
             "scoped": [],
             "session": {
-                "allowed_suites": [1],
+                "allowed_suites": [suite],
                 "channel_id": "channel",
                 "contract_hash_b64u": contract,
-                "default_suite": 1,
+                "default_suite": suite,
                 "e2ee_psk_b64u": URL_SAFE_NO_PAD.encode([7_u8; 32]),
                 "establish_timeout_seconds": 30,
                 "idle_timeout_seconds": 0,

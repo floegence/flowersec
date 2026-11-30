@@ -73,6 +73,7 @@ describe("transport v5 top-level controller contract vectors", () => {
   test("binds the portable SDK API and diagnostic privacy contract", () => {
     expect(fixture.sdk_api_consistency).toEqual({
       connection_error_codes: [
+        "hybrid_unavailable",
         "artifact_invalid", "expired_artifact", "transport_security_unsupported",
         "transport_security_failed", "connection_failed",
       ],

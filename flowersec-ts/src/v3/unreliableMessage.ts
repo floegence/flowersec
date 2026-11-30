@@ -309,7 +309,7 @@ export function sealUnreliableMessageDatagramV3(
 }
 
 function cipher(suite: CipherSuiteV3, key: Uint8Array, nonce: Uint8Array, aad: Uint8Array) {
-  if (suite === CipherSuiteV3.ChaCha20Poly1305) return chacha20poly1305(key, nonce, aad);
+  if (suite === CipherSuiteV3.ChaCha20Poly1305 || suite === CipherSuiteV3.XWing) return chacha20poly1305(key, nonce, aad);
   if (suite === CipherSuiteV3.AES256GCM) return gcm(key, nonce, aad);
   throw new UnreliableMessageError("operation_failed");
 }

@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/weaknet"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/weaknet"
 )
 
 func TestCounterAssertionsValidateExactCountersAndRelations(t *testing.T) {

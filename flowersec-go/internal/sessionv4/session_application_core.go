@@ -1,7 +1,7 @@
 package sessionv4
 
 import (
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/cryptov4"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/cryptov4"
 )
 
 // admissionCoreConfig is the single projection used by both the pre-spend

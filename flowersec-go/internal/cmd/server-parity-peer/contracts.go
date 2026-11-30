@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"os"
 
-	flowersec "github.com/floegence/flowersec/flowersec-go/v7"
+	flowersec "github.com/floegence/flowersec/flowersec-go/v8"
 )
 
 type parityContracts struct {

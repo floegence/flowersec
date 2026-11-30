@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/defaults"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/defaults"
 )
 
 type controllerVectorFile struct {
@@ -150,7 +150,7 @@ func TestConnectionControllerSharedLifecycleVectors(t *testing.T) {
 	if fixture.Version != 5 {
 		t.Fatalf("vector version = %d, want 5", fixture.Version)
 	}
-	wantErrors := []string{"artifact_invalid", "expired_artifact", "transport_security_unsupported", "transport_security_failed", "connection_failed"}
+	wantErrors := []string{"hybrid_unavailable", "artifact_invalid", "expired_artifact", "transport_security_unsupported", "transport_security_failed", "connection_failed"}
 	if len(fixture.PublicErrors) != len(wantErrors) {
 		t.Fatalf("public errors = %v", fixture.PublicErrors)
 	}
@@ -164,7 +164,7 @@ func TestConnectionControllerSharedLifecycleVectors(t *testing.T) {
 	}
 	api := fixture.SDKAPIConsistency
 	if got, want := strings.Join(api.ConnectionErrorCodes, ","),
-		"artifact_invalid,expired_artifact,transport_security_unsupported,transport_security_failed,connection_failed"; got != want {
+		"hybrid_unavailable,artifact_invalid,expired_artifact,transport_security_unsupported,transport_security_failed,connection_failed"; got != want {
 		t.Fatalf("connection error codes = %q, want %q", got, want)
 	}
 	if got, want := strings.Join(api.UnreliableErrorCodes, ","),

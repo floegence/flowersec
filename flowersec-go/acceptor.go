@@ -17,19 +17,19 @@ import (
 	"sync"
 	"time"
 
-	"github.com/floegence/flowersec/flowersec-go/v7/controlplane"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/admissionv3"
-	websocketadmission "github.com/floegence/flowersec/flowersec-go/v7/internal/admissionv3/websocket"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/artifactv3"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/carrier"
-	carrierws "github.com/floegence/flowersec/flowersec-go/v7/internal/carrier/websocketv3"
-	carrierwt "github.com/floegence/flowersec/flowersec-go/v7/internal/carrier/webtransportv3"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/httpdirectv1"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/privateloopbackv1"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/protocolv3"
-	internalrpc "github.com/floegence/flowersec/flowersec-go/v7/internal/rpc"
-	session "github.com/floegence/flowersec/flowersec-go/v7/internal/sessionv3"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/transportsecurity"
+	"github.com/floegence/flowersec/flowersec-go/v8/controlplane"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/admissionv3"
+	websocketadmission "github.com/floegence/flowersec/flowersec-go/v8/internal/admissionv3/websocket"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/artifactv3"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/carrier"
+	carrierws "github.com/floegence/flowersec/flowersec-go/v8/internal/carrier/websocketv3"
+	carrierwt "github.com/floegence/flowersec/flowersec-go/v8/internal/carrier/webtransportv3"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/httpdirectv1"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/privateloopbackv1"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/protocolv3"
+	internalrpc "github.com/floegence/flowersec/flowersec-go/v8/internal/rpc"
+	session "github.com/floegence/flowersec/flowersec-go/v8/internal/sessionv3"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/transportsecurity"
 	gorillaws "github.com/gorilla/websocket"
 )
 
@@ -50,7 +50,8 @@ type PrivateLoopbackHandlerOptions struct {
 // Authorize must atomically consume the credential and durably commit its lease
 // before returning allow. Release ends that lease without undoing consumption.
 type AcceptorOptions struct {
-	AllowedOrigins []string
+	EnableHybridKeyExchange bool
+	AllowedOrigins          []string
 	// CheckOrigin optionally authorizes each public TLS WebSocket upgrade from
 	// current application policy. It is mutually exclusive with AllowedOrigins,
 	// must be safe for concurrent calls, and does not replace session authorization.
@@ -701,6 +702,7 @@ func (direct *acceptedDirect) prepare(ctx context.Context, request controlplane.
 
 func (acceptor *Acceptor) establishAcceptedSession(ctx context.Context, carrierSession carrier.Session, contract artifactv3.SessionContract, path session.PathKind, role session.SessionRole, localEndpointID, expectedPeerEndpointID string, local, peer [32]byte, router *internalrpc.Router) (session.Session, error) {
 	config := session.Config{Role: role, Path: path, ChannelID: contract.ChannelID, SessionContractHash: contract.ContractHash, Suite: protocolv3.Suite(contract.DefaultSuite), PSK: contract.E2EEPSK, MaxInboundStreams: contract.MaxInboundStreams, IdleTimeout: time.Duration(contract.IdleTimeoutSeconds) * time.Second, EstablishTimeout: time.Duration(contract.EstablishTimeoutSeconds) * time.Second, RekeyPrepareTimeout: time.Duration(contract.RekeyPrepareTimeoutSeconds) * time.Second, RekeyCompletionTimeout: time.Duration(contract.RekeyCompletionTimeoutSeconds) * time.Second, LocalEndpointInstanceID: localEndpointID, ExpectedPeerEndpointInstanceID: expectedPeerEndpointID, LocalAdmissionBinding: local, PeerAdmissionBinding: peer, RPCRouter: router}
+	config.EnableHybridKeyExchange = acceptor.options.EnableHybridKeyExchange
 	config.RPCServerOptions.FrameLimits = internalrpc.FrameLimits(acceptor.options.RPCFrameLimits)
 	config.RPCServerOptions.MaxConcurrentRequests = acceptor.options.MaxConcurrentRPCRequests
 	return session.Establish(ctx, carrierSession, config)

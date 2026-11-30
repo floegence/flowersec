@@ -18,12 +18,12 @@ import (
 	"testing"
 	"time"
 
-	flowersec "github.com/floegence/flowersec/flowersec-go/v7"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/artifactv3"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/carrier"
-	carrieryamux "github.com/floegence/flowersec/flowersec-go/v7/internal/mux/yamux"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/protocolv3"
-	flowersessionv3 "github.com/floegence/flowersec/flowersec-go/v7/internal/sessionv3"
+	flowersec "github.com/floegence/flowersec/flowersec-go/v8"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/artifactv3"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/carrier"
+	carrieryamux "github.com/floegence/flowersec/flowersec-go/v8/internal/mux/yamux"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/protocolv3"
+	flowersessionv3 "github.com/floegence/flowersec/flowersec-go/v8/internal/sessionv3"
 	gorillaws "github.com/gorilla/websocket"
 )
 

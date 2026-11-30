@@ -12,6 +12,7 @@ final class TransportV3HandshakeVectorTests: XCTestCase {
 
     for vector in fixture.vectors {
       let suite = try XCTUnwrap(TransportCipherSuiteV3(rawValue: vector.suite))
+      if suite == .xWing { guard #available(macOS 26, iOS 26, *) else { continue } }
       try TransportV3Handshake.verifyVectorForTesting(
         TransportV3HandshakeVectorInput(
           id: vector.id,

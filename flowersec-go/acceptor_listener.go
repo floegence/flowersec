@@ -9,10 +9,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/carrier"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/carrier/quicbase"
-	rawquic "github.com/floegence/flowersec/flowersec-go/v7/internal/carrier/rawquicv3"
-	carrierwt "github.com/floegence/flowersec/flowersec-go/v7/internal/carrier/webtransportv3"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/carrier"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/carrier/quicbase"
+	rawquic "github.com/floegence/flowersec/flowersec-go/v8/internal/carrier/rawquicv3"
+	carrierwt "github.com/floegence/flowersec/flowersec-go/v8/internal/carrier/webtransportv3"
 )
 
 type listenerLifecycle interface {

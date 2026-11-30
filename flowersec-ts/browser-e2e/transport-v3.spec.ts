@@ -36,7 +36,7 @@ if (!publicCAConfigured && publicCAInputs.some((value) => value !== undefined &&
   throw new Error("public-CA browser validation requires certificate, key, and host inputs together");
 }
 
-test("Chromium runs production v3 WebTransport with the artifact TLS pin", async ({ browser, browserName }) => {
+for (const hybrid of [false, true]) test(`Chromium runs production v3 WebTransport with the artifact TLS pin${hybrid ? " and X-Wing" : ""}`, async ({ browser, browserName }) => {
   test.skip(browserName !== "chromium", "requires Chromium WebTransport certificate hashes");
   test.setTimeout(60_000);
 
@@ -48,6 +48,7 @@ test("Chromium runs production v3 WebTransport with the artifact TLS pin", async
       "./internal/cmd/browser-webtransport-peer",
       "--v3-product-direct",
       "--v3-datagram",
+      ...(hybrid ? ["--hybrid"] : []),
       "--origin",
       site.origin,
     ],
@@ -72,12 +73,13 @@ test("Chromium runs production v3 WebTransport with the artifact TLS pin", async
     });
 
     await page.goto(site.origin, { waitUntil: "networkidle" });
-    const result = await page.evaluate(async (artifactJSON) => {
+    const result = await page.evaluate(async ({artifactJSON, hybrid}) => {
       const sdk = await import("/dist/browser/index.js");
       let spendCount = 0;
       const artifact = sdk.parseArtifact(artifactJSON);
       const lease = sdk.createArtifactLease(artifact, async () => { spendCount += 1; });
-      const session = await sdk.connect(lease);
+      const session = await sdk.connect(lease, {keyExchange: hybrid ? "hybridRequired" : "classic"});
+      if (session.usesHybridKeyExchange !== hybrid) throw new Error("unexpected key exchange");
       if (session.unreliableMessages === undefined) {
         throw new Error("production WebTransport did not negotiate DATAGRAM support");
       }
@@ -95,7 +97,7 @@ test("Chromium runs production v3 WebTransport with the artifact TLS pin", async
       };
       await session.close().catch(() => undefined);
       return { datagramResponse, datagramStatus, spendCount, surface };
-    }, ready.artifact_json).catch((error: unknown) => {
+    }, {artifactJSON: ready.artifact_json, hybrid}).catch((error: unknown) => {
       throw new Error(`${error instanceof Error ? error.message : String(error)}\nGo v3 WebTransport peer:\n${stderr.join("")}`);
     });
 

@@ -12,13 +12,13 @@ import (
 	"os/exec"
 	"time"
 
-	flowersec "github.com/floegence/flowersec/flowersec-go/v7"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/carrier"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/protocolv3"
-	flowersession "github.com/floegence/flowersec/flowersec-go/v7/internal/sessionv3"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/transporttest"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/transporttest/linuxnetlab"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/transporttest/tunnelworkload"
+	flowersec "github.com/floegence/flowersec/flowersec-go/v8"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/carrier"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/protocolv3"
+	flowersession "github.com/floegence/flowersec/flowersec-go/v8/internal/sessionv3"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/transporttest"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/transporttest/linuxnetlab"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/transporttest/tunnelworkload"
 	"golang.org/x/sys/unix"
 )
 

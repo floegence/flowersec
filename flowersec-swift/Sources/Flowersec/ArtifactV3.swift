@@ -650,7 +650,7 @@ enum ArtifactCodecV3 {
       FlowersecJCSV3.canonical32(session.contractHashBase64URL) != nil,
       !session.allowedSuites.isEmpty,
       zip(session.allowedSuites, session.allowedSuites.dropFirst()).allSatisfy(<),
-      session.allowedSuites.allSatisfy({ $0 == 1 || $0 == 2 }),
+      session.allowedSuites == [3] || session.allowedSuites.allSatisfy({ $0 == 1 || $0 == 2 }),
       session.allowedSuites.contains(session.defaultSuite)
     else { throw ArtifactError.invalidArtifact }
     let projection: [String: Any] = [

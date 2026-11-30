@@ -1,8 +1,8 @@
 {
   "version": 5,
   "source": {
-    "design_sha256": "cc3e3074ee8f14dccb51cff1186521baeda5812b16affe74420fe1a8b4e97ac1",
-    "registry_sha256": "b65abb24d3d158b855edb56786e940bd2e8a4004fa10275dcbcd20378de92f7b",
+    "design_sha256": "420b9936a0acdc9779caeba04944f3ac4039115200dc68fda124efae28ee7276",
+    "registry_sha256": "fa28eb4643e4907f782aeb9bc8854a338279848881ecd51461fe40b08b2ce863",
     "producer": "testdata/transport_v5/generate_contract_vectors.mjs",
     "rules_are_not_extended_by_vectors": true
   },

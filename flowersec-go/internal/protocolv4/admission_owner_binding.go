@@ -1,6 +1,6 @@
 package protocolv4
 
-import "github.com/floegence/flowersec/flowersec-go/v7/internal/resourcev4"
+import "github.com/floegence/flowersec/flowersec-go/v8/internal/resourcev4"
 
 // MatchOriginal compares the retained original Artifact, profile, attempt and
 // complete selected route. The Artifact digest covers the original signed

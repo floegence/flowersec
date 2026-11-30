@@ -14,7 +14,7 @@ import (
 	"strconv"
 	"time"
 
-	fs "github.com/floegence/flowersec/flowersec-go/v7"
+	fs "github.com/floegence/flowersec/flowersec-go/v8"
 )
 
 // The extra ordinary methods permit a long sequence on one session even with a

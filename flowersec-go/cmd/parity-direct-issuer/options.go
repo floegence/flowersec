@@ -9,7 +9,7 @@ import (
 	"math"
 	"time"
 
-	"github.com/floegence/flowersec/flowersec-go/v7/controlplane"
+	"github.com/floegence/flowersec/flowersec-go/v8/controlplane"
 )
 
 type options struct {

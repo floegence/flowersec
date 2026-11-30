@@ -96,6 +96,7 @@ struct TransportV3SessionDeadlines: Sendable {
 }
 
 struct TransportV3SessionConfig: Sendable {
+  var enableHybridKeyExchange = false
   let role: SessionRoleV3
   let path: PathKind
   let channelID: String
@@ -230,17 +231,17 @@ enum TransportV3Handshake {
     try require(serverFinished.serverEphPubB64u == vector.serverPublic.base64URLEncodedString())
 
     let clientKey = try EphemeralKey(suite: vector.suite, rawRepresentation: vector.clientPrivate)
-    let serverKey = try EphemeralKey(suite: vector.suite, rawRepresentation: vector.serverPrivate)
     try require(clientKey.publicKey == vector.clientPublic)
-    try require(serverKey.publicKey == vector.serverPublic)
     let clientShared = try clientKey.sharedSecret(
       peer: decodePublicKey(serverFinished.serverEphPubB64u, suite: vector.suite)
     )
-    let serverShared = try serverKey.sharedSecret(
-      peer: decodePublicKey(clientInit.clientEphPubB64u, suite: vector.suite)
-    )
     try require(timingSafeEqual(clientShared, vector.sharedSecret))
-    try require(timingSafeEqual(serverShared, vector.sharedSecret))
+    if vector.suite != .xWing {
+      let serverKey = try EphemeralKey(suite: vector.suite, rawRepresentation: vector.serverPrivate)
+      try require(serverKey.publicKey == vector.serverPublic)
+      let serverShared = try serverKey.sharedSecret(peer: decodePublicKey(clientInit.clientEphPubB64u, suite: vector.suite))
+      try require(timingSafeEqual(serverShared, vector.sharedSecret))
+    }
 
     let handshakePRK = FlowersecHKDF.extractSHA256(
       salt: vector.psk,
@@ -305,6 +306,8 @@ enum TransportV3Handshake {
         ? clientHandshake(control: control, config: config)
         : serverHandshake(control: control, config: config)
       return (control, material)
+    } catch let error as ConnectError where error == .hybridUnavailable {
+      throw error
     } catch {
       await control.reset(code: 6)
       throw TransportV3SessionError.handshakeFailed
@@ -346,7 +349,7 @@ enum TransportV3Handshake {
     control: any TransportV3CarrierStream,
     config: TransportV3SessionConfig
   ) async throws -> TransportV3HandshakeMaterial {
-    let key = EphemeralKey(suite: config.suite)
+    let key = try EphemeralKey(suite: config.suite)
     let fsc5 = controlPreface()
     let clientInit = ClientInitWire(
       clientAdmissionBindingB64u: config.localAdmissionBinding.base64URLEncodedString(),
@@ -366,12 +369,23 @@ enum TransportV3Handshake {
     try await writeAll(initRaw, to: control)
 
     let serverRaw = try await readFrame(from: control, expectedType: 2)
+    let h0 = hash(Data(TransportV3Contract.handshakeDomain.utf8), fsc5, lengthPrefixed(initRaw))
+    if serverRaw[5] == 4 {
+      let wire = try decodeCanonical(UnavailableWire.self, frame: serverRaw, type: 4)
+      guard config.suite == .xWing, wire.reason == "hybrid_unavailable", wire.suite == 3,
+        bindingMatches(wire.server_admission_binding_b64u, expected: config.peerAdmissionBinding, path: config.path),
+        endpointMatches(wire.server_endpoint_instance_id, expected: config.expectedPeerEndpointInstanceID, path: config.path),
+        let encodedTag = wire.tag_b64u, let tag = canonicalBase64(encodedTag, count: 32),
+        try timingSafeEqual(tag, unavailableTag(wire, config.psk, h0))
+      else { throw TransportV3SessionError.handshakeFailed }
+      try await control.closeWrite()
+      throw ConnectError.hybridUnavailable
+    }
     let server = try decodeCanonical(ServerFinishedWire.self, frame: serverRaw, type: 2)
     try validateServer(server, config: config)
     let serverPublic = try decodePublicKey(server.serverEphPubB64u, suite: config.suite)
     let shared = try key.sharedSecret(peer: serverPublic)
     let handshakePRK = FlowersecHKDF.extractSHA256(salt: config.psk, inputKeyMaterial: shared)
-    let h0 = hash(Data(TransportV3Contract.handshakeDomain.utf8), fsc5, lengthPrefixed(initRaw))
     let serverCoreRaw = try frame(type: 2, value: server.core)
     let h1 = hash(h0, lengthPrefixed(serverCoreRaw))
     guard
@@ -414,9 +428,28 @@ enum TransportV3Handshake {
     let client = try decodeCanonical(ClientInitWire.self, frame: clientRaw, type: 1)
     try validateClient(client, config: config)
 
-    let key = EphemeralKey(suite: config.suite)
-    let clientPublic = try decodePublicKey(client.clientEphPubB64u, suite: config.suite)
-    let shared = try key.sharedSecret(peer: clientPublic)
+    let h0 = hash(Data(TransportV3Contract.handshakeDomain.utf8), fsc5, lengthPrefixed(clientRaw))
+    let publicShare: Data
+    let shared: Data
+    if config.suite == .xWing {
+      if #available(macOS 26, iOS 26, *), config.enableHybridKeyExchange {
+        guard let encoded = canonicalBase64(client.clientEphPubB64u, count: 1216) else { throw TransportV3SessionError.handshakeFailed }
+        let result = try XWingMLKEM768X25519.PublicKey(rawRepresentation: encoded).encapsulate()
+        publicShare = result.encapsulated
+        shared = result.sharedSecret.withUnsafeBytes { Data($0) }
+      } else {
+        var rejection = UnavailableWire(reason: "hybrid_unavailable", server_admission_binding_b64u: config.localAdmissionBinding.base64URLEncodedString(), server_endpoint_instance_id: config.localEndpointInstanceID, suite: 3)
+        rejection.tag_b64u = try unavailableTag(rejection, config.psk, h0).base64URLEncodedString()
+        try await writeAll(frame(type: 4, value: rejection), to: control)
+        try await control.closeWrite()
+        guard try await control.read(maxBytes: 1) == nil else { throw TransportV3SessionError.handshakeFailed }
+        throw ConnectError.hybridUnavailable
+      }
+    } else {
+      let key = try EphemeralKey(suite: config.suite)
+      publicShare = key.publicKey
+      shared = try key.sharedSecret(peer: decodePublicKey(client.clientEphPubB64u, suite: config.suite))
+    }
     let handshakePRK = FlowersecHKDF.extractSHA256(salt: config.psk, inputKeyMaterial: shared)
     let core = ServerFinishedCoreWire(
       handshakeID: try Data.secureRandom(count: 16).base64URLEncodedString(),
@@ -425,10 +458,9 @@ enum TransportV3Handshake {
       selectedFeatures: 0,
       serverAdmissionBindingB64u: config.localAdmissionBinding.base64URLEncodedString(),
       serverEndpointInstanceID: config.localEndpointInstanceID,
-      serverEphPubB64u: key.publicKey.base64URLEncodedString(),
+      serverEphPubB64u: publicShare.base64URLEncodedString(),
       sessionContractHashB64u: config.sessionContractHash.base64URLEncodedString()
     )
-    let h0 = hash(Data(TransportV3Contract.handshakeDomain.utf8), fsc5, lengthPrefixed(clientRaw))
     let coreRaw = try frame(type: 2, value: core)
     let h1 = hash(h0, lengthPrefixed(coreRaw))
     let server = ServerFinishedWire(
@@ -481,7 +513,7 @@ enum TransportV3Handshake {
       message.selectedFeatures == 0,
       message.maxInboundStreams == config.maxInboundStreams,
       canonicalBase64(message.nonceCB64u, count: 32) != nil,
-      canonicalBase64(message.clientEphPubB64u, count: config.suite == .chacha20Poly1305 ? 32 : 65)
+      canonicalBase64(message.clientEphPubB64u, count: config.suite == .xWing ? 1216 : (config.suite == .chacha20Poly1305 ? 32 : 65))
         != nil,
       bindingMatches(
         message.clientAdmissionBindingB64u, expected: config.peerAdmissionBinding, path: config.path
@@ -506,7 +538,7 @@ enum TransportV3Handshake {
       canonicalBase64(message.handshakeID, range: 16...32) != nil,
       canonicalBase64(message.nonceSB64u, count: 32) != nil,
       canonicalBase64(message.serverConfirmB64u, count: 32) != nil,
-      canonicalBase64(message.serverEphPubB64u, count: config.suite == .chacha20Poly1305 ? 32 : 65)
+      canonicalBase64(message.serverEphPubB64u, count: config.suite == .xWing ? 1120 : (config.suite == .chacha20Poly1305 ? 32 : 65))
         != nil,
       bindingMatches(
         message.serverAdmissionBindingB64u, expected: config.peerAdmissionBinding, path: config.path
@@ -566,7 +598,7 @@ enum TransportV3Handshake {
     guard
       Data(header[0..<4]) == Data("FSH5".utf8),
       header[4] == 5,
-      header[5] == expectedType,
+      header[5] == expectedType || (expectedType == 2 && header[5] == 4),
       header[6] == 0,
       header[7] == 0
     else { throw TransportV3SessionError.handshakeFailed }
@@ -606,6 +638,23 @@ enum TransportV3Handshake {
       throw TransportV3SessionError.handshakeFailed
     }
     return value
+  }
+
+  private struct UnavailableWire: Codable {
+    let reason: String
+    let server_admission_binding_b64u: String
+    let server_endpoint_instance_id: String
+    let suite: UInt16
+    var tag_b64u: String?
+  }
+
+  private static func unavailableTag(_ wire: UnavailableWire, _ psk: Data, _ h0: Data) throws -> Data {
+    var core = wire
+    core.tag_b64u = nil
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+    let key = FlowersecHKDF.expandSHA256(pseudoRandomKey: psk, info: Data("flowersec v5 server hybrid unavailable".utf8), outputByteCount: 32)
+    return Data(HMAC<SHA256>.authenticationCode(for: h0 + lengthPrefixed(try encoder.encode(core)), using: SymmetricKey(data: key)))
   }
 
   private static func confirm(label: String, prk: Data, transcript: Data) -> Data {
@@ -695,9 +744,10 @@ enum TransportV3Handshake {
     suite: TransportCipherSuiteV3
   ) throws -> EphemeralPublicKey {
     guard
-      let raw = canonicalBase64(value, count: suite == .chacha20Poly1305 ? 32 : 65)
+      let raw = canonicalBase64(value, count: suite == .xWing ? 1120 : (suite == .chacha20Poly1305 ? 32 : 65))
     else { throw TransportV3SessionError.handshakeFailed }
     switch suite {
+    case .xWing: return .ciphertext(raw)
     case .chacha20Poly1305:
       return .x25519(try Curve25519.KeyAgreement.PublicKey(rawRepresentation: raw))
     case .aes256GCM:
@@ -708,16 +758,24 @@ enum TransportV3Handshake {
 }
 
 private enum EphemeralPublicKey {
+  case ciphertext(Data)
   case x25519(Curve25519.KeyAgreement.PublicKey)
   case p256(P256.KeyAgreement.PublicKey)
 }
 
 private enum EphemeralKey {
+  case xWing(publicKey: Data, decapsulate: (Data) throws -> Data)
   case x25519(Curve25519.KeyAgreement.PrivateKey)
   case p256(P256.KeyAgreement.PrivateKey)
 
-  init(suite: TransportCipherSuiteV3) {
+  init(suite: TransportCipherSuiteV3) throws {
     switch suite {
+    case .xWing:
+      guard #available(macOS 26, iOS 26, *) else { throw TransportV3SessionError.invalidConfiguration }
+      let key = try XWingMLKEM768X25519.PrivateKey.generate()
+      self = .xWing(publicKey: key.publicKey.rawRepresentation, decapsulate: { ciphertext in
+        try key.decapsulate(ciphertext).withUnsafeBytes { Data($0) }
+      })
     case .chacha20Poly1305:
       self = .x25519(Curve25519.KeyAgreement.PrivateKey())
     case .aes256GCM:
@@ -730,6 +788,12 @@ private enum EphemeralKey {
       throw TransportV3SessionError.handshakeFailed
     }
     switch suite {
+    case .xWing:
+      guard #available(macOS 26, iOS 26, *) else { throw TransportV3SessionError.invalidConfiguration }
+      let key = try XWingMLKEM768X25519.PrivateKey(seedRepresentation: rawRepresentation, publicKey: nil)
+      self = .xWing(publicKey: key.publicKey.rawRepresentation, decapsulate: { ciphertext in
+        try key.decapsulate(ciphertext).withUnsafeBytes { Data($0) }
+      })
     case .chacha20Poly1305:
       self = .x25519(
         try Curve25519.KeyAgreement.PrivateKey(rawRepresentation: rawRepresentation)
@@ -743,6 +807,7 @@ private enum EphemeralKey {
 
   var publicKey: Data {
     switch self {
+    case .xWing(let publicKey, _): return publicKey
     case .x25519(let key): return key.publicKey.rawRepresentation
     case .p256(let key): return key.publicKey.x963Representation
     }
@@ -751,6 +816,7 @@ private enum EphemeralKey {
   func sharedSecret(peer: EphemeralPublicKey) throws -> Data {
     let secret: SharedSecret
     switch (self, peer) {
+    case (.xWing(_, let decapsulate), .ciphertext(let ciphertext)): return try decapsulate(ciphertext)
     case (.x25519(let key), .x25519(let peer)):
       secret = try key.sharedSecretFromKeyAgreement(with: peer)
     case (.p256(let key), .p256(let peer)):

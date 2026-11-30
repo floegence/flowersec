@@ -3,7 +3,7 @@ package protocolv4
 import (
 	"unsafe"
 
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/timev4"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/timev4"
 )
 
 // CredentialScope is detached original issuance context for an independent

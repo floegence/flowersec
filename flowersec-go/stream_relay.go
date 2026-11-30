@@ -7,7 +7,7 @@ import (
 	"net"
 	"sync"
 
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/sessionv3"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/sessionv3"
 )
 
 // DuplexStream supports independent read and write completion. ByteStream,

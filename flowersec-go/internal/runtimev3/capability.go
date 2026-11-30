@@ -14,7 +14,7 @@ import (
 	"regexp"
 	"slices"
 
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/carrier"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/carrier"
 )
 
 const CapabilityDigestLabelV3 = "flowersec-v5-runtime-capability\x00"

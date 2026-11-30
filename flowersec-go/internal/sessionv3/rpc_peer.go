@@ -6,8 +6,8 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/defaults"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/rpc"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/defaults"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/rpc"
 )
 
 type sessionRPCPeer struct {

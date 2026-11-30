@@ -114,6 +114,7 @@ impl TryFrom<u8> for DirectionV3 {
 pub enum CipherSuiteV3 {
     ChaCha20Poly1305,
     Aes256Gcm,
+    XWing,
 }
 
 /// Role that allocated a logical stream identifier.
@@ -607,7 +608,9 @@ pub(crate) fn seal_unreliable_v3(
     );
     let nonce = record_nonce(material.nonce_prefix, header.sequence);
     match suite {
-        CipherSuiteV3::ChaCha20Poly1305 => seal_chacha(&material.key, nonce, &aad, plaintext),
+        CipherSuiteV3::ChaCha20Poly1305 | CipherSuiteV3::XWing => {
+            seal_chacha(&material.key, nonce, &aad, plaintext)
+        }
         CipherSuiteV3::Aes256Gcm => {
             let cipher =
                 Aes256Gcm::new_from_slice(&material.key).map_err(|_| ProtocolV3Error::Crypto)?;
@@ -642,7 +645,9 @@ pub(crate) fn open_unreliable_v3(
     );
     let nonce = record_nonce(material.nonce_prefix, header.sequence);
     match suite {
-        CipherSuiteV3::ChaCha20Poly1305 => open_chacha(&material.key, nonce, &aad, ciphertext),
+        CipherSuiteV3::ChaCha20Poly1305 | CipherSuiteV3::XWing => {
+            open_chacha(&material.key, nonce, &aad, ciphertext)
+        }
         CipherSuiteV3::Aes256Gcm => {
             let cipher =
                 Aes256Gcm::new_from_slice(&material.key).map_err(|_| ProtocolV3Error::Crypto)?;
@@ -891,7 +896,9 @@ pub fn seal_record_v3(
     let aad = record_aad_v3(h3, logical_stream_id, direction, header)?;
     let nonce = record_nonce(*nonce_prefix, header.sequence);
     match suite {
-        CipherSuiteV3::ChaCha20Poly1305 => seal_chacha(key, nonce, &aad, plaintext),
+        CipherSuiteV3::ChaCha20Poly1305 | CipherSuiteV3::XWing => {
+            seal_chacha(key, nonce, &aad, plaintext)
+        }
         CipherSuiteV3::Aes256Gcm => {
             let cipher = Aes256Gcm::new_from_slice(key).map_err(|_| ProtocolV3Error::Crypto)?;
             cipher
@@ -925,7 +932,9 @@ pub fn open_record_v3(
     let aad = record_aad_v3(h3, logical_stream_id, direction, header)?;
     let nonce = record_nonce(*nonce_prefix, header.sequence);
     match suite {
-        CipherSuiteV3::ChaCha20Poly1305 => open_chacha(key, nonce, &aad, ciphertext),
+        CipherSuiteV3::ChaCha20Poly1305 | CipherSuiteV3::XWing => {
+            open_chacha(key, nonce, &aad, ciphertext)
+        }
         CipherSuiteV3::Aes256Gcm => {
             let cipher = Aes256Gcm::new_from_slice(key).map_err(|_| ProtocolV3Error::Crypto)?;
             cipher

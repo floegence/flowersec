@@ -11,12 +11,12 @@ import (
 	"strings"
 	"unsafe"
 
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/carrierv4/tlspolicy"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/carrierv4/websocket"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/protocolv4"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/resourcev4"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/sessionv4"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/timev4"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/carrierv4/tlspolicy"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/carrierv4/websocket"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/protocolv4"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/resourcev4"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/sessionv4"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/timev4"
 )
 
 // WebSocketPolicy is the native direct default. Clock and CA roots are fixed

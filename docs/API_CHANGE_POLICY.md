@@ -1,6 +1,6 @@
 # Flowersec API Change Policy
 
-Flowersec 7 maintains one strict transport and security contract across Go,
+Flowersec 8 maintains one strict transport and security contract across Go,
 TypeScript, Swift, and Rust. Public symbols, module paths, wire identifiers,
 registry values, and published artifacts follow SemVer and immutable-tag rules.
 

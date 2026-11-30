@@ -15,9 +15,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/framing/jsonframe"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/rpc"
-	rpcv1 "github.com/floegence/flowersec/flowersec-go/v7/internal/rpcwire"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/framing/jsonframe"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/rpc"
+	rpcv1 "github.com/floegence/flowersec/flowersec-go/v8/internal/rpcwire"
 )
 
 func TestRPC_NotificationAndRequest(t *testing.T) {

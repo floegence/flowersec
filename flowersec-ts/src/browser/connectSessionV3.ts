@@ -7,6 +7,7 @@ import {
   claimArtifactLeaseV3,
   retireArtifactLeaseV3,
   type ArtifactLeaseV3,
+  type KeyExchangeMode,
 } from "../v3/artifactLease.js";
 import {
   createConnectionControllerV3 as createCoreControllerV3,
@@ -42,7 +43,7 @@ import {
 
 type RPCOptions = Readonly<{ rpcHandlers?: RPCHandlers | SessionHandlerBinding<RPCHandlers>; maxRpcFrameBytes?: number; maxConcurrentRpcRequests?: number }>;
 type ControllerRPCOptions = Omit<RPCOptions, "rpcHandlers"> & Readonly<{ rpcHandlers?: RPCHandlers }>;
-type TunnelOptions = Readonly<{ tunnelIngressURL?: string }>;
+type TunnelOptions = Readonly<{ tunnelIngressURL?: string; keyExchange?: KeyExchangeMode; enableHybridKeyExchange?: boolean }>;
 
 export type SessionOptionsV3 = RPCOptions & TunnelOptions & Readonly<{
   signal?: AbortSignal;
@@ -88,6 +89,8 @@ export async function createBrowserController(source: ArtifactSourceV3, options:
   const registry = await BrowserRuntimeCapabilityRegistryV3.create();
   const runtime = browserRuntime(registry, options);
   const coreOptions: CoreControllerOptionsV3 = {
+    keyExchange: options.keyExchange ?? "classic",
+    connectTimeoutMs: options.connectTimeoutMs ?? SDK_DEFAULTS.transport.connectTimeoutMs,
     ...(runtime.tunnelIngressURL === undefined ? {} : { tunnelIngressURL: runtime.tunnelIngressURL }),
     capabilitySnapshot: runtime.capabilitySnapshot,
     projectSessionFailure,
@@ -255,6 +258,8 @@ function browserRuntime(
     capabilitySnapshot: () => registry.snapshot(),
     connectTimeoutMilliseconds,
     protocolRuntime: browserSessionRuntimeV3,
+    keyExchange: options.keyExchange ?? "classic",
+    enableHybridKeyExchange: options.enableHybridKeyExchange === true,
     ...(options.tunnelIngressURL === undefined ? {} : { tunnelIngressURL: options.tunnelIngressURL }),
     ...rpcOptions(options),
     dial: async (candidate, artifact, attemptNow, capability, signal) => {

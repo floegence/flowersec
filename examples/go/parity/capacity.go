@@ -25,8 +25,8 @@ import (
 	"syscall"
 	"time"
 
-	fs "github.com/floegence/flowersec/flowersec-go/v7"
-	cp "github.com/floegence/flowersec/flowersec-go/v7/controlplane"
+	fs "github.com/floegence/flowersec/flowersec-go/v8"
+	cp "github.com/floegence/flowersec/flowersec-go/v8/controlplane"
 )
 
 const capacityPairs = 1000

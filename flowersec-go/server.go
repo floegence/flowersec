@@ -7,8 +7,8 @@ import (
 	"sync"
 	"unicode/utf8"
 
-	internalrpc "github.com/floegence/flowersec/flowersec-go/v7/internal/rpc"
-	rpcwire "github.com/floegence/flowersec/flowersec-go/v7/internal/rpcwire"
+	internalrpc "github.com/floegence/flowersec/flowersec-go/v8/internal/rpc"
+	rpcwire "github.com/floegence/flowersec/flowersec-go/v8/internal/rpcwire"
 )
 
 const (

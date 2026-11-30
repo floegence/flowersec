@@ -6,6 +6,10 @@ public protocol ArtifactSource: Sendable {
   func acquireArtifact() async throws -> ArtifactLease
 }
 
+public protocol KeyExchangeArtifactSource: ArtifactSource {
+  func acquireArtifact(for mode: KeyExchangeMode) async throws -> ArtifactLease
+}
+
 public struct ArtifactSourceFailure: Error, Equatable, Sendable {
   public let code: ConnectErrorCode
   public let disposition: RetryDisposition
@@ -212,10 +216,7 @@ public actor ConnectionController {
     guard let credential = path.routingToken ?? path.token,
           !tunnel || (rotationReady != nil && rotationRetire != nil && path.rendezvousGroupID != lastGroup),
           credential != lastCredential else { return false }
-    var binding = [artifact.value.session.channelID, path.kind, path.listenerAudience, String(path.role ?? 0), path.localEndpointInstanceID ?? "", path.expectedPeerEndpointInstanceID ?? ""].map { Data($0.utf8) }
-    for (scope, payload) in zip(artifact.value.scoped, artifact.scopedPayloadJSON) {
-      binding += [Data(scope.scope.utf8), Data(String(scope.scopeVersion).utf8), Data([scope.critical ? 1 : 0]), payload]
-    }
+    let binding = Self.peerBinding(artifact)
     guard rotationBinding == nil || rotationBinding == binding else { return false }
     rotationBinding = binding
     lastCredential = credential
@@ -353,7 +354,26 @@ public actor ConnectionController {
     await cleanup.value
   }
 
+  private nonisolated static func peerBinding(_ artifact: Artifact) -> [Data] {
+    let path = artifact.value.path
+    var binding = [artifact.value.session.channelID, path.kind, path.listenerAudience, String(path.role ?? 0), path.localEndpointInstanceID ?? "", path.expectedPeerEndpointInstanceID ?? ""].map { Data($0.utf8) }
+    for (scope, payload) in zip(artifact.value.scoped, artifact.scopedPayloadJSON) {
+      binding += [Data(scope.scope.utf8), Data(String(scope.scopeVersion).utf8), Data([scope.critical ? 1 : 0]), payload]
+    }
+    return binding
+  }
+
+  private nonisolated static func permitsFallback(from previous: Artifact, to next: Artifact) -> Bool {
+    let before = previous.value.path, after = next.value.path
+    return previous.value.session.defaultSuite == 3 && next.value.session.defaultSuite != 3 &&
+      previous.value.session.e2eePSKBase64URL != next.value.session.e2eePSKBase64URL &&
+      (before.routingToken ?? before.token) != (after.routingToken ?? after.token) &&
+      (after.kind != "tunnel" || before.rendezvousGroupID != after.rendezvousGroupID) &&
+      previous.candidateSetHash == next.candidateSetHash && peerBinding(previous) == peerBinding(next)
+  }
+
   private func run() async {
+    var fallback: (artifact: Artifact, deadline: ContinuousClock.Instant)?
     var consecutiveFailures: UInt64 = 0
     var primaryAttempts: UInt64 = 0
     var replacementUsed = false
@@ -370,7 +390,8 @@ public actor ConnectionController {
 
       let session: any Session
       do {
-        let outcome = await runAttempt(blockedPinPolicy: blockedPinPolicy)
+        let deadline = fallback?.deadline ?? ContinuousClock.now.advanced(by: options.connectTimeout)
+        let outcome = await runAttempt(blockedPinPolicy: blockedPinPolicy, fallback: fallback)
         inFlightAttempt = nil
         guard active else {
           switch outcome {
@@ -384,6 +405,17 @@ public actor ConnectionController {
         case .connected(let established):
           session = established
         case .failed(let attemptFailure, let claimedLease, let dispositionOverride, let provenance):
+          if fallback != nil {
+            if let claimedLease, !(await claimedLease.isConsumed) { await retire(claimedLease) }
+            fail(terminalFailure(attemptFailure))
+            return
+          }
+          if case .connection(.hybridUnavailable) = attemptFailure, options.keyExchange == .hybridPreferred,
+             source is any KeyExchangeArtifactSource, let claimedLease, await claimedLease.isConsumed,
+             maximumAttempts.map({ primaryAttempts < $0 }) ?? true, ContinuousClock.now < deadline {
+            fallback = (claimedLease.artifact, deadline)
+            continue
+          }
           if let dispositionOverride, !validRetryDisposition(dispositionOverride) {
             if let claimedLease { await retire(claimedLease) }
             fail(.connection(.artifactInvalid))
@@ -441,6 +473,7 @@ public actor ConnectionController {
           }
         }
       }
+      fallback = nil
       consecutiveFailures = 0
       primaryAttempts = 0
       replacementUsed = false
@@ -471,11 +504,13 @@ public actor ConnectionController {
     }
   }
 
-  private func runAttempt(blockedPinPolicy: BlockedPinPolicyV3) async -> AttemptOutcomeV3 {
+  private func runAttempt(blockedPinPolicy: BlockedPinPolicyV3, fallback: (artifact: Artifact, deadline: ContinuousClock.Instant)?) async -> AttemptOutcomeV3 {
     let source = self.source
-    let options = self.options
+    var attemptOptions = self.options
+    if fallback != nil { attemptOptions.keyExchange = .classic }
+    let options = attemptOptions
     let connectOneShot = self.connectOneShot
-    let acquisition = SourceAcquisitionRaceV3(source: source)
+    let acquisition = SourceAcquisitionRaceV3(source: source, mode: options.keyExchange)
     inFlightAcquisition = acquisition
     let task = Task<AttemptOutcomeV3, Never> {
       let lease: ArtifactLease
@@ -502,6 +537,9 @@ public actor ConnectionController {
       }
       guard !Task.isCancelled else {
         return .failed(.connection(.canceled), claimedLease, nil, nil)
+      }
+      if let fallback, ContinuousClock.now >= fallback.deadline || !Self.permitsFallback(from: fallback.artifact, to: claimedLease.artifact) {
+        return .failed(.connection(.artifactInvalid), claimedLease, .terminal, nil)
       }
       guard claimedLease.artifact.value.session.initExpireAtUnixSeconds > nowUnixSeconds() else {
         return .failed(.connection(.expiredArtifact), claimedLease, .retryable, nil)
@@ -544,7 +582,13 @@ public actor ConnectionController {
       }
     }
     inFlightAttempt = task
+    let timeout = fallback.map { attempt in Task {
+      do { try await Task.sleep(until: attempt.deadline, clock: .continuous) } catch { return }
+      task.cancel()
+      acquisition.cancel()
+    } }
     let result = await task.value
+    timeout?.cancel()
     if inFlightAcquisition === acquisition { inFlightAcquisition = nil }
     await acquisition.settle()
     return result
@@ -572,7 +616,7 @@ public actor ConnectionController {
       retryDisposition = nil
       publish()
       let lease: ArtifactLease
-      let acquisition = SourceAcquisitionRaceV3(source: source)
+      let acquisition = SourceAcquisitionRaceV3(source: source, mode: options.keyExchange)
       inFlightAcquisition = acquisition
       do {
         lease = try await acquisition.value()
@@ -955,6 +999,7 @@ public actor ConnectionController {
     case .artifactSource(let failure):
       switch failure.code {
       case .artifactInvalid: return .artifactInvalid
+      case .hybridUnavailable: return .artifactInvalid
       case .expiredArtifact: return .expiredArtifact
       case .transportSecurityUnsupported: return .transportSecurityUnsupported
       case .transportSecurityFailed: return .transportSecurityFailed
@@ -1027,11 +1072,16 @@ private final class SourceAcquisitionRaceV3: @unchecked Sendable {
   private var continuation: CheckedContinuation<ArtifactLease, Error>?
   private var sourceTask: Task<Void, Never>?
 
-  init(source: any ArtifactSource) {
+  init(source: any ArtifactSource, mode: KeyExchangeMode) {
     sourceTask = nil
     sourceTask = Task { [weak self] in
       do {
-        let lease = try await source.acquireArtifact()
+        let lease: ArtifactLease
+        if let aware = source as? any KeyExchangeArtifactSource {
+          lease = try await aware.acquireArtifact(for: mode == .hybridPreferred ? .hybridRequired : mode)
+        } else {
+          lease = try await source.acquireArtifact()
+        }
         await self?.deliver(lease)
       } catch {
         self?.deliverFailure(error)

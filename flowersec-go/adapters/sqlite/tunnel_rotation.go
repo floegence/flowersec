@@ -7,7 +7,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/floegence/flowersec/flowersec-go/v7/controlplane"
+	"github.com/floegence/flowersec/flowersec-go/v8/controlplane"
 )
 
 var ErrRotationConflict = errors.New("sqlite: tunnel rotation generation or endpoint is unavailable")

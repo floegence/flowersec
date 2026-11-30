@@ -118,6 +118,7 @@ function browserPage(): string {
         "imports": {
           "@noble/ciphers/": "/node_modules/@noble/ciphers/",
           "@noble/curves/": "/node_modules/@noble/curves/",
+          "@noble/post-quantum/": "/node_modules/@noble/post-quantum/",
           "@noble/hashes/": "/node_modules/@noble/hashes/"
         }
       }

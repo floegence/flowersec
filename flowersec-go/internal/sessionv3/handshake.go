@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/carrier"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/protocolv3"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/carrier"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/protocolv3"
 )
 
 type handshakeMaterial struct {
@@ -58,10 +58,11 @@ func watchStreamContext(ctx context.Context, stream carrier.Stream) func() {
 }
 
 func performClientHandshake(control carrier.Stream, config Config, availableFeatures uint32) (handshakeMaterial, error) {
-	privateKey, publicKey, err := protocolv3.GenerateEphemeralKey(config.Suite, rand.Reader)
+	privateKey, publicKey, err := protocolv3.ClientKeyShare(config.Suite)
 	if err != nil {
 		return handshakeMaterial{}, err
 	}
+	defer clear(privateKey)
 	var nonce [32]byte
 	if _, err := io.ReadFull(rand.Reader, nonce[:]); err != nil {
 		return handshakeMaterial{}, err
@@ -90,6 +91,13 @@ func performClientHandshake(control carrier.Stream, config Config, availableFeat
 	if err != nil {
 		return handshakeMaterial{}, handshakeIOError("client", "read server finished", err)
 	}
+	if serverFrame.Type == protocolv3.HandshakeServerUnavailable {
+		if err := protocolv3.VerifyServerUnavailable(serverFrame, config.PSK, h0, handshakeExpectations(config, false, availableFeatures)); err != nil {
+			return handshakeMaterial{}, err
+		}
+		_ = control.CloseWrite()
+		return handshakeMaterial{}, protocolv3.ErrHybridUnavailable
+	}
 	serverFinished, err := protocolv3.ParseServerFinished(serverFrame.Raw, config.Suite)
 	if err != nil {
 		return handshakeMaterial{}, err
@@ -97,10 +105,11 @@ func performClientHandshake(control carrier.Stream, config Config, availableFeat
 	if err := protocolv3.ValidateServerFinished(serverFinished, handshakeExpectations(config, false, availableFeatures)); err != nil {
 		return handshakeMaterial{}, err
 	}
-	sharedSecret, err := protocolv3.ComputeECDHSharedSecret(config.Suite, privateKey, serverFinished.Core.ServerEphemeralPublic)
+	sharedSecret, err := protocolv3.ClientSharedSecret(config.Suite, privateKey, serverFinished.Core.ServerEphemeralPublic)
 	if err != nil {
 		return handshakeMaterial{}, err
 	}
+	defer clear(sharedSecret)
 	handshakePRK, err := protocolv3.DeriveHandshakePRK(config.PSK[:], sharedSecret)
 	if err != nil {
 		return handshakeMaterial{}, err
@@ -164,14 +173,28 @@ func performServerHandshake(control carrier.Stream, config Config, availableFeat
 	if err := protocolv3.ValidateClientInit(clientInit, handshakeExpectations(config, true, availableFeatures)); err != nil {
 		return handshakeMaterial{}, err
 	}
-	privateKey, publicKey, err := protocolv3.GenerateEphemeralKey(config.Suite, rand.Reader)
+	if config.Suite == protocolv3.SuiteXWing && !config.EnableHybridKeyExchange {
+		raw, err := protocolv3.MarshalServerUnavailable(config.PSK, h0, config.LocalAdmissionBinding, config.LocalEndpointInstanceID)
+		if err != nil {
+			return handshakeMaterial{}, err
+		}
+		if err := writeAll(control, raw); err != nil {
+			return handshakeMaterial{}, handshakeIOError("server", "write unavailable", err)
+		}
+		if err := control.CloseWrite(); err != nil {
+			return handshakeMaterial{}, err
+		}
+		var tail [1]byte
+		if _, err := io.ReadFull(control, tail[:]); err != io.EOF {
+			return handshakeMaterial{}, protocolv3.ErrInvalidHandshakeFrame
+		}
+		return handshakeMaterial{}, protocolv3.ErrHybridUnavailable
+	}
+	publicKey, sharedSecret, err := protocolv3.ServerKeyShare(config.Suite, clientInit.ClientEphemeralPublic)
 	if err != nil {
 		return handshakeMaterial{}, err
 	}
-	sharedSecret, err := protocolv3.ComputeECDHSharedSecret(config.Suite, privateKey, clientInit.ClientEphemeralPublic)
-	if err != nil {
-		return handshakeMaterial{}, err
-	}
+	defer clear(sharedSecret)
 	handshakePRK, err := protocolv3.DeriveHandshakePRK(config.PSK[:], sharedSecret)
 	if err != nil {
 		return handshakeMaterial{}, err

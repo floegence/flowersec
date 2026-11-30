@@ -177,6 +177,7 @@ impl AcceptError {
 
 /// Accepts strict v3 direct sessions without exposing carrier or wire state.
 pub struct Acceptor {
+    hybrid_responder: bool,
     leaf: Vec<u8>,
     public_endpoint: Option<String>,
     rpc_frame_limit: RpcFrameLimit,
@@ -327,6 +328,7 @@ impl Acceptor {
             listener,
             leaf,
             public_endpoint: None,
+            hybrid_responder: false,
             rpc_frame_limit: RpcFrameLimit::default(),
             rpc_concurrency: DEFAULT_RPC_CONCURRENCY,
             carrier,
@@ -341,6 +343,11 @@ impl Acceptor {
         self.listener
             .local_address()
             .map_err(|_| error(AcceptErrorCode::BindFailed))
+    }
+
+    pub fn with_hybrid_key_exchange(mut self, enabled: bool) -> Self {
+        self.hybrid_responder = enabled;
+        self
     }
 
     pub fn with_rpc_frame_limit(mut self, limit: RpcFrameLimit) -> Self {
@@ -562,6 +569,7 @@ impl Acceptor {
             self.rpc_frame_limit,
             self.rpc_concurrency,
             Some(consumed),
+            self.hybrid_responder,
         )
         .await
         .map_err(|_| AcceptErrorCode::HandshakeFailed)?;
@@ -684,7 +692,7 @@ impl Acceptor {
             let established = tokio::select! {
                 biased;
                 _ = cancellation.cancelled() => Err(error(AcceptErrorCode::Canceled)),
-                result = tokio::time::timeout_at(deadline, establish_session_with_limit(carrier.clone(), config, self.rpc_frame_limit, self.rpc_concurrency, Some(consumed))) => match result {
+                result = tokio::time::timeout_at(deadline, establish_session_with_limit(carrier.clone(), config, self.rpc_frame_limit, self.rpc_concurrency, Some(consumed), self.hybrid_responder)) => match result {
                     Err(_) => Err(error(AcceptErrorCode::Timeout)),
                     Ok(Err(_)) => Err(error(AcceptErrorCode::HandshakeFailed)),
                     Ok(Ok(session)) => Ok(session),

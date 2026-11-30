@@ -1,6 +1,6 @@
 package sessionv4
 
-import "github.com/floegence/flowersec/flowersec-go/v7/internal/cryptov4"
+import "github.com/floegence/flowersec/flowersec-go/v8/internal/cryptov4"
 
 func (e *Environment) admitResult(c *UnaryCall) error {
 	if e == nil || c == nil || c.deferred == nil {

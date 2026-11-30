@@ -8,8 +8,8 @@ import (
 	"os"
 	"path/filepath"
 
-	_ "github.com/floegence/flowersec/flowersec-go/v7/controlplane"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/issuervector"
+	_ "github.com/floegence/flowersec/flowersec-go/v8/controlplane"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/issuervector"
 )
 
 const fixtureRelativePath = "testdata/transport_v5/go_issuer_admission_vectors.json"

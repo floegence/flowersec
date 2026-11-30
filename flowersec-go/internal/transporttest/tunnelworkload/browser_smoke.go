@@ -9,8 +9,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	flowersession "github.com/floegence/flowersec/flowersec-go/v7/internal/sessionv3"
-	"github.com/floegence/flowersec/flowersec-go/v7/internal/tunnelv3"
+	flowersession "github.com/floegence/flowersec/flowersec-go/v8/internal/sessionv3"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/tunnelv3"
 )
 
 type browserSmokeLease struct{ releases atomic.Int32 }

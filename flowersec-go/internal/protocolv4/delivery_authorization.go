@@ -1,6 +1,6 @@
 package protocolv4
 
-import "github.com/floegence/flowersec/flowersec-go/v7/internal/resourcev4"
+import "github.com/floegence/flowersec/flowersec-go/v8/internal/resourcev4"
 
 // DeliveryAuthorization owns the original compact authorization of private
 // result/cursor bytes. Its detached closure, activation facts, clock and shared

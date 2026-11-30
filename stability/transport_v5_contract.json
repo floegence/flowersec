@@ -4,7 +4,7 @@
   "design": {
     "version": "5.0.0",
     "source_path": "docs/TRANSPORT_V5_WIRE.md",
-    "sha256": "cc3e3074ee8f14dccb51cff1186521baeda5812b16affe74420fe1a8b4e97ac1"
+    "sha256": "420b9936a0acdc9779caeba04944f3ac4039115200dc68fda124efae28ee7276"
   },
   "docs": {
     "wire": "docs/TRANSPORT_V5_WIRE.md"
@@ -442,8 +442,10 @@
         "strictly_ascending": true,
         "allowed_values": [
           1,
-          2
-        ]
+          2,
+          3
+        ],
+        "exclusive_values": [3]
       }
     },
     "scoped_payload_rules": {
@@ -469,7 +471,8 @@
     },
     "allowed_suites": [
       1,
-      2
+      2,
+      3
     ],
     "selected_features": 0,
     "establish_timeout_seconds": 30,
@@ -1311,6 +1314,7 @@
     ],
     "browser_marker": "browser_pin_opaque",
     "public_codes": [
+      "hybrid_unavailable",
       "artifact_invalid",
       "expired_artifact",
       "transport_security_unsupported",

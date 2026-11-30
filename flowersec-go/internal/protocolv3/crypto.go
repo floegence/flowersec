@@ -9,7 +9,7 @@ import (
 	"errors"
 	"fmt"
 
-	internalhkdf "github.com/floegence/flowersec/flowersec-go/v7/internal/hkdf"
+	internalhkdf "github.com/floegence/flowersec/flowersec-go/v8/internal/hkdf"
 	"golang.org/x/crypto/chacha20poly1305"
 )
 
@@ -25,6 +25,7 @@ type Suite uint16
 const (
 	SuiteChaCha20Poly1305 Suite = 1
 	SuiteAES256GCM        Suite = 2
+	SuiteXWing            Suite = 3
 )
 
 var (
@@ -190,7 +191,7 @@ func (codec *RecordCipher) Open(h3 [32]byte, logicalStreamID uint64, direction D
 
 func newAEAD(suite Suite, key [32]byte) (cipher.AEAD, error) {
 	switch suite {
-	case SuiteChaCha20Poly1305:
+	case SuiteChaCha20Poly1305, SuiteXWing:
 		return chacha20poly1305.New(key[:])
 	case SuiteAES256GCM:
 		block, err := aes.NewCipher(key[:])

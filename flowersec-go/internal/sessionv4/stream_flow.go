@@ -1,6 +1,6 @@
 package sessionv4
 
-import "github.com/floegence/flowersec/flowersec-go/v7/internal/protocolv4"
+import "github.com/floegence/flowersec/flowersec-go/v8/internal/protocolv4"
 
 // StreamFlow joins the two directions of an accepted Stream. The Session owns
 // OPEN arbitration, terminal tokens, rekey barriers and eventual retirement;
