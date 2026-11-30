@@ -300,6 +300,7 @@ func (acceptor *Acceptor) PrivateLoopbackHandler(options PrivateLoopbackHandlerO
 			options.AuthorizeRequest,
 			webSocketAdmissionPrivate,
 			nil,
+			nil,
 		)
 	})
 	return mux, nil
@@ -334,7 +335,7 @@ func (acceptor *Acceptor) HTTPDirectHandler(options HTTPDirectHandlerOptions) (h
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		acceptor.handleDirectWithAdmission(w, r, func(candidate *http.Request) bool {
 			return httpdirectv1.RequestAllowed(candidate) && validateDirectUpgradeHeaders(candidate)
-		}, options.AuthorizeRequest, webSocketAdmissionHTTP, nil)
+		}, options.AuthorizeRequest, webSocketAdmissionHTTP, nil, nil)
 	})
 	return &httpDirectBoundary{handler: handler}, nil
 }
@@ -383,15 +384,17 @@ func (acceptor *Acceptor) allowedOrigin(request *http.Request) bool {
 }
 
 func (acceptor *Acceptor) handleDirect(writer http.ResponseWriter, request *http.Request) {
-	acceptor.handleDirectWithPolicy(writer, request, nil, nil)
+	acceptor.handleDirectWithPolicy(writer, request, nil, nil, nil)
 }
 
-func (acceptor *Acceptor) handleDirectWithPolicy(writer http.ResponseWriter, request *http.Request, policy func(*http.Request) bool, aliases func() []string) {
+type directRequestBinder = func(context.Context, *http.Request) (context.Context, func(), error)
+
+func (acceptor *Acceptor) handleDirectWithPolicy(writer http.ResponseWriter, request *http.Request, policy func(*http.Request) bool, aliases func() []string, bind directRequestBinder) {
 	acceptor.handleDirectWithAdmission(writer, request, func(candidate *http.Request) bool {
 		return candidate != nil && candidate.Method == http.MethodGet && gorillaws.IsWebSocketUpgrade(candidate) && carrierws.ValidateServerRequest(candidate) == nil
 	}, func(candidate *http.Request) bool {
 		return acceptor.allowedOrigin(candidate) && (policy == nil || policy(candidate))
-	}, webSocketAdmissionTLS, aliases)
+	}, webSocketAdmissionTLS, aliases, bind)
 }
 
 func (acceptor *Acceptor) handleDirectWithAdmission(
@@ -401,10 +404,11 @@ func (acceptor *Acceptor) handleDirectWithAdmission(
 	authorizeRequest func(*http.Request) bool,
 	mode webSocketAdmissionMode,
 	aliases func() []string,
+	bind directRequestBinder,
 ) {
 	deadline := time.Now().Add(inboundAdmissionTimeout)
 	if request == nil || validateRequest == nil || authorizeRequest == nil ||
-		!validateRequest(request) {
+		!validateRequest(request) || (bind != nil && !validateDirectUpgradeHeaders(request)) {
 		http.Error(writer, "request rejected", http.StatusForbidden)
 		return
 	}
@@ -412,8 +416,31 @@ func (acceptor *Acceptor) handleDirectWithAdmission(
 		http.Error(writer, "admission busy", http.StatusServiceUnavailable)
 		return
 	}
+	defer func() { <-acceptor.directSlots }()
+	if bind != nil {
+		admission, stop := context.WithDeadline(request.Context(), deadline)
+		bound, release, err := bind(admission, request.Clone(request.Context()))
+		admissionErr := admission.Err()
+		stop()
+		if release != nil {
+			defer release()
+		}
+		if admissionErr != nil {
+			http.Error(writer, "admission timed out", http.StatusRequestTimeout)
+			return
+		}
+		if err != nil || bound == nil || bound.Err() != nil {
+			http.Error(writer, "request rejected", http.StatusForbidden)
+			return
+		}
+		lifetime, cancel := context.WithCancel(bound)
+		detach := context.AfterFunc(request.Context(), cancel)
+		defer detach()
+		defer cancel()
+		request = request.WithContext(lifetime)
+	}
 	direct := &acceptedDirect{acceptor: acceptor}
-	defer direct.finish(request.Context())
+	defer direct.release(request.Context())
 	ctx, cancel := context.WithDeadline(request.Context(), deadline)
 	defer cancel()
 	if !authorizeRequest(request.WithContext(ctx)) {
@@ -664,6 +691,10 @@ func (acceptor *Acceptor) acquireDirect() bool {
 }
 func (direct *acceptedDirect) finish(ctx context.Context) {
 	defer func() { <-direct.acceptor.directSlots }()
+	direct.release(ctx)
+}
+
+func (direct *acceptedDirect) release(ctx context.Context) {
 	direct.workers.Wait()
 	if direct.leaseID != "" {
 		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), leaseReleaseTimeout)

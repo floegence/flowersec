@@ -177,6 +177,16 @@ server only. Other servers sharing the Acceptor retain their own ingress policy
 and share its admission limit. Aliases cannot override a fixed Acceptor ingress;
 they do not replace request authority, TLS certificate, or candidate validation.
 
+For a TLS direct listener, `BindDirectRequest` can verify application identity
+on the actual upgrade before Origin checking. It runs within the Acceptor's
+admission capacity. Use the admission context for bounded verification and the
+read-only request context as the parent of the returned session lifetime.
+Origin checking, credential authorization, handler resolution and the accepted
+session receive the bound values. Revocation and listener shutdown cancel the
+session. The optional release runs on every exit after binding, including
+rejected Origins. The original request authority, Origin, TLS identity, and
+direct candidate checks still apply.
+
 `AcceptorOptions.CheckOrigin` optionally evaluates the current application
 Origin policy for each direct TLS WebSocket upgrade. It is mutually exclusive
 with static `AllowedOrigins` and must be safe for concurrent calls. Rejected

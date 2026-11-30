@@ -37,12 +37,16 @@ func startWebSocketTestServer(handler http.Handler, serverTLS *tls.Config) (*web
 }
 
 func serveWebSocketTestListener(listener net.Listener, handler http.Handler, serverTLS *tls.Config) (*websocketTestServer, error) {
-	endpoint, err := flowersec.NewWebSocketHTTPServer(flowersec.WebSocketHTTPServerOptions{Handler: handler, TLSConfig: serverTLS})
+	return serveWebSocketTestOptions(listener, flowersec.WebSocketHTTPServerOptions{Handler: handler, TLSConfig: serverTLS})
+}
+
+func serveWebSocketTestOptions(listener net.Listener, options flowersec.WebSocketHTTPServerOptions) (*websocketTestServer, error) {
+	endpoint, err := flowersec.NewWebSocketHTTPServer(options)
 	if err != nil {
 		_ = listener.Close()
 		return nil, err
 	}
-	certificate, err := x509.ParseCertificate(serverTLS.Certificates[0].Certificate[0])
+	certificate, err := x509.ParseCertificate(options.TLSConfig.Certificates[0].Certificate[0])
 	if err != nil {
 		_ = listener.Close()
 		_ = endpoint.Close()

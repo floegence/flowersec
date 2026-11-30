@@ -604,7 +604,7 @@
     {
       "path": "flowersec-go/websocket_server.go",
       "action": "replace_before_v4_runtime",
-      "first_matching_line": 50,
+      "first_matching_line": 56,
       "matching_lines": 1
     },
     {

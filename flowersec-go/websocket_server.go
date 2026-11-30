@@ -32,6 +32,12 @@ type WebSocketHTTPServerOptions struct {
 	// configuration, never request-derived values. It cannot override a fixed
 	// Acceptor ingress or be used on a tunnel server.
 	DirectIngressAliases func() []string
+	// BindDirectRequest verifies listener-specific identity on a TLS direct upgrade.
+	// Use the first context for admission work and derive the returned session
+	// lifetime from the read-only request's Context. Its values reach CheckOrigin,
+	// Authorize and OnSession. Revoking it ends the session. A non-nil release
+	// runs once after the request finishes, including on rejection.
+	BindDirectRequest func(context.Context, *http.Request) (context.Context, func(), error)
 	// AuthorizeWebSocketRequest optionally restricts requests to the direct and
 	// tunnel protocol paths before upgrade or session authorization. Returning
 	// false rejects the request with 403. It does not replace TLS, Origin, or
@@ -75,6 +81,12 @@ func NewWebSocketHTTPServer(options WebSocketHTTPServerOptions) (*WebSocketHTTPS
 	if !ok || boundary == nil || boundary.secureHandler() == nil {
 		return nil, ErrInvalidWebSocketServer
 	}
+	if options.BindDirectRequest != nil {
+		direct, ok := boundary.(*webSocketBoundary)
+		if !ok || !direct.enabled || direct.direct == nil {
+			return nil, ErrInvalidWebSocketServer
+		}
+	}
 	if options.DirectIngressAliases != nil {
 		direct, ok := boundary.(*webSocketBoundary)
 		if !ok || direct.direct == nil || direct.direct.ingresses[carrier.KindWebSocket] != "" {
@@ -115,14 +127,14 @@ func NewHTTPDirectServer(options HTTPDirectServerOptions) (*WebSocketHTTPServer,
 
 func newWebSocketHTTPServer(options WebSocketHTTPServerOptions, transport http.Handler, tlsConfig *tls.Config, plaintext bool) *WebSocketHTTPServer {
 	handler := transport
-	if options.ApplicationHandler != nil || options.AuthorizeWebSocketRequest != nil || options.DirectIngressAliases != nil {
+	if options.ApplicationHandler != nil || options.AuthorizeWebSocketRequest != nil || options.DirectIngressAliases != nil || options.BindDirectRequest != nil {
 		handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if r.URL.Path == WebSocketDirectPath || r.URL.Path == WebSocketTunnelPath {
-				if policy := options.AuthorizeWebSocketRequest; policy != nil || options.DirectIngressAliases != nil {
+				if policy := options.AuthorizeWebSocketRequest; policy != nil || options.DirectIngressAliases != nil || options.BindDirectRequest != nil {
 					boundary, _ := options.Handler.(*webSocketBoundary)
 					switch {
 					case boundary != nil && boundary.direct != nil && r.URL.Path == WebSocketDirectPath:
-						boundary.direct.handleDirectWithPolicy(w, r, policy, options.DirectIngressAliases)
+						boundary.direct.handleDirectWithPolicy(w, r, policy, options.DirectIngressAliases, options.BindDirectRequest)
 					case boundary != nil && boundary.tunnel != nil && r.URL.Path == WebSocketTunnelPath:
 						boundary.tunnel(w, r, policy)
 					default:
