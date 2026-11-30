@@ -101,6 +101,10 @@ func decodeConfig(raw []byte) (Config, error) {
 	decoder.UseNumber()
 	var config Config
 	if err := decoder.Decode(&config); err != nil {
+		var invalid *ConfigError
+		if errors.As(err, &invalid) {
+			return Config{}, invalid
+		}
 		return Config{}, &ConfigError{Field: "config", Err: errors.New("invalid JSON")}
 	}
 	if err := requireJSONEOF(decoder); err != nil {
@@ -111,8 +115,11 @@ func decodeConfig(raw []byte) (Config, error) {
 		if err := json.Unmarshal(raw, &fields); err != nil {
 			return Config{}, &ConfigError{Field: "config", Err: err}
 		}
-		for name := range fields {
+		for name, value := range fields {
 			if strings.EqualFold(name, "max_direct_sessions") {
+				if string(value) != "0" {
+					return Config{}, &ConfigError{Field: "max_direct_sessions", Err: errors.New("expected an integer")}
+				}
 				config.MaxDirectSessions = 512
 			}
 		}

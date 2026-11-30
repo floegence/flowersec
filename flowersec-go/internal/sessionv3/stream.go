@@ -180,7 +180,7 @@ func (s *engineSession) openStream(ctx context.Context, kind string, metadata Me
 		}
 		s.nextID += 2
 		if s.rotation != nil {
-			s.updateStreamBudgetLocked()
+			s.updateStreamBudgetLocked(true)
 		}
 		s.ledgerMu.Lock()
 		ledgerErr := s.outboundLedger.ValidFSS3(logicalID)

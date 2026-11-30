@@ -459,7 +459,7 @@ func (s *engineSession) handleControl(typ protocolv3.InnerType, payload []byte) 
 			return ErrSessionProtocol
 		}
 		s.goingAway = true
-		s.updateStreamBudgetLocked()
+		s.updateStreamBudgetLocked(false)
 		s.receivedGoAway = true
 		s.goAwayLastAccepted = lastAccepted
 		s.openMu.Unlock()

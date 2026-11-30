@@ -112,7 +112,7 @@
     {
       "path": "flowersec-go/cmd/flowersec-runtime/capacity.go",
       "action": "replace_before_v4_runtime",
-      "first_matching_line": 10,
+      "first_matching_line": 11,
       "matching_lines": 2
     },
     {
@@ -149,7 +149,7 @@
       "path": "flowersec-go/connection_controller.go",
       "action": "replace_before_v4_runtime",
       "first_matching_line": 11,
-      "matching_lines": 16
+      "matching_lines": 18
     },
     {
       "path": "flowersec-go/connector.go",

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strconv"
 	"sync"
@@ -33,6 +34,41 @@ type runtimeCapacity struct {
 		NewLegsBurst           capacityLimit `json:"new_legs_burst,omitempty"`
 		TunnelPendingLegs      capacityLimit `json:"tunnel_pending_legs,omitempty"`
 	} `json:"admission,omitempty"`
+}
+
+func (capacity *runtimeCapacity) UnmarshalJSON(data []byte) error {
+	var sections map[string]json.RawMessage
+	if err := json.Unmarshal(data, &sections); err != nil || sections == nil {
+		return &ConfigError{Field: "capacity", Err: errors.New("expected an object")}
+	}
+	for name, section := range sections {
+		var limits map[string]*capacityLimit
+		switch name {
+		case "active":
+			limits = map[string]*capacityLimit{"direct_sessions": &capacity.Active.DirectSessions, "tunnel_active_pairs": &capacity.Active.TunnelActivePairs}
+		case "admission":
+			limits = map[string]*capacityLimit{
+				"handshakes_in_flight": &capacity.Admission.HandshakesInFlight, "authorizations_in_flight": &capacity.Admission.AuthorizationsInFlight,
+				"new_legs_per_second": &capacity.Admission.NewLegsPerSecond, "new_legs_burst": &capacity.Admission.NewLegsBurst, "tunnel_pending_legs": &capacity.Admission.TunnelPendingLegs,
+			}
+		default:
+			return &ConfigError{Field: "capacity", Err: errors.New("expected active or admission")}
+		}
+		var fields map[string]json.RawMessage
+		if err := json.Unmarshal(section, &fields); err != nil || fields == nil {
+			return &ConfigError{Field: "capacity." + name, Err: errors.New("expected an object")}
+		}
+		for key, raw := range fields {
+			limit := limits[key]
+			if limit == nil {
+				return &ConfigError{Field: "capacity." + name, Err: errors.New("unrecognized capacity field")}
+			}
+			if err := limit.UnmarshalJSON(raw); err != nil {
+				return &ConfigError{Field: "capacity." + name + "." + key, Err: err}
+			}
+		}
+	}
+	return nil
 }
 
 type boundedAuthorizer struct {

@@ -10,6 +10,7 @@ import (
 
 	"github.com/floegence/flowersec/flowersec-go/v7/internal/artifactv3"
 	"github.com/floegence/flowersec/flowersec-go/v7/internal/defaults"
+	"github.com/floegence/flowersec/flowersec-go/v7/internal/sessionv3"
 )
 
 var (
@@ -323,6 +324,7 @@ type ConnectionController struct {
 	changed                        chan struct{}
 	retry                          chan struct{}
 	retryNotBeforeUnixMilliseconds int64
+	waitingForRetry                bool
 	cancel                         context.CancelFunc
 	done                           chan struct{}
 	started                        bool
@@ -469,7 +471,7 @@ func (controller *ConnectionController) RetryNow() bool {
 		return false
 	}
 	controller.mu.Lock()
-	waiting := controller.snapshot.State == ConnectionWaiting &&
+	waiting := controller.waitingForRetry && !controller.closing &&
 		(controller.retryNotBeforeUnixMilliseconds < 0 || controller.clock.wallNow().UnixMilli() >= controller.retryNotBeforeUnixMilliseconds)
 	if waiting {
 		select {
@@ -1207,6 +1209,13 @@ func (controller *ConnectionController) isClosing() bool {
 func (controller *ConnectionController) setSnapshotLocked(snapshot ConnectionSnapshot) {
 	if controller.snapshot.State == ConnectionClosed {
 		return
+	}
+	controller.waitingForRetry = snapshot.State == ConnectionWaiting
+	if controller.rotation != nil && controller.currentSession != nil && (snapshot.State == ConnectionWaiting || snapshot.State == ConnectionConnecting) {
+		if current, ok := controller.currentSession.(*opaqueSessionV3); ok && sessionv3.CanAllocateStream(current.inner) {
+			snapshot.State = ConnectionConnected
+			snapshot.CurrentSession = current
+		}
 	}
 	snapshot.revision = controller.snapshot.revision + 1
 	controller.snapshot = snapshot

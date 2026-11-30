@@ -54,7 +54,7 @@ func TestDecodeConfigReturnsTypedFieldErrors(t *testing.T) {
 }
 
 func TestDeviceCapacityConfiguration(t *testing.T) {
-	for _, count := range []int{1, 513, 1025, 4097, 65535, 65536, 65537, 300000, 1000000} {
+	for _, count := range []int{1, 512, 513, 1024, 1025, 4096, 4097, 65535, 65536, 65537, 300000, 1000000} {
 		fields := fmt.Sprintf(`"capacity":{"active":{"direct_sessions":%d,"tunnel_active_pairs":%d},"admission":{"handshakes_in_flight":2,"tunnel_pending_legs":3}},`, count, count)
 		config, err := decodeConfig([]byte(strings.Replace(validConfigJSON(), `"tls":`, fields+`"tls":`, 1)))
 		if err != nil || int(config.Capacity.Active.DirectSessions) != count || int(config.Capacity.Active.TunnelActivePairs) != count {
@@ -64,6 +64,22 @@ func TestDeviceCapacityConfiguration(t *testing.T) {
 	for _, field := range []string{`"capacity":{"active":{"direct_sessions":0}}`, `"capacity":{"active":{"direct_sessions":null}}`, `"capacity":{"admission":{"handshakes_in_flight":1.5}}`, `"max_direct_sessions":1,"capacity":{"active":{"direct_sessions":2}}`} {
 		if _, err := decodeConfig([]byte(strings.Replace(validConfigJSON(), `"tls":`, field+`,"tls":`, 1))); !errors.Is(err, ErrInvalidConfig) {
 			t.Fatalf("invalid configuration accepted: %s (%v)", field, err)
+		}
+	}
+}
+
+func TestCapacityObjectDiagnostics(t *testing.T) {
+	for raw, path := range map[string]string{
+		`"capacity":null`:                             "capacity",
+		`"capacity":{"active":null}`:                  "capacity.active",
+		`"capacity":{"admission":[]}`:                 "capacity.admission",
+		`"capacity":{"active":{"direct_sessions":0}}`: "capacity.active.direct_sessions",
+		`"max_direct_sessions":null`:                  "max_direct_sessions",
+	} {
+		_, err := decodeConfig([]byte(strings.Replace(validConfigJSON(), `"tls":`, raw+`,"tls":`, 1)))
+		var invalid *ConfigError
+		if !errors.As(err, &invalid) || invalid.Field != path {
+			t.Errorf("%s produced %v, want %s", raw, err, path)
 		}
 	}
 }

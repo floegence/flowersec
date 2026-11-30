@@ -1,10 +1,10 @@
 package tunnelv3
 
 import (
-	"container/heap"
 	"context"
 	"errors"
 	"fmt"
+	"hash/maphash"
 	"io"
 	"sync"
 	"time"
@@ -156,15 +156,24 @@ type Coordinator struct {
 	authorize Authorize
 
 	mu             sync.Mutex
-	groups         map[authorityKey]*pairGeneration
-	used           map[string]time.Time
-	expirations    credentialExpirations
+	seed           maphash.Seed
+	pairs          [64]pairShard
+	replay         [64]replayShard
 	pendingLegs    int
 	activePairs    int
 	admissions     chan struct{}
 	authorizers    chan struct{}
 	cleanupWorkers sync.WaitGroup
 	now            func() time.Time
+}
+
+type pairShard struct {
+	mu     sync.Mutex
+	groups map[authorityKey]*pairGeneration
+}
+
+func (coordinator *Coordinator) pairShard(key authorityKey) *pairShard {
+	return &coordinator.pairs[maphash.Comparable(coordinator.seed, key)%uint64(len(coordinator.pairs))]
 }
 
 type authorityKey struct {
@@ -256,7 +265,7 @@ func NewCoordinator(config Config, authorize Authorize) (*Coordinator, error) {
 	config.Reasons = reasons
 	return &Coordinator{
 		config: config, authorize: authorize,
-		groups: make(map[authorityKey]*pairGeneration), used: make(map[string]time.Time),
+		seed:        maphash.MakeSeed(),
 		admissions:  make(chan struct{}, config.MaxConcurrentAdmissions),
 		authorizers: make(chan struct{}, config.MaxConcurrentAdmissions),
 		now:         time.Now,
@@ -531,36 +540,29 @@ func (coordinator *Coordinator) registerWithin(ctx, admissionCtx context.Context
 	claims := leg.authorization.Claims
 	key := keyFor(claims)
 
-	coordinator.mu.Lock()
-	now := coordinator.now()
-	for removed := 0; removed < 32 && len(coordinator.expirations) > 0 && !coordinator.expirations[0].at.After(now); removed++ {
-		expired := heap.Pop(&coordinator.expirations).(credentialExpiry)
-		if coordinator.used[expired.id].Equal(expired.at) {
-			delete(coordinator.used, expired.id)
-		}
-	}
-	if coordinator.used[claims.CredentialID].After(now) {
-		coordinator.mu.Unlock()
+	replay := &coordinator.replay[maphash.String(coordinator.seed, claims.CredentialID)%uint64(len(coordinator.replay))]
+	if !replay.consume(claims.CredentialID, leg.authorization.ExpiresAt, coordinator.now) {
 		return nil, ErrCredentialReplay
 	}
-	coordinator.used[claims.CredentialID] = leg.authorization.ExpiresAt
-	heap.Push(&coordinator.expirations, credentialExpiry{claims.CredentialID, leg.authorization.ExpiresAt})
-	generation := coordinator.groups[key]
+	shard := coordinator.pairShard(key)
+	shard.mu.Lock()
+	now := coordinator.now()
+	generation := shard.groups[key]
 	for generation != nil && (generation.closing || generation.active || generation.roles[claims.Role] != nil) {
 		if !generation.closing && !claims.AllowReplacement {
-			coordinator.mu.Unlock()
+			shard.mu.Unlock()
 			return nil, ErrReplacementDenied
 		}
 		if err := admissionCtx.Err(); err != nil {
-			coordinator.mu.Unlock()
+			shard.mu.Unlock()
 			return nil, err
 		}
 		if !leg.authorization.ExpiresAt.After(now) {
-			coordinator.mu.Unlock()
+			shard.mu.Unlock()
 			return nil, errExpiredAuthorization
 		}
 		coordinator.closeLocked(generation, ErrReplaced, &artifactv3.AdmissionResponse{Status: artifactv3.AdmissionReject, Reason: ReasonReplaced})
-		coordinator.mu.Unlock()
+		shard.mu.Unlock()
 		waitCtx, cancel := context.WithTimeoutCause(admissionCtx, leg.authorization.ExpiresAt.Sub(now), errExpiredAuthorization)
 		select {
 		case <-generation.done:
@@ -571,36 +573,36 @@ func (coordinator *Coordinator) registerWithin(ctx, admissionCtx context.Context
 		if err != nil {
 			return nil, err
 		}
-		coordinator.mu.Lock()
+		shard.mu.Lock()
 		now = coordinator.now()
 		if !leg.authorization.ExpiresAt.After(now) {
-			coordinator.mu.Unlock()
+			shard.mu.Unlock()
 			return nil, errExpiredAuthorization
 		}
-		generation = coordinator.groups[key]
+		generation = shard.groups[key]
 	}
 	if err := admissionCtx.Err(); err != nil {
-		coordinator.mu.Unlock()
+		shard.mu.Unlock()
 		return nil, err
 	}
 	if generation == nil {
+		if !coordinator.reservePendingLeg() {
+			shard.mu.Unlock()
+			return nil, ErrCapacity
+		}
+		if shard.groups == nil {
+			shard.groups = make(map[authorityKey]*pairGeneration)
+		}
 		generationCtx, cancel := context.WithCancelCause(context.Background())
 		generation = &pairGeneration{
 			key: key, ctx: generationCtx, cancel: cancel,
 			roles: make(map[uint8]*admittedLeg, 2), done: make(chan struct{}),
 		}
-		coordinator.groups[key] = generation
+		shard.groups[key] = generation
 	}
 	if peer := generation.roles[3-claims.Role]; peer != nil && !mirrored(peer.authorization.Claims, claims) {
-		coordinator.mu.Unlock()
+		shard.mu.Unlock()
 		return nil, ErrPairMismatch
-	}
-	if len(generation.roles) == 0 && coordinator.pendingLegs >= coordinator.config.MaxPendingLegs {
-		if current := coordinator.groups[key]; current == generation {
-			delete(coordinator.groups, key)
-		}
-		coordinator.mu.Unlock()
-		return nil, ErrCapacity
 	}
 	if len(generation.roles) == 0 {
 		coordinator.cleanupWorkers.Add(1)
@@ -610,7 +612,6 @@ func (coordinator *Coordinator) registerWithin(ctx, admissionCtx context.Context
 	coordinator.startWaitingGuard(generation, leg)
 
 	if len(generation.roles) == 1 {
-		coordinator.pendingLegs++
 		generation.pendingCount++
 		generation.pairDeadline = now.Add(coordinator.config.PairTimeout)
 		if !leg.setupDeadline.IsZero() && leg.setupDeadline.Before(generation.pairDeadline) {
@@ -623,13 +624,13 @@ func (coordinator *Coordinator) registerWithin(ctx, admissionCtx context.Context
 			reason = artifactv3.ReasonExpiredArtifact
 		}
 		generation.timer = time.AfterFunc(time.Until(deadline), func() {
-			coordinator.mu.Lock()
+			shard.mu.Lock()
 			if !generation.active {
 				coordinator.closeLocked(generation, ErrPairTimeout, &artifactv3.AdmissionResponse{Status: artifactv3.AdmissionRetryable, Reason: reason})
 			}
-			coordinator.mu.Unlock()
+			shard.mu.Unlock()
 		})
-		coordinator.mu.Unlock()
+		shard.mu.Unlock()
 		return generation, nil
 	}
 	if generation.timer != nil {
@@ -639,35 +640,45 @@ func (coordinator *Coordinator) registerWithin(ctx, admissionCtx context.Context
 	for _, pairedLeg := range generation.roles {
 		if !pairedLeg.authorization.ExpiresAt.After(activationNow) {
 			coordinator.closeLocked(generation, ErrInvalidAuthorization, &artifactv3.AdmissionResponse{Status: artifactv3.AdmissionRetryable, Reason: artifactv3.ReasonExpiredArtifact})
-			coordinator.mu.Unlock()
+			shard.mu.Unlock()
 			return generation, nil
 		}
 	}
 	if !activationNow.Before(generation.pairDeadline) {
 		coordinator.closeLocked(generation, ErrPairTimeout, &artifactv3.AdmissionResponse{Status: artifactv3.AdmissionRetryable, Reason: ReasonPairTimeout})
-		coordinator.mu.Unlock()
+		shard.mu.Unlock()
 		return generation, nil
 	}
-	if err := coordinator.reserveActivePairLocked(); err != nil {
+	if err := coordinator.activatePendingPair(generation.pendingCount); err != nil {
 		coordinator.closeLocked(generation, err, &artifactv3.AdmissionResponse{Status: artifactv3.AdmissionRetryable, Reason: ReasonCapacity})
-		coordinator.mu.Unlock()
+		shard.mu.Unlock()
 		return generation, nil
 	}
-	coordinator.pendingLegs -= generation.pendingCount
 	generation.pendingCount = 0
 	generation.active = true
 	generation.workers.Go(func() { coordinator.activate(generation) })
-	coordinator.mu.Unlock()
+	shard.mu.Unlock()
 	return generation, nil
 }
 
-// reserveActivePairLocked owns the production admission boundary atomically
-// with the active-pair counter. The caller must hold coordinator.mu.
-func (coordinator *Coordinator) reserveActivePairLocked() error {
+func (coordinator *Coordinator) reservePendingLeg() bool {
+	coordinator.mu.Lock()
+	defer coordinator.mu.Unlock()
+	if coordinator.pendingLegs >= coordinator.config.MaxPendingLegs {
+		return false
+	}
+	coordinator.pendingLegs++
+	return true
+}
+
+func (coordinator *Coordinator) activatePendingPair(pending int) error {
+	coordinator.mu.Lock()
+	defer coordinator.mu.Unlock()
 	if !coordinator.config.UnlimitedActivePairs && coordinator.activePairs >= coordinator.config.MaxActivePairs {
 		return ErrCapacity
 	}
 	coordinator.activePairs++
+	coordinator.pendingLegs -= pending
 	return nil
 }
 
@@ -846,9 +857,10 @@ func receiveBounded(ctx context.Context, results <-chan error) error {
 }
 
 func (coordinator *Coordinator) finish(generation *pairGeneration, cause error) {
-	coordinator.mu.Lock()
+	shard := coordinator.pairShard(generation.key)
+	shard.mu.Lock()
 	coordinator.closeLocked(generation, cause, nil)
-	coordinator.mu.Unlock()
+	shard.mu.Unlock()
 }
 
 func (coordinator *Coordinator) closeLocked(generation *pairGeneration, cause error, response *artifactv3.AdmissionResponse) {
@@ -896,16 +908,19 @@ func (coordinator *Coordinator) cleanup(generation *pairGeneration, response *ar
 	for _, leg := range generation.roles {
 		coordinator.releaseLease(leg.authorization.Lease)
 	}
+	shard := coordinator.pairShard(generation.key)
+	shard.mu.Lock()
+	delete(shard.groups, generation.key)
 	coordinator.mu.Lock()
-	delete(coordinator.groups, generation.key)
 	if generation.active {
 		coordinator.releaseActivePairLocked()
 	} else {
 		coordinator.pendingLegs -= generation.pendingCount
 		generation.pendingCount = 0
 	}
-	close(generation.done)
 	coordinator.mu.Unlock()
+	close(generation.done)
+	shard.mu.Unlock()
 	for _, leg := range generation.roles {
 		if leg.onEnd != nil {
 			leg.onEnd(generation.err)

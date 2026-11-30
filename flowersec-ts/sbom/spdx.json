@@ -5,7 +5,7 @@
   "name": "flowersec-ts",
   "documentNamespace": "https://github.com/floegence/flowersec/sbom/flowersec-ts/080b7c525c3ed88d59b3849aa39e0e97d8207d0396ae05dd220f2f2b2c333308",
   "creationInfo": {
-    "created": "2026-11-30T01:09:49Z",
+    "created": "2026-11-30T05:31:49Z",
     "creators": [
       "Tool: flowersec-source-inventory-1"
     ]

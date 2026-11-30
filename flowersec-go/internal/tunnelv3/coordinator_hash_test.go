@@ -3,6 +3,7 @@ package tunnelv3
 import (
 	"context"
 	"errors"
+	"strconv"
 	"testing"
 	"time"
 
@@ -16,6 +17,35 @@ func hashTestLeg(role uint8, credential string, contract, candidates byte) *admi
 	leg.authorization.Claims.SessionContractHash[0] = contract
 	leg.authorization.Claims.CandidateSetHash[0] = candidates
 	return leg
+}
+
+func TestPairShardsShareCapacityAndReplayOwnership(t *testing.T) {
+	coordinator, err := NewCoordinator(Config{MaxPendingLegs: 1}, func(context.Context, *artifactv3.DecodedRequest) (Authorization, error) {
+		return Authorization{}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := hashTestLeg(1, "first", 1, 1)
+	other := hashTestLeg(1, "second", 2, 1)
+	for index := 0; coordinator.pairShard(keyFor(first.authorization.Claims)) == coordinator.pairShard(keyFor(other.authorization.Claims)); index++ {
+		other.authorization.Claims.ChannelID = strconv.Itoa(index)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	generation, err := coordinator.register(ctx, first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := coordinator.register(ctx, other); !errors.Is(err, ErrCapacity) {
+		t.Fatalf("cross-shard reservation: %v", err)
+	}
+	other.authorization.Claims.CredentialID = "first"
+	if _, err := coordinator.register(ctx, other); !errors.Is(err, ErrCredentialReplay) {
+		t.Fatalf("same credential in different pair shard: %v", err)
+	}
+	cancel()
+	<-generation.done
 }
 
 func TestCoordinatorPairsByContractAcrossIndependentCandidateSets(t *testing.T) {

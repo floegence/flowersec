@@ -26,7 +26,7 @@ func WatchStreamBudget(session Session, minimum uint64, setup time.Duration) <-c
 	defer engine.openMu.Unlock()
 	ready := make(chan struct{})
 	engine.rotation = &streamBudgetWatch{minimum: minimum, setup: setup, ready: ready, start: time.Now()}
-	engine.updateStreamBudgetLocked()
+	engine.updateStreamBudgetLocked(false)
 	return ready
 }
 
@@ -40,7 +40,7 @@ func CanAllocateStream(session Session) bool {
 	return !engine.goingAway && engine.ctx.Err() == nil && engine.nextID <= protocolv3.MaxLogicalStreamID(engine.role)
 }
 
-func (engine *engineSession) updateStreamBudgetLocked() {
+func (engine *engineSession) updateStreamBudgetLocked(allocated bool) {
 	watch := engine.rotation
 	if watch == nil {
 		return
@@ -52,8 +52,10 @@ func (engine *engineSession) updateStreamBudgetLocked() {
 		watch.samples[index] = 0
 	}
 	watch.second = second
-	watch.samples[second%30]++
-	watch.total++
+	if allocated {
+		watch.samples[second%30]++
+		watch.total++
+	}
 	rate := max(float64(watch.samples[second%30]), float64(watch.total)/30)
 	lead := max(float64(watch.minimum), math.Ceil(2*rate*watch.setup.Seconds()))
 	limit := protocolv3.MaxLogicalStreamID(engine.role)
