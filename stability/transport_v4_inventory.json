@@ -659,7 +659,7 @@
       "path": "flowersec-rust/src/artifact_v3.rs",
       "action": "replace_before_v4_runtime",
       "first_matching_line": 27,
-      "matching_lines": 283
+      "matching_lines": 284
     },
     {
       "path": "flowersec-rust/src/connection_controller.rs",
@@ -731,7 +731,7 @@
       "path": "flowersec-rust/src/session_v3.rs",
       "action": "replace_before_v4_runtime",
       "first_matching_line": 33,
-      "matching_lines": 1003
+      "matching_lines": 1005
     },
     {
       "path": "flowersec-rust/src/tls_v3.rs",
@@ -797,7 +797,7 @@
       "path": "flowersec-swift/Sources/Flowersec/ConnectionController.swift",
       "action": "replace_before_v4_runtime",
       "first_matching_line": 123,
-      "matching_lines": 67
+      "matching_lines": 71
     },
     {
       "path": "flowersec-swift/Sources/Flowersec/Connector.swift",

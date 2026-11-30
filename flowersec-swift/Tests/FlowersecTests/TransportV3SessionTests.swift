@@ -24,6 +24,26 @@ extension TransportV3CarrierStream {
 }
 
 final class TransportV3SessionTests: XCTestCase {
+  func testRotationBudgetTracksBothDirectionsIndependently() async throws {
+    let (clientCarrier, serverCarrier) = MemoryCarrierSession.pair()
+    let configs = try makeConfigs()
+    async let client = TransportV3Session.establish(carrier: clientCarrier, config: configs.client)
+    async let server = TransportV3Session.establish(carrier: serverCarrier, config: configs.server)
+    let (sender, receiver) = try await (client, server)
+    async let budget = sender.waitForStreamBudget(1_048_575)
+    let outbound = try await sender.openStream(kind: "rotation")
+    let inbound = try await receiver.acceptStream().stream
+    let triggered = await budget
+    let remaining = await receiver.remainingStreamIDs()
+    XCTAssertTrue(triggered)
+    XCTAssertEqual(remaining, 1_048_576)
+    _ = try await outbound.write(Data([1, 2, 3]))
+    let received = try await inbound.read(maxBytes: 3)
+    XCTAssertEqual(received, Data([1, 2, 3]))
+    try await sender.close()
+    try await receiver.close()
+  }
+
   func testResetDiscardsPartiallyReadRecord() async throws {
     let (clientCarrier, serverCarrier) = MemoryCarrierSession.pair()
     let configs = try makeConfigs()

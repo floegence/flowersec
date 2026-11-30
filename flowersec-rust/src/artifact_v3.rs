@@ -172,6 +172,19 @@ impl Artifact {
         self.0.wire.path.kind()
     }
 
+    pub(crate) fn direct_rotation_binding(&self) -> Option<[u8; 32]> {
+        let wire = &self.0.wire;
+        let PathWireV3::Direct {
+            listener_audience, ..
+        } = &wire.path
+        else {
+            return None;
+        };
+        let bytes =
+            jcs_serialize(&(&wire.session.channel_id, listener_audience, &wire.scoped)).ok()?;
+        Some(Sha256::digest(bytes).into())
+    }
+
     pub(crate) fn with_controller_candidate_ids(&self, ids: HashSet<String>) -> Self {
         Self(self.0.clone(), Some(Arc::new(ids)))
     }

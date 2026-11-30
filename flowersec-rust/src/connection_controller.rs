@@ -139,6 +139,7 @@ pub trait ArtifactSource: fmt::Debug + Send + Sync + 'static {
 pub struct ConnectionControllerOptions {
     connector: ConnectorOptions,
     maximum_attempts: Option<NonZeroU64>,
+    rotation: Option<(u64, Duration)>,
 }
 
 /// Invalid public connection-controller configuration.
@@ -151,7 +152,22 @@ impl ConnectionControllerOptions {
         Self {
             connector,
             maximum_attempts: None,
+            rotation: None,
         }
+    }
+    pub fn with_direct_rotation(
+        mut self,
+        minimum_remaining: NonZeroU64,
+        drain_timeout: Duration,
+    ) -> Result<Self, ConnectionControllerConfigurationError> {
+        if minimum_remaining.get() >= 1_048_576
+            || drain_timeout.is_zero()
+            || drain_timeout > Duration::from_secs(86400 * 365)
+        {
+            return Err(ConnectionControllerConfigurationError);
+        }
+        self.rotation = Some((minimum_remaining.get(), drain_timeout));
+        Ok(self)
     }
     pub fn with_maximum_attempts(
         mut self,
@@ -306,6 +322,25 @@ pub(crate) struct ControllerStatus {
 struct ControllerState {
     status: ControllerStatus,
     current: Option<Arc<dyn Session>>,
+    generation: Option<Arc<RotationGeneration>>,
+}
+
+struct RotationGeneration {
+    session: Arc<dyn Session>,
+    operations: Mutex<(usize, bool)>,
+    empty: CancellationToken,
+}
+
+struct OperationGuard(Arc<RotationGeneration>);
+
+impl Drop for OperationGuard {
+    fn drop(&mut self) {
+        let mut state = lock(&self.0.operations);
+        state.0 -= 1;
+        if state.0 == 0 && state.1 {
+            self.0.empty.cancel();
+        }
+    }
 }
 
 struct ControllerInner {
@@ -328,6 +363,8 @@ struct ControllerInner {
     // short synchronous critical section. Third-party futures are polled only
     // after this gate is released.
     acquisition_gate: Mutex<()>,
+    binding: Mutex<Option<([u8; 32], String)>>,
+    retiring: AsyncMutex<Option<JoinHandle<()>>>,
     #[cfg(test)]
     before_acquire_admission: Mutex<Option<Arc<dyn Fn() + Send + Sync>>>,
     #[cfg(test)]
@@ -416,8 +453,11 @@ impl ConnectionController {
                         revision: 0,
                     },
                     current: None,
+                    generation: None,
                 }),
                 acquisition_gate: Mutex::new(()),
+                binding: Mutex::new(None),
+                retiring: AsyncMutex::new(None),
                 #[cfg(test)]
                 before_acquire_admission: Mutex::new(None),
                 #[cfg(test)]
@@ -434,7 +474,46 @@ impl ConnectionController {
             return;
         }
         let runtime = tokio::runtime::Handle::current();
-        *task = Some(runtime.spawn(run_controller(self.inner.clone())));
+        let inner = self.inner.clone();
+        *task = Some(runtime.spawn(async move {
+            run_controller(inner.clone()).await;
+            if inner.options.rotation.is_some() {
+                inner.cancellation.cancel();
+                let active = { lock(&inner.state).generation.take() };
+                if let Some(active) = active {
+                    let _ = active.session.close().await;
+                }
+                if let Some(task) = inner.retiring.lock().await.take() {
+                    let _ = task.await;
+                }
+            }
+        }));
+    }
+
+    pub async fn with_session<Value, Work>(
+        &self,
+        operation: impl FnOnce(Arc<dyn Session>) -> Work,
+    ) -> Result<Value, SessionError>
+    where
+        Work: Future<Output = Result<Value, SessionError>>,
+    {
+        let guard = {
+            let state = lock(&self.inner.state);
+            let generation = state.generation.as_ref().ok_or(SessionError::Closed)?;
+            if matches!(
+                state.status.state,
+                ConnectionState::Closed | ConnectionState::Failed
+            ) || self.inner.cancellation.is_cancelled()
+            {
+                return Err(SessionError::Closed);
+            }
+            if generation.session.remaining_stream_ids().unwrap_or(0) == 0 {
+                return Err(SessionError::ResourceExhausted);
+            }
+            lock(&generation.operations).0 += 1;
+            OperationGuard(generation.clone())
+        };
+        operation(guard.0.session.clone()).await
     }
 
     pub fn snapshot(&self) -> ConnectionSnapshot {
@@ -1062,18 +1141,61 @@ async fn run_controller(inner: Arc<ControllerInner>) {
         blocked_pin_policy.clear();
         blocked_public_code = None;
         retry_index = 0;
+        let previous = if inner.options.rotation.is_some() {
+            let mut state = lock(&inner.state);
+            state.generation.replace(Arc::new(RotationGeneration {
+                session: session.clone(),
+                operations: Mutex::new((0, false)),
+                empty: CancellationToken::new(),
+            }))
+        } else {
+            None
+        };
+        if let Some(previous) = previous {
+            let (_, timeout) = inner.options.rotation.unwrap();
+            let canceled = inner.cancellation.clone();
+            {
+                let mut state = lock(&previous.operations);
+                state.1 = true;
+                if state.0 == 0 {
+                    previous.empty.cancel();
+                }
+            }
+            *inner.retiring.lock().await = Some(tokio::spawn(async move {
+                tokio::select! { _ = canceled.cancelled() => {}, _ = tokio::time::timeout(timeout, previous.empty.cancelled()) => {} }
+                let _ = previous.session.close().await;
+            }));
+        }
         if !inner.set_connected(attempt, session.clone()) {
             let _ = session.close().await;
             return;
         }
+        let wait_budget = async {
+            if let Some((minimum, _)) = inner.options.rotation {
+                session.wait_for_stream_budget(minimum).await;
+            } else {
+                std::future::pending::<()>().await;
+            }
+        };
         let termination = tokio::select! {
+            biased;
             _ = inner.cancellation.cancelled() => {
                 close_inner(&inner).await;
                 return;
             }
             termination = session.wait_termination() => termination,
+            _ = wait_budget => {
+                if let Some(retired) = inner.retiring.lock().await.take() { let _ = retired.await; }
+                continue;
+            }
         };
         let _ = session.close().await;
+        if inner.options.rotation.is_some() {
+            lock(&inner.state).generation.take();
+            if let Some(retired) = inner.retiring.lock().await.take() {
+                let _ = retired.await;
+            }
+        }
         let failure = ConnectionFailure::Session {
             error: termination.error,
             disposition: session_disposition(termination.error),
@@ -1146,6 +1268,27 @@ async fn acquire_lease(
         // when cancellation is observed immediately afterward.
         let _ = claimed.retire().await;
         return Ok(None);
+    }
+    if inner.options.rotation.is_some() {
+        let next = claimed.artifact().direct_rotation_binding();
+        let credential = claimed.artifact().credential_lookup_key();
+        let accepted = next.is_some_and(|next| {
+            let mut binding = lock(&inner.binding);
+            if binding
+                .as_ref()
+                .is_some_and(|(old, key)| *old != next || *key == credential)
+            {
+                return false;
+            }
+            *binding = Some((next, credential));
+            true
+        });
+        if !accepted {
+            let _ = claimed.retire().await;
+            return Err(ConnectionFailure::ArtifactSource(
+                ArtifactSourceError::invalid(),
+            ));
+        }
     }
     Ok(Some(claimed))
 }

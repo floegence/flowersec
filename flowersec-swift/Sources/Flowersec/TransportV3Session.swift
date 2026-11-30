@@ -54,6 +54,8 @@ actor TransportV3Session {
   private var controlSendExhausted = false
   private var controlReceiveExhausted = false
   private var nextLogicalStreamID: UInt64
+  private var budgetWaiter: CheckedContinuation<Bool, Never>?
+  private var budgetMinimum: UInt64 = 0
   private var localOpenedHighWatermark: UInt64 = 0
   private var nextPing: UInt64 = 1
   private var nextTransition: UInt64 = 1
@@ -218,6 +220,25 @@ actor TransportV3Session {
   func activity() -> SessionActivity {
     SessionActivity(open: !closing && !closed, activeStreams: inboundApplicationStreams + outboundApplicationStreams,
                     retainedStreams: streams.values.reduce(0) { $0 + ($1.internalRPC ? 0 : 1) })
+  }
+
+  func remainingStreamIDs() -> UInt64 {
+    guard !closing, !closed, !sentGoAway, !receivedGoAway.wasReceived, nextLogicalStreamID != 0 else { return 0 }
+    return 1_048_576 - (nextLogicalStreamID - 1) / 2
+  }
+
+  func waitForStreamBudget(_ minimum: UInt64) async -> Bool {
+    budgetMinimum = minimum
+    return await withCheckedContinuation { continuation in
+      budgetWaiter = continuation
+      updateStreamBudget()
+    }
+  }
+
+  private func updateStreamBudget() {
+    guard let waiter = budgetWaiter, remainingStreamIDs() <= budgetMinimum else { return }
+    budgetWaiter = nil
+    waiter.resume(returning: !closing && !closed)
   }
 
   func openStream(kind: String) async throws -> any ByteStream {
@@ -570,6 +591,7 @@ actor TransportV3Session {
       throw TransportV3SessionError.protocolViolation
     }
     sentGoAway = true
+    updateStreamBudget()
     sentGoAwayLastAccepted = lastAccepted
     sentGoAwayReason = reason
     try await sendControl(.goAway, payload: idReasonPayload(id: lastAccepted, reason: reason))
@@ -754,6 +776,7 @@ actor TransportV3Session {
     }
     try outboundLedger.validFSS5(id)
     nextLogicalStreamID = id == maximumID ? 0 : id + 2
+    if budgetWaiter != nil { updateStreamBudget() }
     localOpenedHighWatermark = id
     let initialEpoch = sendEpoch
     guard let roots = sendRoots[initialEpoch] else {
@@ -1306,6 +1329,7 @@ actor TransportV3Session {
         localRole: config.role,
         localHighWatermark: localHighWatermark()
       )
+      updateStreamBudget()
     case .sessionKeyUpdate:
       try await handleSessionKeyUpdate(payload)
     case .sessionKeyUpdateACK:
@@ -1940,6 +1964,7 @@ actor TransportV3Session {
     guard !closed else { return }
     controlTerminalCommitted = true
     lifecycle = .closed
+    updateStreamBudget()
     if applicationIO.seal() || activeOpenOperations != 0 || activeStreamResets != 0 {
       carrier.abort(code: code, reason: reason)
     }

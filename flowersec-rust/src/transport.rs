@@ -512,6 +512,12 @@ where
 /// Public Flowersec session contract shared by WSS and raw QUIC.
 #[async_trait]
 pub trait Session: fmt::Debug + Send + Sync + 'static {
+    fn remaining_stream_ids(&self) -> Option<u64> {
+        None
+    }
+    async fn wait_for_stream_budget(&self, _minimum: u64) {
+        std::future::pending().await
+    }
     /// Counts live application streams and retained application stream handles on this end.
     fn business_stream_counts(&self) -> Option<(usize, usize)> {
         None

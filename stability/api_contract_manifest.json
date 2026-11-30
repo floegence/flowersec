@@ -2465,7 +2465,7 @@
       "`StreamHandlers`",
       "`RetryDisposition`"
     ],
-    "signature_sha256": "6d09d154b508f989063a6cf89ec6eadd788bb2e4d76e6674fa6feda4a9ebd047",
+    "signature_sha256": "413f2b41db38c75da3c6a9fc733e1f86f5ccc9a812a031e994efcad62da72ab1",
     "symbols": [
       {
         "kind": "swift.class",
@@ -2889,6 +2889,11 @@
       },
       {
         "kind": "swift.init",
+        "name": "ConnectionController.init(source:options:maximumAttempts:rotationMinimumRemaining:drainTimeout:ready:drained:)",
+        "doc_token": ""
+      },
+      {
+        "kind": "swift.init",
         "name": "ConnectionControllerErrorCode.init(rawValue:)",
         "doc_token": ""
       },
@@ -3075,6 +3080,11 @@
       {
         "kind": "swift.method",
         "name": "ConnectionController.waitForSession()",
+        "doc_token": ""
+      },
+      {
+        "kind": "swift.method",
+        "name": "ConnectionController.withSession(_:)",
         "doc_token": ""
       },
       {
@@ -4030,6 +4040,7 @@
       "let _ = std::mem::size_of::<flowersec::ConnectionControllerOptions>()",
       "let _ = flowersec::ConnectionControllerOptions::new",
       "let _ = flowersec::ConnectionControllerOptions::with_maximum_attempts",
+      "let _ = flowersec::ConnectionControllerOptions::with_direct_rotation",
       "let _ = flowersec::ConnectionControllerOptions::maximum_attempts",
       "let _ = std::mem::size_of::<flowersec::ConnectionFailure>()",
       "let _ = flowersec::ConnectionFailure::disposition",

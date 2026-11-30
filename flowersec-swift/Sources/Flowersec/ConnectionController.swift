@@ -129,6 +129,16 @@ public actor ConnectionController {
   private var inFlightAcquisition: SourceAcquisitionRaceV3?
   private var observers: [UUID: AsyncStream<ConnectionSnapshot>.Continuation] = [:]
   private var closeTask: Task<Void, Never>?
+  private var rotationMinimum: UInt64?
+  private var rotationDrain = Duration.seconds(60)
+  private var rotationReady: (@Sendable (any Session) async throws -> Void)?
+  private var rotationRetire: (@Sendable (any Session) async -> Void)?
+  private var rotationBinding: [Data]?
+  private var lastCredential: String?
+  private var lastGroup: String?
+  private var generation: RotationGeneration?
+  private var retiring: Task<Void, Never>?
+  private var retiringSignal: AsyncStream<Void>.Continuation?
   private var active: Bool { state != .closed && !Task.isCancelled }
 
   public init(
@@ -162,6 +172,74 @@ public actor ConnectionController {
     self.clock = clock
     self.attempt = min(initialAttempt, Self.maxSafeInteger)
     self.connectOneShot = connectOneShot
+  }
+
+  public init(source: any ArtifactSource, options: ConnectorOptions, maximumAttempts: UInt64? = nil,
+              rotationMinimumRemaining: UInt64, drainTimeout: Duration = .seconds(60),
+              ready: (@Sendable (any Session) async throws -> Void)? = nil,
+              drained: (@Sendable (any Session) async -> Void)? = nil) throws {
+    guard (1..<1_048_576).contains(rotationMinimumRemaining), drainTimeout > .zero else { throw SessionError.operationFailed }
+    self.maximumAttempts = try Self.validate(maximumAttempts: maximumAttempts)
+    self.source = source
+    self.options = options
+    self.clock = .live
+    self.connectOneShot = { lease, options in
+      try await connectV3ForController(lease: lease, options: options)
+    }
+    rotationMinimum = rotationMinimumRemaining
+    rotationDrain = drainTimeout
+    rotationReady = ready
+    rotationRetire = drained
+  }
+
+  public func withSession<Value: Sendable>(_ operation: @Sendable (any Session) async throws -> Value) async throws -> Value {
+    try Task.checkCancellation()
+    guard let generation, currentSession != nil, state != .failed, state != .closed else { throw SessionError.closed }
+    generation.references += 1
+    defer {
+      generation.references -= 1
+      if generation.retired && generation.references == 0 { generation.signal.finish() }
+    }
+    guard await generation.session.remainingStreamIDs() > 0 else { throw SessionError.resourceExhausted }
+    try Task.checkCancellation()
+    return try await operation(generation.session)
+  }
+
+  private func acceptsRotation(_ artifact: Artifact) -> Bool {
+    guard rotationMinimum != nil else { return true }
+    let path = artifact.value.path
+    let tunnel = path.kind == "tunnel"
+    guard let credential = path.routingToken ?? path.token,
+          !tunnel || (rotationReady != nil && rotationRetire != nil && path.rendezvousGroupID != lastGroup),
+          credential != lastCredential else { return false }
+    var binding = [artifact.value.session.channelID, path.kind, path.listenerAudience, String(path.role ?? 0), path.localEndpointInstanceID ?? "", path.expectedPeerEndpointInstanceID ?? ""].map { Data($0.utf8) }
+    for (scope, payload) in zip(artifact.value.scoped, artifact.scopedPayloadJSON) {
+      binding += [Data(scope.scope.utf8), Data(String(scope.scopeVersion).utf8), Data([scope.critical ? 1 : 0]), payload]
+    }
+    guard rotationBinding == nil || rotationBinding == binding else { return false }
+    rotationBinding = binding
+    lastCredential = credential
+    lastGroup = path.rendezvousGroupID
+    return true
+  }
+
+  private func retire(_ old: RotationGeneration) {
+    old.retired = true
+    if old.references == 0 { old.signal.finish() }
+    retiringSignal = old.signal
+    let timeout = rotationDrain, drained = rotationRetire
+    retiring = Task {
+      await withTaskGroup(of: Void.self) { group in
+        group.addTask {
+          for await _ in old.empty {}
+          if !Task.isCancelled { await drained?(old.session) }
+        }
+        group.addTask { try? await Task.sleep(for: timeout) }
+        _ = await group.next()
+        group.cancelAll()
+        try? await old.session.close()
+      }
+    }
   }
 
   private static func validate(maximumAttempts: UInt64?) throws -> UInt64? {
@@ -245,6 +323,9 @@ public actor ConnectionController {
     let activeAcquisition = inFlightAcquisition
     let activeGate = retryGate
     let activeSession = currentSession
+    let retiringTask = retiring
+    retiringTask?.cancel()
+    retiringSignal?.finish()
     state = .closed
     currentSession = nil
     failure = nil
@@ -266,6 +347,7 @@ public actor ConnectionController {
       await activeAcquisition?.settle()
       try? await activeSession?.close()
       await activeScheduler?.value
+      await retiringTask?.value
     }
     closeTask = cleanup
     await cleanup.value
@@ -277,7 +359,9 @@ public actor ConnectionController {
     var replacementUsed = false
     var blockedPinPolicy = BlockedPinPolicyV3()
     while state != .closed, !Task.isCancelled {
-      state = .connecting
+      if let retiring { await retiring.value; self.retiring = nil; retiringSignal = nil }
+      guard active else { return }
+      state = generation == nil ? .connecting : .connected
       failure = nil
       retryDisposition = nil
       attempt = increment(attempt)
@@ -361,12 +445,22 @@ public actor ConnectionController {
       primaryAttempts = 0
       replacementUsed = false
       blockedPinPolicy = BlockedPinPolicyV3()
+      if rotationMinimum != nil {
+        do { try await rotationReady?(session) } catch {
+          try? await session.close(); fail(.connection(.connectionFailed)); return
+        }
+        guard active, let opaque = session as? OpaqueSessionV3 else { try? await session.close(); return }
+        if let old = generation { retire(old) }
+        generation = RotationGeneration(opaque)
+      }
       currentSession = session
       state = .connected
       retryDisposition = nil
       publish()
+      if let minimum = rotationMinimum, let generation, await generation.session.waitForStreamBudget(minimum) { continue }
       let termination = await session.waitTermination()
       try? await session.close()
+      generation = nil
       guard state != .closed, !Task.isCancelled else { return }
       currentSession = nil
       if termination.leaseReleaseFailed { fail(.connection(.releaseFailure)); return }
@@ -412,6 +506,7 @@ public actor ConnectionController {
       guard claimedLease.artifact.value.session.initExpireAtUnixSeconds > nowUnixSeconds() else {
         return .failed(.connection(.expiredArtifact), claimedLease, .retryable, nil)
       }
+      guard acceptsRotation(claimedLease.artifact) else { return .failed(.connection(.artifactInvalid), claimedLease, .terminal, nil) }
       let candidateIDs = primaryCandidateIDs(
         claimedLease.artifact, blockedPinPolicy: blockedPinPolicy)
       guard !candidateIDs.isEmpty else {
@@ -529,6 +624,7 @@ public actor ConnectionController {
       await retire(claimedLease)
       return .retryPrimary(.connection(.expiredArtifact), nil)
     }
+    guard acceptsRotation(claimedLease.artifact) else { await retire(claimedLease); return .terminal(.connection(.artifactInvalid)) }
     guard
       let candidateIDs = replacementCandidateIDs(
         claimedLease.artifact, after: trigger, blockedPinPolicy: blockedPinPolicy)
@@ -815,6 +911,12 @@ public actor ConnectionController {
 
   private func fail(_ value: ConnectionAttemptFailure) {
     guard state != .closed else { return }
+    if let current = generation {
+      generation = nil
+      retiringSignal?.finish()
+      let previous = retiring
+      retiring = Task { try? await current.session.close(); await previous?.value }
+    }
     currentSession = nil
     failure = value
     retryDisposition = .terminal
@@ -1002,6 +1104,18 @@ private final class SourceAcquisitionRaceV3: @unchecked Sendable {
       return true
     }
     if won { continuation?.resume(throwing: failure) }
+  }
+}
+
+private final class RotationGeneration: @unchecked Sendable {
+  let session: OpaqueSessionV3
+  let empty: AsyncStream<Void>
+  let signal: AsyncStream<Void>.Continuation
+  var references = 0
+  var retired = false
+  init(_ session: OpaqueSessionV3) {
+    self.session = session
+    (empty, signal) = AsyncStream<Void>.makeStream()
   }
 }
 

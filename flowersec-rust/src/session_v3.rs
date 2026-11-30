@@ -478,6 +478,7 @@ pub struct EncryptedSessionV3 {
     inbound_responders: StdMutex<InboundResponderStateV3>,
     inbound_responders_changed: Notify,
     next_stream_id: AtomicU64,
+    rotation_budget: OnceLock<(u64, tokio_util::sync::CancellationToken)>,
     local_open_high_watermark: AtomicU64,
     outbound_ledger: Mutex<StreamLedgerV3>,
     peer_ledger: Mutex<StreamLedgerV3>,
@@ -745,6 +746,7 @@ async fn establish_inner_with_limit(
         rekey_changed: Notify::new(),
         inbound_responders: StdMutex::new(InboundResponderStateV3::default()),
         inbound_responders_changed: Notify::new(),
+        rotation_budget: OnceLock::new(),
         next_stream_id: AtomicU64::new(match send_role {
             StreamOpenerRoleV3::Client => 1,
             StreamOpenerRoleV3::Server => 2,
@@ -1107,6 +1109,31 @@ impl UnreliableMessageChannel for SessionUnreliableMessageChannelV3 {
 
 #[async_trait]
 impl Session for SelfSession {
+    fn remaining_stream_ids(&self) -> Option<u64> {
+        if self.lifecycle() != SessionLifecycleV3::Open
+            || self.sent_goaway.load(Ordering::Acquire)
+            || self.received_goaway.load(Ordering::Acquire)
+        {
+            return Some(0);
+        }
+        Some(
+            MAX_LEDGER_SLOTS.saturating_sub(
+                self.next_stream_id
+                    .load(Ordering::Acquire)
+                    .saturating_sub(1)
+                    / 2,
+            ),
+        )
+    }
+    async fn wait_for_stream_budget(&self, minimum: u64) {
+        let (_, ready) = self
+            .rotation_budget
+            .get_or_init(|| (minimum, tokio_util::sync::CancellationToken::new()));
+        if self.remaining_stream_ids().unwrap_or(0) <= minimum {
+            return;
+        }
+        ready.cancelled().await;
+    }
     fn admission_binding(&self) -> Option<[u8; 32]> {
         Some(self.config.local_admission_binding)
     }
@@ -2630,6 +2657,9 @@ async fn receive_goaway_v3(session: &EncryptedSessionV3, payload: &[u8]) -> io::
         return Err(invalid("GOAWAY boundary changed"));
     }
     session.received_goaway_last.store(last, Ordering::Release);
+    if let Some((_, ready)) = session.rotation_budget.get() {
+        ready.cancel();
+    }
     Ok(())
 }
 
@@ -2655,6 +2685,9 @@ async fn write_goaway_locked_v3(session: &EncryptedSessionV3, reason: u16) -> io
     payload[8..].copy_from_slice(&reason.to_be_bytes());
     session.sent_goaway_last.store(last, Ordering::Relaxed);
     session.sent_goaway.store(true, Ordering::Release);
+    if let Some((_, ready)) = session.rotation_budget.get() {
+        ready.cancel();
+    }
     write_control_locked_v3(session, InnerRecordTypeV3::GoAway, &payload).await
 }
 
@@ -3286,6 +3319,11 @@ async fn open_stream_with_capacity_v3(
         .next_stream_id
         .fetch_update(Ordering::AcqRel, Ordering::Acquire, |id| id.checked_add(2))
         .map_err(|_| invalid("logical stream ID exhausted"))?;
+    if let Some((minimum, ready)) = session.rotation_budget.get()
+        && MAX_LEDGER_SLOTS.saturating_sub(id.div_ceil(2)) <= *minimum
+    {
+        ready.cancel();
+    }
     if let Err(error) = ledger.mark_fss3(id) {
         drop(ledger);
         let _ = send_goaway_v3(session, 5).await;
@@ -6156,6 +6194,23 @@ mod tests {
         Arc<AtomicUsize>,
     ) {
         observed_session_pair_v3_with_fault(STREAM_FAULT_NONE).await
+    }
+
+    #[tokio::test]
+    async fn rotation_budget_tracks_only_locally_allocated_streams() {
+        let (client, server, _, _) = observed_session_pair_v3().await;
+        assert_eq!(client.remaining_stream_ids(), Some(MAX_LEDGER_SLOTS));
+        let (opened, accepted, ()) = tokio::join!(
+            client.open_stream("rotation", StreamMetadata::empty()),
+            server.accept_stream(),
+            client.wait_for_stream_budget(MAX_LEDGER_SLOTS - 1)
+        );
+        let stream = opened.unwrap();
+        let _inbound = accepted.unwrap();
+        assert_eq!(client.remaining_stream_ids(), Some(MAX_LEDGER_SLOTS - 1));
+        assert_eq!(server.remaining_stream_ids(), Some(MAX_LEDGER_SLOTS));
+        stream.reset().await.unwrap();
+        let _ = tokio::join!(client.close(), server.close());
     }
 
     async fn observed_session_pair_v3_with_fault(

@@ -20,6 +20,8 @@ struct OpaqueSessionV3: Session, CustomStringConvertible, CustomDebugStringConve
   private let session: TransportV3Session
 
   func activity() async -> SessionActivity { await session.activity() }
+  func remainingStreamIDs() async -> UInt64 { await session.remainingStreamIDs() }
+  func waitForStreamBudget(_ minimum: UInt64) async -> Bool { await session.waitForStreamBudget(minimum) }
 
   init(_ session: TransportV3Session) {
     self.session = session
