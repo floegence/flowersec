@@ -2,7 +2,7 @@
 #![deny(missing_debug_implementations)]
 #![doc = include_str!("../README.md")]
 
-//! Native Rust support for Flowersec secure direct and tunneled sessions over Transport v3.
+//! Native Rust support for Flowersec secure direct and tunneled sessions over Transport v5.
 //!
 //! Maintained callers use the opaque [`Artifact`], one-shot [`connect`],
 //! optional long-lived [`ConnectionController`], and carrier-neutral

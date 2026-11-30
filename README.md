@@ -99,10 +99,10 @@ syntax without changing shared behavior.
 | Long-lived connection recovery | Yes | Yes | Yes | Yes |
 | Negotiated unreliable messages | Yes | Yes | No | Yes |
 | Client RPC handlers | Yes | Yes | No | Yes |
-| Server-side session acceptance | Yes | Yes | No | Yes |
+| Server-side session acceptance | Yes | Yes | Yes | Yes |
 | Server session handlers | Yes | Yes | No | Yes |
 | Control-plane issuance and authorization | Yes | No | No | No |
-| Direct and tunneled admission | Yes | Yes | No | Yes |
+| Direct and tunneled admission | Yes | Yes | Yes | Yes |
 | HTTP and WebSocket ProxyServer | Yes | Yes | No | Yes |
 | Carrier-neutral stream contract | Yes | Yes | Yes | Yes |
 | Transport v5 wire security | Yes | Yes | Yes | Yes |

@@ -393,6 +393,13 @@ final class TransportV3SessionTests: XCTestCase {
     let afterFIN = try await inbound.stream.read(maxBytes: 32)
     XCTAssertNil(afterFIN)
 
+    try await inbound.stream.closeWrite()
+    let responseEOF = try await outbound.read(maxBytes: 32)
+    XCTAssertNil(responseEOF)
+    try await outbound.close()
+    let terminal = await outbound.terminalError()
+    XCTAssertNil(terminal)
+
     let reverse = try await serverSession.openStream(kind: "reverse")
     let reverseInbound = try await clientSession.acceptStream()
     let reverseWritten = try await reverse.write(Data("world".utf8))

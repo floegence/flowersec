@@ -155,6 +155,7 @@ func registryForOS(goos string) []registeredTest {
 			commandEntry("protocol/v4-dh-swift", "acceptance", 5*time.Minute, "python3", "scripts/test-swift-protocol.py", "TransportV4ProfileDHTests"),
 			commandEntry("protocol/v4-strict-swift", "acceptance", 5*time.Minute, "python3", "scripts/test-swift-protocol.py", "TransportV4StrictSignatureTests"),
 			commandEntry("connector/swift-v5", "acceptance", 5*time.Minute, "swift", "test", "--filter", "TransportV3Tests"),
+			commandEntry("server/swift-direct-wss-rpc", "acceptance", 5*time.Minute, "swift", "test", "--filter", "DirectWebSocketRPCTests"),
 			commandEntry("connector/swift-v5/ios-simulator", "acceptance", 5*time.Minute, "node", "scripts/run-ios-simulator-test.mjs"),
 			commandEntryWithEnvironment("connector/swift-v5/interop/swift-go/wss/direct", "acceptance", 5*time.Minute, []string{"FLOWERSEC_PARITY_CLIENT_PROFILE=swift", "FLOWERSEC_PARITY_TEST_ID=interop/swift-go/wss/direct"}, "node", "scripts/test-server-parity-direct.mjs"),
 			commandEntryWithEnvironment("connector/swift-v5/interop/swift-go/wss/tunnel", "acceptance", 5*time.Minute, []string{"FLOWERSEC_PARITY_CLIENT_PROFILE=swift", "FLOWERSEC_PARITY_TEST_ID=interop/swift-go/wss/tunnel"}, "node", "scripts/test-server-parity-tunnel.mjs"),

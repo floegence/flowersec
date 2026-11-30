@@ -33,6 +33,22 @@ const vectors = JSON.parse(readFileSync(
 )) as StreamKindVectors;
 
 describe("SessionHandlers", () => {
+  test("only dual and notification registrations run for notifications", async () => {
+    const handlers = new RPCHandlers();
+    const calls: number[] = [];
+    const handler = async (_payload: unknown, request: { typeId: number }) => {
+      calls.push(request.typeId);
+      return { payload: null };
+    };
+    handlers.handleRPC(1, handler);
+    handlers.handleRPC(2, handler, { acceptsNotifications: true });
+    handlers.handleNotification(3, () => { calls.push(3); });
+    const router = createRPCRouter(freezeRPCHandlers(handlers));
+    for (const id of [1, 2, 3]) await router.dispatchNotification(id, null);
+    expect(calls).toEqual([2, 3]);
+    expect(router.handler(3)).toBeUndefined();
+  });
+
   test("enforces the shared UTF-8 stream-kind registration contract", () => {
     for (const vector of vectors.stream_kinds) {
       const handlers = new SessionHandlersV3();

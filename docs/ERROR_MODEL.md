@@ -23,6 +23,7 @@ The cross-language v5 public connection codes are:
 | `transport_security_unsupported` | No declared candidate can be enforced by the runtime capability snapshot. |
 | `transport_security_failed` | A native CA or pin security failure could not be resolved by the single policy refresh. |
 | `connection_failed` | No candidate established a Session and no more specific public code is justified. |
+| `hybrid_unavailable` | The responder authenticated its refusal of hybrid key exchange. |
 
 These public codes are distinct from internal transport-security results and
 from FSA5 admission reasons. TLS failures occur before durable spend and FSB5,
@@ -71,7 +72,7 @@ Remote RPC application errors remain separate from connection and session
 failures. They may contain only their bounded semantic code and sanitized
 message. An invalid handler error (including an oversized message or a zero
 code) or a handler panic returns `500` with the message `internal error`.
-When a Go handler returns a valid result whose encoded response exceeds the
+When a handler returns a valid result whose encoded response exceeds the
 configured write limit, the server instead returns `413` with the message
 `encoded RPC response exceeds write limit` and a null payload, provided the
 error frame itself fits. It does not rerun the handler. Session replacement

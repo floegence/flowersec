@@ -217,11 +217,11 @@ export class RpcServer {
       payload: out.payload,
       ...(error != null ? { error } : {}),
     };
-    await this.writeEnvelope(resp);
+    await this.writeEnvelope(resp, () => ({ ...resp, payload: null, error: { code: 413, message: "encoded RPC response exceeds write limit" } }));
   }
 
-  private async writeEnvelope(envelope: RpcEnvelope): Promise<void> {
-    const write = this.writeChain.then(() => writeJsonFrame(this.transport.write, envelope, this.options.maxFrameBytes, true));
+  private async writeEnvelope(envelope: RpcEnvelope, overflow?: () => RpcEnvelope): Promise<void> {
+    const write = this.writeChain.then(() => writeJsonFrame(this.transport.write, envelope, this.options.maxFrameBytes, true, overflow));
     this.writeChain = write;
     try {
       await write;

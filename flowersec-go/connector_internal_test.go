@@ -301,7 +301,13 @@ func TestRPCHandlersFreezeSharedNamespaceWithoutReplacingOriginal(t *testing.T) 
 		t.Fatalf("cross-role duplicate error = %v", err)
 	}
 
+	if err := handlers.HandleRequest(2, original); err != nil {
+		t.Fatal(err)
+	}
 	firstSnapshot := handlers.freeze()
+	if firstSnapshot.lookup(2, true) != nil || firstSnapshot.lookup(2, false) == nil || firstSnapshot.lookup(1, true) == nil {
+		t.Fatal("request-only and dual registrations must dispatch only their configured operations")
+	}
 	if secondSnapshot := handlers.freeze(); secondSnapshot != firstSnapshot {
 		t.Fatal("repeated freeze returned a different snapshot")
 	}

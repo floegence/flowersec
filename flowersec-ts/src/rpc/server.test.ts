@@ -345,7 +345,7 @@ describe("RpcServer", () => {
     }
   });
 
-  test("rejects oversized notifications and handler responses at the write boundary", async () => {
+  test("rejects oversized notifications and isolates oversized handler responses", async () => {
     const q = new ByteQueue();
     const writes: Uint8Array[] = [];
     const close = vi.fn((error: unknown) => q.close(error));
@@ -356,11 +356,20 @@ describe("RpcServer", () => {
 
     const q2 = new ByteQueue();
     const responseWrites: Uint8Array[] = [];
-    const responseServer = new RpcServer(makeTransport(q2, async (frame) => { responseWrites.push(frame); }));
-    responseServer.register(1, async () => ({ payload: oversized }));
+    const responseServer = new RpcServer(makeTransport(q2, async (frame) => { responseWrites.push(frame); }, error => q2.close(error)));
+    const handler = vi.fn(async () => ({ payload: oversized }));
+    responseServer.register(1, handler);
+    responseServer.register(2, async () => ({ payload: "next reply" }));
+    const serving = responseServer.serve().catch(error => error);
     await q2.write(await makeFrame({ type_id: 1, request_id: 1, response_to: 0, payload: null }));
-    await expect(responseServer.serve()).rejects.toThrow(/frame too large/);
-    expect(responseWrites).toEqual([]);
+    await waitFor(() => responseWrites.length === 1);
+    expect(decodeEnvelope(responseWrites[0]!)).toMatchObject({ response_to: 1, payload: null, error: { code: 413 } });
+    expect(handler).toHaveBeenCalledTimes(1);
+    await q2.write(await makeFrame({ type_id: 2, request_id: 2, response_to: 0, payload: null }));
+    await waitFor(() => responseWrites.length === 2);
+    expect(decodeEnvelope(responseWrites[1]!)).toMatchObject({ response_to: 2, payload: "next reply" });
+    responseServer.close();
+    await serving;
   });
 
   test("write failures surface to caller", async () => {

@@ -1,8 +1,7 @@
 import type { NodeConnectionPath } from "./connectionPath.js";
 import type { Session } from "../public/contract.js";
 import { SDK_DEFAULTS } from "../defaults.js";
-import { rpcFrameLimit } from "../framing/jsonframe.js";
-import { rpcConcurrency } from "../rpc/server.js";
+import { connectorRPCLimits } from "../v3/connectorRPCLimits.js";
 import type { ArtifactLeaseV3, KeyExchangeMode } from "../v3/artifactLease.js";
 import {
   createConnectionControllerV3 as createCoreControllerV3,
@@ -69,7 +68,7 @@ export type ConnectionControllerOptionsV3 = Readonly<{
   tunnelIngressURL?: string;
 }>;
 
-export async function connectV3(lease: ArtifactLeaseV3, options: SessionOptionsV3): Promise<Session> {
+export async function connectV3(lease: ArtifactLeaseV3, options: SessionOptionsV3 = {}): Promise<Session> {
   validateWebTransportOptIn(options);
   return await connectArtifactLeaseWithRuntimeV3(
     lease, options, () => nodeRuntime(options),
@@ -78,7 +77,7 @@ export async function connectV3(lease: ArtifactLeaseV3, options: SessionOptionsV
 
 export function createConnectionControllerV3(
   source: ArtifactSourceV3,
-  options: ConnectionControllerOptionsV3,
+  options: ConnectionControllerOptionsV3 = {},
 ): ConnectionControllerV3<Session> {
   validateWebTransportOptIn(options);
   if (options.rpcHandlers !== undefined && !(options.rpcHandlers instanceof RPCHandlers)) {
@@ -129,6 +128,7 @@ function nodeRuntime(options: Readonly<{
   const rawQuic = addon === undefined ? undefined : createNativeRawQuicDriver(addon);
   const webTransport = addon !== undefined && options.webTransport === true ? createNativeWebTransportDriver(addon) : undefined;
   const capability = detectNodeRuntimeCapabilityV3(rawQuic !== undefined, options.origin !== undefined, webTransport !== undefined);
+  const limits = connectorRPCLimits(options);
   let rpcSnapshot: FrozenRPCHandlers | undefined;
   try {
     rpcSnapshot = options.rpcHandlers === undefined ? undefined : freezeRPCHandlers(options.rpcHandlers);
@@ -144,8 +144,7 @@ function nodeRuntime(options: Readonly<{
     protocolRuntime: nodeSessionRuntimeV3,
     keyExchange: options.keyExchange ?? "classic",
     enableHybridKeyExchange: options.enableHybridKeyExchange === true,
-    maxRpcFrameBytes: rpcFrameLimit(options.maxRpcFrameBytes),
-    maxConcurrentRpcRequests: rpcConcurrency(options.maxConcurrentRpcRequests),
+    ...limits,
     ...(options.tunnelIngressURL === undefined ? {} : { tunnelIngressURL: options.tunnelIngressURL }),
     ...(rpcSnapshot === undefined ? {} : { createRPCRouter: () => createRPCRouter(rpcSnapshot) }),
     dial: async (candidate, artifact, attemptNow, _capability, signal) => {

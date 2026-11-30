@@ -508,23 +508,41 @@ impl ConnectionController {
     where
         Work: Future<Output = Result<Value, SessionError>>,
     {
-        let guard = {
+        self.with_session_result(operation).await
+    }
+
+    /// Runs an operation on one session and preserves the caller's error type.
+    pub async fn with_session_result<Value, Error, Work>(
+        &self,
+        operation: impl FnOnce(Arc<dyn Session>) -> Work,
+    ) -> Result<Value, Error>
+    where
+        Error: From<SessionError>,
+        Work: Future<Output = Result<Value, Error>>,
+    {
+        let (session, _guard) = {
             let state = lock(&self.inner.state);
-            let generation = state.generation.as_ref().ok_or(SessionError::Closed)?;
             if matches!(
                 state.status.state,
                 ConnectionState::Closed | ConnectionState::Failed
             ) || self.inner.cancellation.is_cancelled()
             {
-                return Err(SessionError::Closed);
+                return Err(SessionError::Closed.into());
             }
-            if generation.session.remaining_stream_ids().unwrap_or(0) == 0 {
-                return Err(SessionError::ResourceExhausted);
+            if let Some(generation) = &state.generation {
+                if generation.session.remaining_stream_ids().unwrap_or(0) == 0 {
+                    return Err(SessionError::ResourceExhausted.into());
+                }
+                lock(&generation.operations).0 += 1;
+                (
+                    generation.session.clone(),
+                    Some(OperationGuard(generation.clone())),
+                )
+            } else {
+                (state.current.clone().ok_or(SessionError::Closed)?, None)
             }
-            lock(&generation.operations).0 += 1;
-            OperationGuard(generation.clone())
         };
-        operation(guard.0.session.clone()).await
+        operation(session).await
     }
 
     pub fn snapshot(&self) -> ConnectionSnapshot {
@@ -1707,6 +1725,7 @@ mod vector_tests;
 
 #[cfg(test)]
 mod tests {
+    use std::io;
     use std::{
         collections::VecDeque,
         sync::atomic::{AtomicU64, Ordering},
@@ -3636,6 +3655,15 @@ mod tests {
             .wait_for_session()
             .await
             .expect("established session");
+        let held = connected
+            .with_session(|selected| async { Ok(selected) })
+            .await
+            .unwrap();
+        assert!(Arc::ptr_eq(&session, &held));
+        let failure: io::Result<()> = connected
+            .with_session_result(|_| async { Err(io::Error::other("application failure")) })
+            .await;
+        assert_eq!(failure.unwrap_err().to_string(), "application failure");
         assert!(Arc::ptr_eq(
             &session,
             connected

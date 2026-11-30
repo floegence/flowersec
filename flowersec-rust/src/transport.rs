@@ -102,11 +102,20 @@ pub struct SessionTermination {
 /// The display representation omits the message so generic error logging does
 /// not disclose application data. Callers must explicitly request the already
 /// sanitized message through [`RpcError::message`].
-#[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
+#[derive(Clone, Eq, PartialEq, thiserror::Error)]
 #[error("Flowersec RPC application error (code={code})")]
 pub struct RpcError {
     pub(crate) code: u32,
     pub(crate) message: Option<String>,
+}
+
+impl fmt::Debug for RpcError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("RpcError")
+            .field("code", &self.code)
+            .finish()
+    }
 }
 
 impl RpcError {
@@ -357,10 +366,7 @@ pub trait ByteStream: fmt::Debug + Send + Sync + 'static {
     async fn close_write(&self) -> Result<(), SessionError>;
     /// Aborts both logical directions using the stable generic reset state.
     async fn reset(&self) -> Result<(), SessionError>;
-    /// Aborts both logical directions and releases local resources.
-    ///
-    /// This is the cleanup-oriented alias of [`ByteStream::reset`]. Use
-    /// [`ByteStream::close_write`] when the peer must observe a clean FIN.
+    /// Releases a completed FIN exchange, or resets an unfinished stream.
     async fn close(&self) -> Result<(), SessionError>;
 }
 
@@ -679,6 +685,8 @@ mod tests {
             "Flowersec RPC application error (code=429)"
         );
         assert!(!error.to_string().contains("retry later"));
+        assert!(!format!("{error:?}").contains("retry later"));
+        assert!(!format!("{:?}", RpcCallError::Application(error.clone())).contains("retry later"));
 
         assert_eq!(
             RpcError::from_wire(0, None),

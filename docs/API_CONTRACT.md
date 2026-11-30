@@ -48,6 +48,20 @@ the artifact, TLS, admission, and handshake encodings. Shared vectors let
 each implementation check these encodings; interoperability tests connect
 real SDK endpoints.
 
+### Writing portable handlers
+
+Both Swift `withSession` and Rust `with_session` select the current session for one operation. When rotation is enabled, its drain owner keeps the old generation available to that operation until completion or the configured deadline. Rust `with_session_result` also preserves application-defined error types implementing `From<SessionError>`.
+
+| Delivery intent | Go | TypeScript | Swift | Rust |
+| --- | --- | --- | --- | --- |
+| Requests only | `HandleRequest` | `handleRPC` | `register` with `acceptsNotifications: false` | Implement `RpcHandler::call` and use the default `notify` |
+| Notifications only | `HandleNotification` | `handleNotification` | `registerNotification` | `handle_notification` |
+| Both | `HandleRPC` | `handleRPC` with `{ acceptsNotifications: true }` | `register` | Implement both `RpcHandler::call` and `RpcHandler::notify` |
+
+Use `flowersec.RPCHandlers.HandleRequest(...)` for a Go endpoint and `flowersec.SessionHandlers.HandleRequest(...)` for an accepted session. A notification never produces a response. Use a request for work whose outcome the sender must observe. When the encoded response exceeds the sender's frame limit, a server returns a 413 application error if the error fits. It executes the handler once.
+
+For invitations with multiple ingresses, specify the intended ingress explicitly when an application requires identical routing across SDKs. Rust can select among signed candidates when an ingress is omitted. Register durable inbound handlers in connector options. Reinstall session-owned subscriptions for each new generation and let the application decide whether an interrupted operation can safely be retried.
+
 | Capability layer | Contract | Go | TypeScript | Swift | Rust |
 | --- | --- | :---: | :---: | :---: | :---: |
 | `portable_core` | Artifact/lease, one-shot connect, session, reliable streams with validated metadata, RPC call/notify, redacted errors, optional connection controller | Yes | Yes | Yes | Yes |
@@ -532,6 +546,8 @@ certificate validation, or change the Transport v5 wire contract.
 ## Admission and stream lifecycle
 
 For hosted direct admissions, Swift supplies `DirectAdmissionRequest.lookupKey` and Rust calls `DirectAuthorizer::lookup_credential`. The lookup key is the unpadded base64url SHA-256 digest of the routing token's UTF-8 bytes. Use it to select one invitation when a channel has several active credentials. Full admission binding and single-use consumption still precede acceptance. Rust authorizers indexed by unique channel can continue to implement `lookup`.
+
+Store the opaque artifact's lookup key alongside its admission record at import time. TypeScript provides `artifact.lookupKey()` and Swift provides `artifact.lookupKey`. The digest selects a record for authorization. Keep it out of public diagnostics and consume the authorized invitation atomically.
 
 Canceling a pending Swift public byte-stream read ends that stream and reports `SessionError.canceled`. A read canceled before it starts leaves the stream available. Other streams in the session remain usable.
 

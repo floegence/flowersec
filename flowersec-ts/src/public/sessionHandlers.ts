@@ -44,8 +44,10 @@ export class RPCHandlers {
     return Object.freeze({ [bindingKey]: Object.freeze({ handlers: this, context }) });
   }
 
-  handleRPC(typeId: number, handler: RPCHandler): void {
-    registerRPC(mutableRPCHandlerState(this), typeId, handler);
+  handleRPC(typeId: number, handler: RPCHandler, options: Readonly<{ acceptsNotifications?: boolean }> = {}): void {
+    const acceptsNotifications = options.acceptsNotifications ?? false;
+    if (typeof acceptsNotifications !== "boolean") throw new HandlerRegistrationError("invalid_handler");
+    registerRPC(mutableRPCHandlerState(this), typeId, handler, acceptsNotifications);
   }
 
   handleNotification(typeId: number, handler: NotificationHandler): void {
@@ -120,6 +122,7 @@ function registerRPC(
   state: RPCHandlerState,
   typeId: number,
   handler: RPCHandler,
+  acceptsNotifications: boolean,
 ): void {
   validateRPCRegistration(typeId, handler);
   if (state.requests.has(typeId) || state.notifications.has(typeId)) {
@@ -129,6 +132,11 @@ function registerRPC(
     const result = await raceWithSignal(handler(payload as JsonValue, handlerRequest(typeId, signal, context)), signal);
     return "error" in result ? { payload: null, error: validRPCError(result.error) } : { payload: result.payload };
   });
+  if (acceptsNotifications) {
+    state.notifications.set(typeId, async (payload, signal, context) => {
+      await raceWithSignal(handler(payload as JsonValue, handlerRequest(typeId, signal, context)), signal);
+    });
+  }
 }
 
 function registerNotification(

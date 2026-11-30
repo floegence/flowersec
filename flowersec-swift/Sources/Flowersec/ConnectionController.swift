@@ -198,7 +198,8 @@ public actor ConnectionController {
 
   public func withSession<Value: Sendable>(_ operation: @Sendable (any Session) async throws -> Value) async throws -> Value {
     try Task.checkCancellation()
-    guard let generation, currentSession != nil, state != .failed, state != .closed else { throw SessionError.closed }
+    guard let currentSession, state != .failed, state != .closed else { throw SessionError.closed }
+    guard let generation else { return try await operation(currentSession) }
     generation.references += 1
     defer {
       generation.references -= 1
@@ -258,6 +259,7 @@ public actor ConnectionController {
 
   /// Waits for an established Session without starting the controller.
   public func waitForSession() async throws -> any Session {
+    if state == .connected, let currentSession { return currentSession }
     let stream = updates()
     for await value in stream {
       if Task.isCancelled {

@@ -66,6 +66,14 @@ final class ConnectionControllerTests: XCTestCase {
     await connected.start()
     let established = try await connected.waitForSession()
     XCTAssertTrue(established is ControllerSessionV3)
+    let usedCurrentSession = try await connected.withSession { $0 is ControllerSessionV3 }
+    XCTAssertTrue(usedCurrentSession)
+    let canceledObserver = Task {
+      withUnsafeCurrentTask { $0?.cancel() }
+      return try await connected.waitForSession()
+    }
+    let immediatelyAvailable = try await canceledObserver.value
+    XCTAssertTrue(immediatelyAvailable is ControllerSessionV3)
     let connectedDiagnostic = await connected.snapshot().diagnostic
     XCTAssertEqual(
       connectedDiagnostic,

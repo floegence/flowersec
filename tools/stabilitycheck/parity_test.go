@@ -441,7 +441,7 @@ func TestCapabilityManifestRejectsUnverifiableServerClaims(t *testing.T) {
 
 	t.Run("unsupported server capability needs only a stable reason", func(t *testing.T) {
 		copy := cloneCapabilityManifest(t, manifest)
-		capability := portableCapabilityByID(t, &copy, "server_acceptor_session")
+		capability := portableCapabilityByID(t, &copy, "server_session_handlers")
 		implementation := capability.Implementations["swift"]
 		implementation.Entrypoint = ""
 		implementation.TestIDs = nil

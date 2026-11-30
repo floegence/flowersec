@@ -1,7 +1,6 @@
 import type { Session } from "../public/contract.js";
 import { SDK_DEFAULTS } from "../defaults.js";
-import { rpcFrameLimit } from "../framing/jsonframe.js";
-import { rpcConcurrency } from "../rpc/server.js";
+import { connectorRPCLimits } from "../v3/connectorRPCLimits.js";
 import { createRPCRouter, freezeRPCHandlers, RPCHandlers, type SessionHandlerBinding } from "../public/sessionHandlers.js";
 import {
   claimArtifactLeaseV3,
@@ -234,9 +233,9 @@ async function retireInnerLease(lease: ArtifactLeaseV3): Promise<void> {
 }
 
 function rpcOptions(options: RPCOptions) {
+  const limits = connectorRPCLimits(options);
   const handlers = options.rpcHandlers === undefined ? undefined : freezeRPCHandlers(options.rpcHandlers);
-  return { maxRpcFrameBytes: rpcFrameLimit(options.maxRpcFrameBytes),
-    maxConcurrentRpcRequests: rpcConcurrency(options.maxConcurrentRpcRequests),
+  return { ...limits,
     ...(handlers === undefined ? {} : { createRPCRouter: () => createRPCRouter(handlers) }) };
 }
 

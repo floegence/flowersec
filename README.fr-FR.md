@@ -88,10 +88,10 @@ Les quatre SDK partagent le même modèle de session. La prise en charge varie l
 | Rétablissement des connexions persistantes | Oui | Oui | Oui | Oui |
 | Messages non fiables négociés | Oui | Oui | Non | Oui |
 | Gestionnaires RPC côté client | Oui | Oui | Non | Oui |
-| Acceptation de sessions côté serveur | Oui | Oui | Non | Oui |
+| Acceptation de sessions côté serveur | Oui | Oui | Oui | Oui |
 | Gestionnaires de sessions serveur | Oui | Oui | Non | Oui |
 | Émission et autorisation par le plan de contrôle | Oui | Non | Non | Non |
-| Admission directe et par tunnel | Oui | Oui | Non | Oui |
+| Admission directe et par tunnel | Oui | Oui | Oui | Oui |
 | ProxyServer HTTP et WebSocket | Oui | Oui | Non | Oui |
 | Contrat de flux indépendant du transport | Oui | Oui | Oui | Oui |
 | Sécurité wire Transport v5 | Oui | Oui | Oui | Oui |

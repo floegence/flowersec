@@ -17,6 +17,12 @@ const fixture = JSON.parse(readFileSync(
 const directFixture = fixture.positive.find(({ id }) => id === "direct-mixed-security")!.artifact_json;
 
 describe("browser production v5 connector", () => {
+  test.each([{ maxRpcFrameBytes: 0 }, { maxConcurrentRpcRequests: -1 }])("rejects invalid controller RPC limits", async (limits) => {
+    installBrowserFeatures(class {});
+    await expect(createConnectionController({ acquire: async () => { throw new Error(); } }, limits))
+      .rejects.toMatchObject({ code: "artifact_invalid", retryDisposition: { kind: "terminal" } });
+  });
+
   afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllGlobals();

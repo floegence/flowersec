@@ -99,6 +99,7 @@ var expectedPortableServerEntrypoints = map[string]map[string]string{
 	},
 	"server_admission_paths": {
 		"go":         "flowersec.NewAcceptor: WebSocket/raw QUIC/WebTransport direct",
+		"swift":      "DirectWebSocketListener.listen: Apple direct WSS",
 		"typescript": "@floegence/flowersec-core/node createAcceptor: WebSocket and raw QUIC direct",
 		"rust":       "flowersec::Acceptor: WebSocket and raw QUIC direct",
 	},

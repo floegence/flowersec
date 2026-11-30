@@ -46,7 +46,9 @@ pub trait RpcHandler: Send + Sync + 'static {
         request: serde_json::Value,
     ) -> Result<serde_json::Value, RpcError>;
 
-    async fn notify(&self, type_id: u32, request: serde_json::Value) -> Result<(), RpcError>;
+    async fn notify(&self, _type_id: u32, _request: serde_json::Value) -> Result<(), RpcError> {
+        Ok(())
+    }
 }
 
 /// Handles one inbound RPC notification without producing a response.

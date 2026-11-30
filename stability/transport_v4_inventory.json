@@ -1,80 +1,80 @@
 {
   "target_version": "6.0.0",
   "target_wire": "flowersec/4",
-  "current_version": "8.0.0",
+  "current_version": "8.1.0",
   "scan_scope": "Tracked and unignored SDK source candidates; text hits require reachability review, not a runtime proof",
   "release_coordinates": [
     {
       "label": "flowersec-go/go.mod",
-      "version": "8.0.0"
+      "version": "8.1.0"
     },
     {
       "label": "flowersec-ts/package.json",
-      "version": "8.0.0"
+      "version": "8.1.0"
     },
     {
       "label": "flowersec-ts/package-lock.json",
-      "version": "8.0.0"
+      "version": "8.1.0"
     },
     {
       "label": "flowersec-rust/Cargo.toml",
-      "version": "8.0.0"
+      "version": "8.1.0"
     },
     {
       "label": "flowersec-rust/Cargo.lock",
-      "version": "8.0.0"
+      "version": "8.1.0"
     },
     {
       "label": "flowersec-rust/fuzz/Cargo.lock",
-      "version": "8.0.0"
+      "version": "8.1.0"
     },
     {
       "label": "examples/rust/Cargo.lock",
-      "version": "8.0.0"
+      "version": "8.1.0"
     },
     {
       "label": "Package.swift",
-      "version": "8.0.0"
+      "version": "8.1.0"
     },
     {
       "label": "flowersec-go/adapters/sqlite/go.mod",
-      "version": "8.0.0"
+      "version": "8.1.0"
     },
     {
       "label": "flowersec-native-transport/Cargo.toml",
-      "version": "8.0.0"
+      "version": "8.1.0"
     },
     {
       "label": "flowersec-native-transport/Cargo.lock",
-      "version": "8.0.0"
+      "version": "8.1.0"
     },
     {
       "label": "flowersec-node-native/Cargo.toml",
-      "version": "8.0.0"
+      "version": "8.1.0"
     },
     {
       "label": "flowersec-node-native/Cargo.lock",
-      "version": "8.0.0"
+      "version": "8.1.0"
     },
     {
       "label": "flowersec-node-native/package.json",
-      "version": "8.0.0"
+      "version": "8.1.0"
     },
     {
       "label": "flowersec-node-native/npm/darwin-arm64/package.json",
-      "version": "8.0.0"
+      "version": "8.1.0"
     },
     {
       "label": "flowersec-node-native/npm/darwin-x64/package.json",
-      "version": "8.0.0"
+      "version": "8.1.0"
     },
     {
       "label": "flowersec-node-native/npm/linux-arm64-gnu/package.json",
-      "version": "8.0.0"
+      "version": "8.1.0"
     },
     {
       "label": "flowersec-node-native/npm/linux-x64-gnu/package.json",
-      "version": "8.0.0"
+      "version": "8.1.0"
     }
   ],
   "go_module": "github.com/floegence/flowersec/flowersec-go/v8",
@@ -706,8 +706,8 @@
     {
       "path": "flowersec-rust/src/lib.rs",
       "action": "replace_before_v4_runtime",
-      "first_matching_line": 5,
-      "matching_lines": 31
+      "first_matching_line": 51,
+      "matching_lines": 30
     },
     {
       "path": "flowersec-rust/src/protocol_v3.rs",
@@ -737,7 +737,7 @@
       "path": "flowersec-rust/src/session_v3.rs",
       "action": "replace_before_v4_runtime",
       "first_matching_line": 33,
-      "matching_lines": 1021
+      "matching_lines": 1028
     },
     {
       "path": "flowersec-rust/src/tls_v3.rs",
@@ -797,7 +797,7 @@
       "path": "flowersec-swift/Sources/Flowersec/ArtifactV3.swift",
       "action": "replace_before_v4_runtime",
       "first_matching_line": 19,
-      "matching_lines": 88
+      "matching_lines": 89
     },
     {
       "path": "flowersec-swift/Sources/Flowersec/ConnectionController.swift",
@@ -808,7 +808,7 @@
     {
       "path": "flowersec-swift/Sources/Flowersec/Connector.swift",
       "action": "replace_before_v4_runtime",
-      "first_matching_line": 116,
+      "first_matching_line": 121,
       "matching_lines": 14
     },
     {
@@ -928,8 +928,8 @@
     {
       "path": "flowersec-ts/src/browser/connectSessionV3.ts",
       "action": "replace_before_v4_runtime",
-      "first_matching_line": 7,
-      "matching_lines": 80
+      "first_matching_line": 3,
+      "matching_lines": 81
     },
     {
       "path": "flowersec-ts/src/browser/directWebSocketProfileV1.ts",
@@ -1000,8 +1000,8 @@
     {
       "path": "flowersec-ts/src/node/connectSessionV3.ts",
       "action": "replace_before_v4_runtime",
-      "first_matching_line": 6,
-      "matching_lines": 47
+      "first_matching_line": 4,
+      "matching_lines": 48
     },
     {
       "path": "flowersec-ts/src/node/index.ts",
@@ -1072,7 +1072,7 @@
     {
       "path": "flowersec-ts/src/public/sessionHandlers.ts",
       "action": "replace_before_v4_runtime",
-      "first_matching_line": 56,
+      "first_matching_line": 58,
       "matching_lines": 10
     },
     {
@@ -1136,6 +1136,12 @@
       "matching_lines": 239
     },
     {
+      "path": "flowersec-ts/src/v3/connectorRPCLimits.ts",
+      "action": "replace_before_v4_runtime",
+      "first_matching_line": 3,
+      "matching_lines": 2
+    },
+    {
       "path": "flowersec-ts/src/v3/contract.ts",
       "action": "replace_before_v4_runtime",
       "first_matching_line": 27,
@@ -1186,8 +1192,8 @@
     {
       "path": "flowersec-ts/src/v3/publicApi.ts",
       "action": "replace_before_v4_runtime",
-      "first_matching_line": 2,
-      "matching_lines": 26
+      "first_matching_line": 4,
+      "matching_lines": 27
     },
     {
       "path": "flowersec-ts/src/v3/publicSession.ts",

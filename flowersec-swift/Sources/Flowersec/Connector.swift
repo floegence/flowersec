@@ -60,7 +60,7 @@ public struct RPCHandlers: Sendable {
   public mutating func registerNotification<Payload: Decodable & Sendable>(
     _ typeID: UInt32, handler: @escaping @Sendable (Payload) async throws -> Void
   ) throws {
-    guard canRegister(typeID) else { throw ConnectError.invalidOptions }
+    try validateRegistration(typeID)
     notifications[typeID] = { data in
       try await handler(JSONDecoder.flowersecRPC.decode(Payload.self, from: data))
     }
@@ -70,11 +70,16 @@ public struct RPCHandlers: Sendable {
     typeID != 0 && methods[typeID] == nil && notifications[typeID] == nil
   }
 
+  private func validateRegistration(_ typeID: UInt32) throws {
+    guard typeID != 0 else { throw HandlerRegistrationError.invalidHandler }
+    guard canRegister(typeID) else { throw HandlerRegistrationError.alreadyRegistered }
+  }
+
   private mutating func install<Request: Decodable & Sendable, Response: Encodable & Sendable>(
     _ typeID: UInt32, acceptsNotifications: Bool,
     handler: @escaping @Sendable ((any Sendable)?, Request) async throws -> Response
   ) throws {
-    guard canRegister(typeID) else { throw ConnectError.invalidOptions }
+    try validateRegistration(typeID)
     methods[typeID] = Method(acceptsNotifications: acceptsNotifications) { context, data in
       let request = try JSONDecoder.flowersecRPC.decode(Request.self, from: data)
       do { return try JSONEncoder.flowersecRPC.encode(try await handler(context, request)) }

@@ -88,10 +88,10 @@ Alle vier SDKs verwenden dasselbe Sitzungsmodell. Der Plattformumfang unterschei
 | Wiederherstellung langlebiger Verbindungen | Ja | Ja | Ja | Ja |
 | Ausgehandelte unzuverlässige Nachrichten | Ja | Ja | Nein | Ja |
 | Clientseitige RPC-Handler | Ja | Ja | Nein | Ja |
-| Serverseitige Sitzungsannahme | Ja | Ja | Nein | Ja |
+| Serverseitige Sitzungsannahme | Ja | Ja | Ja | Ja |
 | Serverseitige Sitzungs-Handler | Ja | Ja | Nein | Ja |
 | Ausgabe und Autorisierung der Control Plane | Ja | Nein | Nein | Nein |
-| Zulassung direkter und getunnelter Verbindungen | Ja | Ja | Nein | Ja |
+| Zulassung direkter und getunnelter Verbindungen | Ja | Ja | Ja | Ja |
 | HTTP- und WebSocket-ProxyServer | Ja | Ja | Nein | Ja |
 | Carrier-neutraler Stream-Vertrag | Ja | Ja | Ja | Ja |
 | Transport-v5-Wire-Sicherheit | Ja | Ja | Ja | Ja |

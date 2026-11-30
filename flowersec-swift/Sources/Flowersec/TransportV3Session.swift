@@ -2414,7 +2414,10 @@ private actor TransportV3ByteStream: ByteStream {
     await session.resetStream(id: id, inbound: inbound, internalRPC: internalRPC, carrierStream: carrier)
   }
 
-  func close() async throws { try await reset() }
+  func close() async throws {
+    if localFIN && remoteFIN { return }
+    try await reset()
+  }
 
   func terminalError() async -> SessionError? { terminal.map(redactTransportErrorV3) }
 

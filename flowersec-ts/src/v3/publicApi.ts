@@ -1,3 +1,5 @@
+import { sha256 } from "@noble/hashes/sha2.js";
+import { base64urlEncode } from "../utils/base64url.js";
 import {
   ArtifactV3Error,
   decodeArtifactV3JSON,
@@ -14,6 +16,12 @@ const artifacts = new WeakMap<ArtifactHandleV3, ArtifactV3>();
 export class ArtifactHandleV3 {
   declare private readonly artifactHandleBrand: void;
   private constructor() {}
+
+  lookupKey(): string {
+    const artifact = unwrapArtifactHandleV3(this);
+    const token = artifact.path.kind === "direct" ? artifact.path.routing_token : artifact.path.token;
+    return base64urlEncode(sha256(new TextEncoder().encode(token)));
+  }
 }
 
 export type ArtifactParseErrorCodeV3 = "artifact_too_large" | "invalid_artifact";

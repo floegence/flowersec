@@ -88,10 +88,10 @@ Los cuatro SDK comparten el mismo modelo de sesión. El soporte varía cuando un
 | Recuperación de conexiones persistentes | Sí | Sí | Sí | Sí |
 | Mensajes no fiables negociados | Sí | Sí | No | Sí |
 | Manejadores RPC del cliente | Sí | Sí | No | Sí |
-| Aceptación de sesiones en el servidor | Sí | Sí | No | Sí |
+| Aceptación de sesiones en el servidor | Sí | Sí | Sí | Sí |
 | Manejadores de sesiones del servidor | Sí | Sí | No | Sí |
 | Emisión y autorización del plano de control | Sí | No | No | No |
-| Admisión directa y por túnel | Sí | Sí | No | Sí |
+| Admisión directa y por túnel | Sí | Sí | Sí | Sí |
 | ProxyServer HTTP y WebSocket | Sí | Sí | No | Sí |
 | Contrato de flujo independiente del transporte | Sí | Sí | Sí | Sí |
 | Seguridad wire de Transport v5 | Sí | Sí | Sí | Sí |

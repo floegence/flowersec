@@ -1,8 +1,16 @@
 import { describe, expect, test } from "vitest";
 
 import { createConnectionControllerV3 } from "./connectSessionV3.js";
+import { RPCHandlers } from "./acceptor.js";
 
 describe("Node v3 session facade", () => {
+  test.each([{ maxRpcFrameBytes: 0 }, { maxConcurrentRpcRequests: -1 }])("rejects invalid RPC limits before freezing handlers", (limits) => {
+    const handlers = new RPCHandlers();
+    expect(() => createConnectionControllerV3({ acquire: async () => { throw new Error(); } }, { ...limits, rpcHandlers: handlers }))
+      .toThrow(expect.objectContaining({ code: "artifact_invalid", retryDisposition: { kind: "terminal" } }));
+    expect(() => handlers.handleNotification(1, () => undefined)).not.toThrow();
+  });
+
   test("constructs an idle raw-QUIC-capable controller without an origin", () => {
     let acquisitions = 0;
     const controller = createConnectionControllerV3({

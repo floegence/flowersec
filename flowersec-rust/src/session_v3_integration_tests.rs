@@ -2509,6 +2509,25 @@ async fn local_reset_wakes_application_io_before_control_cleanup() {
 }
 
 #[tokio::test]
+async fn close_after_both_fins_preserves_clean_termination() {
+    let (client, server) = establish_pair().await;
+    let (stream, incoming) = tokio::join!(
+        client.open_stream("clean-close", StreamMetadata::empty()),
+        server.accept_stream(),
+    );
+    let stream = stream.expect("open stream");
+    let incoming = incoming.expect("accept stream");
+    stream.close_write().await.expect("client FIN");
+    assert_eq!(incoming.stream().read().await.expect("client EOF"), None);
+    incoming.stream().close_write().await.expect("server FIN");
+    assert_eq!(stream.read().await.expect("server EOF"), None);
+    stream.close().await.expect("release stream");
+    assert_eq!(stream.terminal_error(), None);
+    client.close().await.expect("close client");
+    server.close().await.expect("close server");
+}
+
+#[tokio::test]
 async fn encrypted_stream_reports_only_the_closed_terminal_error_set() {
     let (client, server) = establish_pair().await;
     let (opened, incoming) = tokio::join!(

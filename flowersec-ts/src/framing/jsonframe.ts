@@ -44,11 +44,9 @@ function normalizeReadExactly(readExactly: ReadExactlyFn | ReadExactlyLike): Rea
 }
 
 // writeJsonFrame encodes a JSON payload with a 4-byte length prefix.
-export async function writeJsonFrame(write: WriteFn | WriteLike, v: unknown, maxBytes = 0, rpc = false): Promise<void> {
-  const text = JSON.stringify(v);
-  if (typeof text !== "string") throw new JsonFramingError("invalid JSON value");
+function encodedLength(text: string, maxBytes: number): number {
   let length = text.length;
-  if (maxBytes > 0 && length > maxBytes) throw new JsonFramingError("frame too large");
+  if (maxBytes > 0 && length > maxBytes) return length;
   for (let i = 0; i < text.length; i++) {
     const code = text.charCodeAt(i);
     if (code < 0x80) continue;
@@ -58,7 +56,17 @@ export async function writeJsonFrame(write: WriteFn | WriteLike, v: unknown, max
       if (code >= 0xd800 && code <= 0xdbff && text.charCodeAt(i + 1) >= 0xdc00 && text.charCodeAt(i + 1) <= 0xdfff) i++;
     }
   }
-  if (length > 0xffffffff || (maxBytes > 0 && length > maxBytes)) throw new JsonFramingError("frame too large");
+  return length;
+}
+
+export async function writeJsonFrame(write: WriteFn | WriteLike, v: unknown, maxBytes = 0, rpc = false, overflow?: () => unknown): Promise<void> {
+  const text = JSON.stringify(v);
+  if (typeof text !== "string") throw new JsonFramingError("invalid JSON value");
+  const length = encodedLength(text, maxBytes);
+  if (length > 0xffffffff || (maxBytes > 0 && length > maxBytes)) {
+    if (overflow) return await writeJsonFrame(write, overflow(), maxBytes, rpc);
+    throw new JsonFramingError("frame too large");
+  }
   const release = rpc ? reserveFrame(length, 4 + length + 2 * text.length) : noCharge;
   try {
     const frame = new Uint8Array(4 + length);

@@ -54,6 +54,11 @@ public final class Artifact: @unchecked Sendable, CustomStringConvertible,
   }
 
   public var description: String { "Flowersec.Artifact(<redacted>)" }
+  public var lookupKey: String {
+    let path = value.path
+    guard let credential = path.routingToken ?? path.token else { preconditionFailure("invalid validated artifact") }
+    return Data(SHA256.hash(data: Data(credential.utf8))).base64URLEncodedStringV3()
+  }
   public var debugDescription: String { description }
   public var customMirror: Mirror { Mirror(self, unlabeledChildren: [Any]()) }
 }

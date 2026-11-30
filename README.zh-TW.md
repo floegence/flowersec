@@ -88,10 +88,10 @@ Flowersec 將應用工作階段與承載它的網路路徑分離：
 | 長連線自動復原 | 是 | 是 | 是 | 是 |
 | 協商後的不可靠訊息 | 是 | 是 | 否 | 是 |
 | 用戶端 RPC handler | 是 | 是 | 否 | 是 |
-| 伺服器端 Session 接收 | 是 | 是 | 否 | 是 |
+| 伺服器端 Session 接收 | 是 | 是 | 是 | 是 |
 | 伺服器端 Session handler | 是 | 是 | 否 | 是 |
 | 控制平面簽發與授權 | 是 | 否 | 否 | 否 |
-| 直接與隧道准入 | 是 | 是 | 否 | 是 |
+| 直接與隧道准入 | 是 | 是 | 是 | 是 |
 | HTTP 與 WebSocket ProxyServer | 是 | 是 | 否 | 是 |
 | 與 carrier 無關的 stream 合同 | 是 | 是 | 是 | 是 |
 | Transport v5 wire 安全 | 是 | 是 | 是 | 是 |

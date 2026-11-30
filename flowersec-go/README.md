@@ -74,7 +74,10 @@ acceptor, err := flowersec.NewAcceptor(flowersec.AcceptorOptions{
     ResolveHandlers: func(context.Context, controlplane.RuntimeAuthorizationRequest) (*flowersec.SessionHandlers, error) {
         return handlers, nil
     },
-    OnSession: serveSession,
+    OnSession: func(ctx context.Context, session flowersec.Session, channelID string) error {
+        _, err := session.WaitTermination(ctx)
+        return err
+    },
 })
 httpServer, err := flowersec.NewWebSocketHTTPServer(flowersec.WebSocketHTTPServerOptions{
     Handler: acceptor.Handler(), TLSConfig: tlsConfig,
@@ -83,7 +86,8 @@ listener, err := net.Listen("tcp", ":8443")
 go httpServer.Serve(listener)
 ```
 
-`SessionHandlers` belongs only to accepted server Sessions. The Acceptor
+Returning from `OnSession` ends the accepted session. Wait for termination when
+the registry serves all application traffic. The Acceptor
 creates a fresh RPC router and owns `SessionHandlers.Serve(...)` for each
 accepted Session. `Handler()` is intentionally fail-closed when installed on a
 caller-owned `http.Server`; `NewWebSocketHTTPServer(...)` owns the TLS boundary,

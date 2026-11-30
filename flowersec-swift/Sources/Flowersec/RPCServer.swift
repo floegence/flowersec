@@ -343,7 +343,14 @@ internal actor RPCServer {
     nextWriteID &+= 1
     let task = Task {
       if let previous { try await previous.value }
-      try await FlowersecJSONFrame.write(envelope.encoded(), to: stream, limit: options.frameLimits.send)
+      var encoded = try envelope.encoded()
+      if envelope.responseTo != 0 && encoded.count > options.frameLimits.send {
+        var refusal = envelope
+        refusal.payload = Data("null".utf8)
+        refusal.error = RPCErrorPayload(code: 413, message: "encoded RPC response exceeds write limit")
+        encoded = try refusal.encoded()
+      }
+      try await FlowersecJSONFrame.write(encoded, to: stream, limit: options.frameLimits.send)
     }
     writeTail = (writeID, task)
     try await task.value

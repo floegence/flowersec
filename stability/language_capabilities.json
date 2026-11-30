@@ -281,11 +281,11 @@
         },
         "swift": {
           "status": "unsupported",
-          "reason": "The Apple client runtime does not expose inbound request serving."
+          "reason": "Apple WSS clients expose RPCHandlers through ConnectorOptions. Controller-generation reuse has no dedicated qualification."
         },
         "typescript": {
           "status": "supported",
-          "entrypoint": "@floegence/flowersec-core/node RPCHandlers/SessionOptions.rpcHandlers/ConnectionControllerOptions.rpcHandlers",
+          "entrypoint": "Browser and Node RPCHandlers/SessionOptions.rpcHandlers/ConnectionControllerOptions.rpcHandlers (generation test: Node)",
           "test_ids": [
             "controller/typescript-rpc-handlers-v5"
           ]
@@ -312,8 +312,9 @@
           ]
         },
         "swift": {
-          "status": "unsupported",
-          "reason": "Apple application processes do not provide the deployable listener profile required by this boundary."
+          "status": "supported",
+          "entrypoint": "DirectWebSocketListener.listen: Apple direct WSS",
+          "test_ids": ["server/swift-direct-wss-rpc"]
         },
         "typescript": {
           "status": "supported",
@@ -345,7 +346,7 @@
         },
         "swift": {
           "status": "unsupported",
-          "reason": "The Apple listener profile cannot own pre-establishment inbound handlers."
+          "reason": "DirectAdmissionGrant binds RPC handlers before establishment. StreamHandlers are served on the established Session."
         },
         "typescript": {
           "status": "supported",
@@ -402,8 +403,9 @@
           ]
         },
         "swift": {
-          "status": "unsupported",
-          "reason": "Apple platforms do not provide the deployable listener profile used by Flowersec servers."
+          "status": "supported",
+          "entrypoint": "DirectWebSocketListener.listen: Apple direct WSS",
+          "test_ids": ["server/swift-direct-wss-rpc"]
         },
         "typescript": {
           "status": "supported",

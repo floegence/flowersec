@@ -3736,6 +3736,9 @@ impl ByteStream for StreamHandleV3 {
             .map_err(|error| SessionError::from_io(&error))
     }
     async fn close(&self) -> Result<(), SessionError> {
+        if self.0.local_fin.load(Ordering::Acquire) && self.0.remote_fin.load(Ordering::Acquire) {
+            return Ok(());
+        }
         self.0
             .reset_inner()
             .await
@@ -5382,7 +5385,23 @@ async fn write_rpc_frame_v3(
         bytes: vec![0; 4],
         limit: limit.0 + 4,
     };
-    serde_json::to_writer(&mut writer, envelope).map_err(io::Error::from)?;
+    if let Err(error) = serde_json::to_writer(&mut writer, envelope) {
+        if envelope.response_to == 0 || error.io_error_kind() != Some(io::ErrorKind::FileTooLarge) {
+            return Err(error.into());
+        }
+        writer.bytes.truncate(4);
+        let refusal = RpcEnvelopeWireV3 {
+            type_id: envelope.type_id,
+            request_id: 0,
+            response_to: envelope.response_to,
+            payload: serde_json::Value::Null,
+            error: Some(RpcErrorWireV3 {
+                code: 413,
+                message: Some("encoded RPC response exceeds write limit".into()),
+            }),
+        };
+        serde_json::to_writer(&mut writer, &refusal)?;
+    }
     let mut raw = writer.bytes;
     let length = raw.len() - 4;
     raw[..4].copy_from_slice(&(length as u32).to_be_bytes());
@@ -5447,7 +5466,10 @@ struct RpcFrameWriter {
 impl io::Write for RpcFrameWriter {
     fn write(&mut self, data: &[u8]) -> io::Result<usize> {
         if data.len() > self.limit - self.bytes.len() {
-            return Err(invalid("RPC JSON frame too large"));
+            return Err(io::Error::new(
+                io::ErrorKind::FileTooLarge,
+                "RPC JSON frame too large",
+            ));
         }
         self.bytes
             .try_reserve(data.len())
@@ -6738,6 +6760,7 @@ mod tests {
     #[derive(Debug)]
     struct RpcReadTestStream {
         chunks: StdMutex<VecDeque<Bytes>>,
+        written: StdMutex<Vec<u8>>,
     }
 
     impl RpcReadTestStream {
@@ -6747,6 +6770,7 @@ mod tests {
             frame.extend_from_slice(&payload);
             Self {
                 chunks: StdMutex::new(VecDeque::from([Bytes::from(frame)])),
+                written: StdMutex::default(),
             }
         }
     }
@@ -6770,6 +6794,7 @@ mod tests {
         }
 
         async fn write(&self, payload: Bytes) -> Result<usize, SessionError> {
+            self.written.lock().unwrap().extend_from_slice(&payload);
             Ok(payload.len())
         }
 
@@ -6800,6 +6825,39 @@ mod tests {
             Err(RpcCallError::Session(error)) => Err(error),
             Ok(_) => Err(SessionError::OperationFailed),
         }
+    }
+
+    #[tokio::test]
+    async fn oversized_rpc_response_is_replaced_before_transport_io() {
+        let stream = RpcReadTestStream::new(Vec::new());
+        let mut response = RpcEnvelopeWireV3 {
+            type_id: 1,
+            request_id: 0,
+            response_to: 7,
+            payload: serde_json::Value::String("x".repeat(512)),
+            error: None,
+        };
+        assert!(
+            write_rpc_frame_v3(&stream, &response, RpcFrameLimit(8))
+                .await
+                .is_err()
+        );
+        assert!(stream.written.lock().unwrap().is_empty());
+        write_rpc_frame_v3(&stream, &response, RpcFrameLimit(256))
+            .await
+            .unwrap();
+        let written = std::mem::take(&mut *stream.written.lock().unwrap());
+        assert_eq!(
+            u32::from_be_bytes(written[..4].try_into().unwrap()) as usize,
+            written.len() - 4
+        );
+        let refusal: RpcEnvelopeWireV3 = serde_json::from_slice(&written[4..]).unwrap();
+        assert_eq!(refusal.response_to, 7);
+        assert_eq!(refusal.error.unwrap().code, 413);
+        response.payload = serde_json::Value::Null;
+        write_rpc_frame_v3(&stream, &response, RpcFrameLimit(256))
+            .await
+            .unwrap();
     }
 
     fn rpc_error_payload(error: serde_json::Value) -> Vec<u8> {

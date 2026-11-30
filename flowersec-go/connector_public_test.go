@@ -45,7 +45,7 @@ func TestRPCHandlersPublicSurfaceIsClientRoleOnlyAndOpaque(t *testing.T) {
 	if handlers == nil {
 		t.Fatal("NewRPCHandlers() = nil")
 	}
-	wantMethods := map[string]bool{"GoString": true, "HandleNotification": true, "HandleRPC": true, "MarshalJSON": true, "String": true}
+	wantMethods := map[string]bool{"GoString": true, "HandleNotification": true, "HandleRPC": true, "HandleRequest": true, "MarshalJSON": true, "String": true}
 	handlerType := reflect.TypeOf(handlers)
 	if handlerType.NumMethod() != len(wantMethods) {
 		t.Fatalf("RPCHandlers methods = %d, want %d", handlerType.NumMethod(), len(wantMethods))

@@ -8,7 +8,7 @@ private struct CapacityMaterial: Sendable {
     struct Session: Decodable { let channel_id: String; let init_expire_at_unix_s: UInt64 }
     struct Path: Decodable {
       struct Candidate: Decodable { let carrier, url: String }
-      let kind: String; let role: Int?; let token, routing_token: String?
+      let kind: String; let role: Int?
       let candidates: [Candidate]
     }
     let session: Session, path: Path
@@ -21,10 +21,9 @@ private struct CapacityMaterial: Sendable {
     artifact = try parseArtifact(raw)
     let p = try JSONDecoder().decode(Projection.self, from: raw)
     guard p.session.channel_id == channel, p.path.kind == (tunnelRole == nil ? "direct" : "tunnel"), p.path.role == tunnelRole,
-          ingress.map({ selected in p.path.candidates.contains { $0.carrier == "websocket" && $0.url == selected } }) ?? true,
-          let credential = p.path.token ?? p.path.routing_token else { throw CapacityRoleError.invalidMaterial }
+          ingress.map({ selected in p.path.candidates.contains { $0.carrier == "websocket" && $0.url == selected } }) ?? true else { throw CapacityRoleError.invalidMaterial }
     id = p.session.channel_id; expiry = p.session.init_expire_at_unix_s; artifactIsDirect = tunnelRole == nil
-    credentialDigest = capacityBase64URL(Data(SHA256.hash(data: Data(credential.utf8))))
+    credentialDigest = artifact.lookupKey
     authority = try CapacityAuthority(directory: records, key: credentialDigest, artifact: raw)
     file = url; original = raw; self.overlap = overlap
   }

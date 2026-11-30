@@ -38,8 +38,9 @@ type rpcHandlerRegistry struct {
 }
 
 type registeredRPCHandler struct {
-	handler      internalrpc.Handler
-	notification bool
+	handler       internalrpc.Handler
+	requests      bool
+	notifications bool
 }
 
 type rpcHandlerSnapshot struct {
@@ -54,11 +55,11 @@ func (registry *rpcHandlerRegistry) valid() bool {
 	return registry != nil && registry.methods != nil
 }
 
-func (registry *rpcHandlerRegistry) handleRPC(typeID uint32, handler RPCHandler) error {
+func (registry *rpcHandlerRegistry) handleRPC(typeID uint32, handler RPCHandler, notifications bool) error {
 	if !registry.valid() || typeID == 0 || handler == nil {
 		return ErrInvalidHandlerRegistration
 	}
-	return registry.register(typeID, false, func(ctx context.Context, request json.RawMessage) (json.RawMessage, *rpcwire.RpcError) {
+	return registry.register(typeID, true, notifications, func(ctx context.Context, request json.RawMessage) (json.RawMessage, *rpcwire.RpcError) {
 		response, rpcErr := handler(ctx, append(json.RawMessage(nil), request...))
 		if rpcErr != nil {
 			return nil, validRPCWireError(rpcErr)
@@ -75,7 +76,7 @@ func (registry *rpcHandlerRegistry) handleNotification(typeID uint32, handler RP
 	if !registry.valid() || typeID == 0 || handler == nil {
 		return ErrInvalidHandlerRegistration
 	}
-	return registry.register(typeID, true, func(ctx context.Context, request json.RawMessage) (json.RawMessage, *rpcwire.RpcError) {
+	return registry.register(typeID, false, true, func(ctx context.Context, request json.RawMessage) (json.RawMessage, *rpcwire.RpcError) {
 		if err := handler(ctx, append(json.RawMessage(nil), request...)); err != nil {
 			return nil, internalRPCError()
 		}
@@ -83,7 +84,7 @@ func (registry *rpcHandlerRegistry) handleNotification(typeID uint32, handler RP
 	})
 }
 
-func (registry *rpcHandlerRegistry) register(typeID uint32, notification bool, handler internalrpc.Handler) error {
+func (registry *rpcHandlerRegistry) register(typeID uint32, requests, notifications bool, handler internalrpc.Handler) error {
 	registry.mu.Lock()
 	defer registry.mu.Unlock()
 	if registry.snapshot != nil {
@@ -92,7 +93,7 @@ func (registry *rpcHandlerRegistry) register(typeID uint32, notification bool, h
 	if _, exists := registry.methods[typeID]; exists {
 		return ErrHandlerAlreadyExists
 	}
-	registry.methods[typeID] = registeredRPCHandler{handler: handler, notification: notification}
+	registry.methods[typeID] = registeredRPCHandler{handler: handler, requests: requests, notifications: notifications}
 	return nil
 }
 
@@ -108,7 +109,7 @@ func (registry *rpcHandlerRegistry) freeze() *rpcHandlerSnapshot {
 	methods := registry.methods
 	registry.snapshot = &rpcHandlerSnapshot{lookup: func(id uint32, notification bool) internalrpc.Handler {
 		entry := methods[id]
-		if entry.notification && !notification {
+		if notification && !entry.notifications || !notification && !entry.requests {
 			return nil
 		}
 		return entry.handler
@@ -132,7 +133,15 @@ func (handlers *RPCHandlers) HandleRPC(typeID uint32, handler RPCHandler) error 
 	if handlers == nil {
 		return ErrInvalidHandlerRegistration
 	}
-	return handlers.registry.handleRPC(typeID, handler)
+	return handlers.registry.handleRPC(typeID, handler, true)
+}
+
+// HandleRequest registers a request-only handler. Notifications with this ID are ignored.
+func (handlers *RPCHandlers) HandleRequest(typeID uint32, handler RPCHandler) error {
+	if handlers == nil {
+		return ErrInvalidHandlerRegistration
+	}
+	return handlers.registry.handleRPC(typeID, handler, false)
 }
 
 // HandleNotification registers one nonzero inbound notification type ID.
@@ -217,7 +226,15 @@ func (handlers *SessionHandlers) HandleRPC(typeID uint32, handler RPCHandler) er
 	if handlers == nil {
 		return ErrInvalidHandlerRegistration
 	}
-	return handlers.rpc.handleRPC(typeID, handler)
+	return handlers.rpc.handleRPC(typeID, handler, true)
+}
+
+// HandleRequest registers a request-only handler on an accepted session.
+func (handlers *SessionHandlers) HandleRequest(typeID uint32, handler RPCHandler) error {
+	if handlers == nil {
+		return ErrInvalidHandlerRegistration
+	}
+	return handlers.rpc.handleRPC(typeID, handler, false)
 }
 
 // HandleNotification registers one nonzero inbound notification type ID.

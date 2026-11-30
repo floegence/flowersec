@@ -365,6 +365,38 @@ final class FlowersecRPCTests: XCTestCase {
     }
   }
 
+  func testOversizedResponseDoesNotInterruptNextRequest() async throws {
+    let stream = InMemoryByteStream()
+    let router = RPCRouter()
+    await router.register(1) { (_: Int) async throws -> String in String(repeating: "a", count: 1024) }
+    await router.register(2) { (value: Int) async throws -> Int in value }
+    var options = RPCServerOptions()
+    options.frameLimits = try RPCFrameLimits(send: 256, receive: 256)
+    let server = try RPCServer(stream: stream, router: router, options: options)
+    let serving = Task { try await server.serve() }
+    for method: UInt32 in [1, 2] {
+      let request = RPCEnvelope(typeID: method, requestID: UInt64(method), responseTo: 0, payload: Data("7".utf8), error: nil)
+      try await stream.pushJSONFrame(request.encoded())
+      let response = try await RPCEnvelope(data: stream.nextWrittenJSONFrame())
+      XCTAssertEqual(response.responseTo, UInt64(method))
+      if method == 1 { XCTAssertEqual(response.error?.code, 413) }
+      else { XCTAssertNil(response.error); XCTAssertEqual(response.payload, Data("7".utf8)) }
+    }
+    await server.close()
+    _ = await serving.result
+  }
+
+  func testPublicRegistrationUsesOneNonzeroNamespace() throws {
+    var handlers = RPCHandlers()
+    try handlers.register(1, acceptsNotifications: false) { (request: Int) in request }
+    XCTAssertThrowsError(try handlers.registerNotification(1) { (_: Int) in }) { error in
+      XCTAssertEqual(error as? HandlerRegistrationError, .alreadyRegistered)
+    }
+    XCTAssertThrowsError(try handlers.registerNotification(0) { (_: Int) in }) { error in
+      XCTAssertEqual(error as? HandlerRegistrationError, .invalidHandler)
+    }
+  }
+
   func testServerIsolatesNotificationHandlerFailure() async throws {
     let stream = InMemoryByteStream()
     let router = RPCRouter()

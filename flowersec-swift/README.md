@@ -6,7 +6,7 @@ notifications, and reliable byte streams on macOS and iOS.
 ## Install
 
 Add `https://github.com/floegence/flowersec.git` as a Swift Package dependency,
-then select the `Flowersec` library product.
+then select the `Flowersec` library product. The package requires macOS 15 or iOS 26 or later.
 
 ## Public API
 

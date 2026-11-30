@@ -388,6 +388,11 @@
           },
           {
             "kind": "method",
+            "expr": "(*flowersec.RPCHandlers).HandleRequest",
+            "doc_token": "`flowersec.RPCHandlers.HandleRequest(...)`"
+          },
+          {
+            "kind": "method",
             "expr": "(*flowersec.RPCHandlers).HandleNotification",
             "doc_token": "`flowersec.RPCHandlers.HandleNotification(...)`"
           },
@@ -450,6 +455,11 @@
             "kind": "method",
             "expr": "(*flowersec.SessionHandlers).HandleRPC",
             "doc_token": "`flowersec.SessionHandlers.HandleRPC(...)`"
+          },
+          {
+            "kind": "method",
+            "expr": "(*flowersec.SessionHandlers).HandleRequest",
+            "doc_token": "`flowersec.SessionHandlers.HandleRequest(...)`"
           },
           {
             "kind": "method",
@@ -2512,7 +2522,7 @@
       "`StreamHandlers`",
       "`RetryDisposition`"
     ],
-    "signature_sha256": "ced213ecc8db93919631a91b715795bfe45ea91de7426c19c1ce11d7bba904c4",
+    "signature_sha256": "c59a95ceddacc68d50b2d22f2b1511a080c0bf45ece0b1cf4719c2fe443d02a8",
     "symbols": [
       {
         "kind": "swift.class",
@@ -3292,6 +3302,11 @@
       {
         "kind": "swift.property",
         "name": "Artifact.description",
+        "doc_token": ""
+      },
+      {
+        "kind": "swift.property",
+        "name": "Artifact.lookupKey",
         "doc_token": ""
       },
       {

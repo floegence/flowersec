@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { describe, expect, test, vi } from "vitest";
 
 import {
@@ -29,6 +30,10 @@ describe("current public entry surface", () => {
     expect(JSON.stringify(lease)).toBe("{}");
     expect("path" in handle).toBe(false);
     expect("tls" in handle).toBe(false);
+    for (const vector of fixture.positive) {
+      const { path } = JSON.parse(vector.artifact_json) as { path: { token?: string; routing_token?: string } };
+      expect(parseArtifact(vector.artifact_json).lookupKey()).toBe(createHash("sha256").update((path.routing_token ?? path.token)!).digest("base64url"));
+    }
   });
 
   test("projects parse failures and v2 artifacts to invalid_artifact", () => {
