@@ -622,12 +622,12 @@ function collectGoContexts(repoRoot, policy, releaseVersion) {
       moduleDir,
       { GOWORK: "off" },
     ));
-    const packageEntries = parseJsonSequence(run(
+    const packageEntries = ["darwin", "linux", "windows"].flatMap((goos) => parseJsonSequence(run(
       "go",
       ["list", "-deps", "-test", "-json", "./..."],
       moduleDir,
-      { GOWORK: "off" },
-    ));
+      { GOWORK: "off", GOOS: goos, GOARCH: "amd64", CGO_ENABLED: "0" },
+    )));
     const packageModuleKeys = new Set(packageEntries.flatMap((pkg) => {
       if (!pkg.Module || pkg.Module.Main) return [];
       const selected = pkg.Module.Replace?.Version ? pkg.Module.Replace : pkg.Module;

@@ -309,6 +309,9 @@ func authorizeDirect(ctx context.Context, provider authorizationProvider, decode
 		return retryResponse(reasonAuthorizationUnavailable), nil, nil
 	}
 	decision, err := provider.Authorize(ctx, input)
+	if errors.Is(err, tunnelv3.ErrCapacity) {
+		return retryResponse(tunnelv3.ReasonCapacity), nil, nil
+	}
 	if err != nil {
 		return retryResponse(reasonAuthorizationUnavailable), nil, nil
 	}
@@ -365,6 +368,9 @@ func tunnelAuthorizer(provider authorizationProvider, reasons artifactv3.ReasonR
 			return tunnelv3.Authorization{}, &admissionv3.ResponseError{Status: artifactv3.AdmissionRetryable, Reason: reasonAuthorizationUnavailable}
 		}
 		decision, err := provider.Authorize(ctx, input)
+		if errors.Is(err, tunnelv3.ErrCapacity) {
+			return tunnelv3.Authorization{}, &admissionv3.ResponseError{Status: artifactv3.AdmissionRetryable, Reason: tunnelv3.ReasonCapacity}
+		}
 		if err != nil {
 			return tunnelv3.Authorization{}, &admissionv3.ResponseError{Status: artifactv3.AdmissionRetryable, Reason: reasonAuthorizationUnavailable}
 		}

@@ -22,9 +22,10 @@ import (
 )
 
 type directServiceConfig struct {
-	Slots         int                `json:"slots"`
-	RPCFrameBytes int                `json:"rpc_frame_bytes"`
-	Methods       []directMethodSpec `json:"methods"`
+	Slots           int                `json:"slots"`
+	SessionRPCSlots capacityLimit      `json:"session_rpc_slots,omitempty"`
+	RPCFrameBytes   int                `json:"rpc_frame_bytes"`
+	Methods         []directMethodSpec `json:"methods"`
 }
 
 type directMethodSpec struct {
@@ -42,10 +43,11 @@ type directMethodSpec struct {
 }
 
 type directServiceHost struct {
-	rpcs    map[uint32]*directMethod
-	streams map[string]*directMethod
-	slots   chan struct{}
-	frames  int
+	rpcs            map[uint32]*directMethod
+	streams         map[string]*directMethod
+	slots           chan struct{}
+	sessionRPCSlots int
+	frames          int
 }
 
 type directMethod struct {
@@ -65,10 +67,14 @@ func prepareDirectServices(config *directServiceConfig) (*directServiceHost, err
 	if config == nil {
 		return nil, nil
 	}
-	if config.Slots < 1 || config.Slots > 128 || config.RPCFrameBytes < 256 || config.RPCFrameBytes > 64<<20 || len(config.Methods) == 0 {
-		return nil, &ConfigError{Field: "direct_services", Err: errors.New("requires 1 to 128 slots, rpc_frame_bytes from 256 to 67108864 and at least one method")}
+	if config.Slots < 1 || config.RPCFrameBytes < 256 || config.RPCFrameBytes > 64<<20 || len(config.Methods) == 0 {
+		return nil, &ConfigError{Field: "direct_services", Err: errors.New("requires positive slots, rpc_frame_bytes from 256 to 67108864 and at least one method")}
 	}
-	host := &directServiceHost{rpcs: make(map[uint32]*directMethod), streams: make(map[string]*directMethod), slots: make(chan struct{}, config.Slots), frames: config.RPCFrameBytes}
+	sessionSlots := int(config.SessionRPCSlots)
+	if sessionSlots == 0 {
+		sessionSlots = min(config.Slots, 128)
+	}
+	host := &directServiceHost{rpcs: make(map[uint32]*directMethod), streams: make(map[string]*directMethod), slots: make(chan struct{}, config.Slots), frames: config.RPCFrameBytes, sessionRPCSlots: sessionSlots}
 	for index, spec := range config.Methods {
 		invalid := func(reason string) error {
 			return &ConfigError{Field: fmt.Sprintf("direct_services.methods[%d]", index), Err: errors.New(reason)}
@@ -127,7 +133,7 @@ func (host *directServiceHost) acquire() bool {
 }
 
 func (host *directServiceHost) installRPC(config *session.Config, grant directMethodGrant) {
-	slots := cap(host.slots)
+	slots := host.sessionRPCSlots
 	config.RPCServerOptions = rpc.ServerOptions{FrameLimits: rpc.FrameLimits{ReadBytes: host.frames, WriteBytes: host.frames}, MaxConcurrentRequests: slots, MaxQueuedRequests: slots, MaxQueuedNotifications: slots}
 	config.RPCRouter = rpc.NewInboundRouter(func(ctx context.Context, id uint32, notification bool, received time.Time, payload json.RawMessage) (json.RawMessage, *rpcwire.RpcError) {
 		method := host.rpcs[id]

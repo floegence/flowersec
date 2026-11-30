@@ -1,20 +1,20 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:fc38de13-7644-5eac-8534-e331727a9057",
+  "serialNumber": "urn:uuid:812c6a2c-e868-579f-8d3d-afbd4fe85c21",
   "version": 1,
   "metadata": {
     "component": {
       "type": "library",
       "name": "flowersec-runtime",
-      "version": "7.4.0",
-      "purl": "pkg:generic/flowersec-runtime@7.4.0",
-      "bom-ref": "pkg:generic/flowersec-runtime@7.4.0"
+      "version": "7.5.0",
+      "purl": "pkg:generic/flowersec-runtime@7.5.0",
+      "bom-ref": "pkg:generic/flowersec-runtime@7.5.0"
     },
     "properties": [
       {
         "name": "flowersec:source-inventory-sha256",
-        "value": "b244664327f1043c95a068c3467e353975ac7a5cc9270f2478d174c3040451a1"
+        "value": "080b7c525c3ed88d59b3849aa39e0e97d8207d0396ae05dd220f2f2b2c333308"
       }
     ]
   },
@@ -358,7 +358,7 @@
   ],
   "dependencies": [
     {
-      "ref": "pkg:generic/flowersec-runtime@7.4.0",
+      "ref": "pkg:generic/flowersec-runtime@7.5.0",
       "dependsOn": [
         "pkg:golang/github.com/flynn/noise@v1.1.0",
         "pkg:golang/github.com/gorilla/websocket@v1.5.3",
@@ -367,6 +367,7 @@
         "pkg:golang/github.com/quic-go/webtransport-go@v0.13.0",
         "pkg:golang/golang.org/x/crypto@v0.58.0",
         "pkg:golang/golang.org/x/net@v0.61.0",
+        "pkg:golang/golang.org/x/sys@v0.49.0",
         "pkg:golang/golang.org/x/text@v0.43.0"
       ]
     },

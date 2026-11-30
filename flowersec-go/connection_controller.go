@@ -311,6 +311,7 @@ type controllerCycle struct {
 // ConnectionController is the sole Flowersec session reconnect scheduler. It
 // never migrates streams or replays RPC calls, writes, or application work.
 type ConnectionController struct {
+	rotation        *managedRotation
 	source          ArtifactSource
 	options         ConnectorOptions
 	maximumAttempts uint64
@@ -610,10 +611,17 @@ func (controller *ConnectionController) acquire(ctx context.Context, attempt uin
 
 func (controller *ConnectionController) run(ctx context.Context) {
 	defer controller.finishRun()
+	if controller.rotation != nil {
+		defer controller.stopRotation()
+	}
 
 	cycle := newControllerCycle()
 	for {
 		if ctx.Err() != nil || controller.isClosing() {
+			controller.finishClosed()
+			return
+		}
+		if controller.rotation != nil && !controller.waitForRotationSlot(ctx) {
 			controller.finishClosed()
 			return
 		}
@@ -672,6 +680,11 @@ func (controller *ConnectionController) run(ctx context.Context) {
 			controller.fail(ConnectionFailureArtifact, &ConnectError{code: ConnectArtifactInvalid}, terminalDisposition())
 			return
 		}
+		if controller.rotation != nil && !controller.rotation.accepts(claimed.lease.artifact.value) {
+			_ = claimed.retire(ctx)
+			controller.fail(ConnectionFailureArtifact, &ConnectError{code: ConnectArtifactInvalid}, terminalDisposition())
+			return
+		}
 		if cycle.mode == controllerAcquireReplacement {
 			cycle.replacementUsed = true
 		}
@@ -713,7 +726,10 @@ func (controller *ConnectionController) run(ctx context.Context) {
 			session, outcome = connectForController(ctx, claimed, controller.options, allowed)
 		}
 		if ctx.Err() != nil {
-			controller.finishClosed(session)
+			if session != nil {
+				_ = session.Close()
+			}
+			controller.finishClosed()
 			return
 		}
 		if outcome.err != nil {
@@ -773,10 +789,20 @@ func (controller *ConnectionController) run(ctx context.Context) {
 		}
 
 		cycle = newControllerCycle()
-		if !controller.publishConnected(session) {
+		if controller.rotation != nil && controller.rotation.options.Ready != nil {
+			if err := controller.rotation.options.Ready(ctx, session); err != nil {
+				_ = session.Close()
+				controller.fail(ConnectionFailureSession, err, terminalDisposition())
+				return
+			}
+		}
+		if !controller.publishConnected(ctx, session, claimed.lease.artifact.value) {
 			_ = session.Close()
 			controller.finishClosed()
 			return
+		}
+		if controller.rotation != nil && controller.rotation.waitForReplacement(ctx, session) {
+			continue
 		}
 		termination, waitErr := session.WaitTermination(ctx)
 		if ctx.Err() != nil {
@@ -1110,11 +1136,14 @@ func (controller *ConnectionController) beginNextAttemptLocked(attempt uint64) {
 	controller.setSnapshotLocked(ConnectionSnapshot{State: ConnectionConnecting, Attempt: attempt})
 }
 
-func (controller *ConnectionController) publishConnected(session Session) bool {
+func (controller *ConnectionController) publishConnected(ctx context.Context, session Session, artifact *artifactv3.Artifact) bool {
 	controller.mu.Lock()
 	defer controller.mu.Unlock()
 	if controller.closing || controller.snapshot.State == ConnectionClosed {
 		return false
+	}
+	if controller.rotation != nil {
+		controller.rotation.publish(ctx, session, artifact)
 	}
 	controller.currentSession = session
 	controller.setSnapshotLocked(ConnectionSnapshot{State: ConnectionConnected, Attempt: controller.snapshot.Attempt, CurrentSession: session})

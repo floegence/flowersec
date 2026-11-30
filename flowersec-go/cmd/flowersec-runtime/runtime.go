@@ -34,18 +34,19 @@ const (
 )
 
 type runtimeServer struct {
-	config      Config
-	tlsConfig   *tls.Config
-	ingresses   []wssIngress
-	endpoints   map[artifactv3.Carrier]string
-	authorizer  authorizationProvider
-	reasons     artifactv3.ReasonRegistry
-	coordinator *tunnelv3.Coordinator
-	wsResources carrierws.ResourcePolicy
-	quicLimits  quicbase.Limits
-	directSlots chan struct{}
-	services    *directServiceHost
-	logger      *log.Logger
+	config        Config
+	tlsConfig     *tls.Config
+	ingresses     []wssIngress
+	endpoints     map[artifactv3.Carrier]string
+	authorizer    authorizationProvider
+	reasons       artifactv3.ReasonRegistry
+	coordinator   *tunnelv3.Coordinator
+	wsResources   carrierws.ResourcePolicy
+	quicLimits    quicbase.Limits
+	direct        *admissionv3.DirectCapacity
+	admissionRate *admissionRate
+	services      *directServiceHost
+	logger        *log.Logger
 
 	mu         sync.Mutex
 	closing    bool
@@ -112,7 +113,21 @@ func newRuntimeServer(config Config, authorizer authorizationProvider, logger *l
 		return nil, &ConfigError{Field: "max_inbound_streams", Err: err}
 	}
 	coordinatorConfig := tunnelv3.DefaultConfig()
+	coordinatorConfig.UnlimitedActivePairs = config.Capacity.Active.TunnelActivePairs == 0
+	if !coordinatorConfig.UnlimitedActivePairs {
+		coordinatorConfig.MaxActivePairs = int(config.Capacity.Active.TunnelActivePairs)
+	}
+	if config.Capacity.Admission.TunnelPendingLegs != 0 {
+		coordinatorConfig.MaxPendingLegs = int(config.Capacity.Admission.TunnelPendingLegs)
+	}
+	if config.Capacity.Admission.HandshakesInFlight != 0 {
+		coordinatorConfig.MaxConcurrentAdmissions = int(config.Capacity.Admission.HandshakesInFlight)
+	}
 	coordinatorConfig.Reasons = reasons
+	admission := config.Capacity.Admission
+	authorizer = &boundedAuthorizer{authorizer, make(chan struct{}, configured(admission.AuthorizationsInFlight, 1024))}
+	rate := float64(configured(admission.NewLegsPerSecond, 1500))
+	burst := float64(configured(admission.NewLegsBurst, 3000))
 	coordinatorConfig.AdmissionTimeout = config.admissionTimeout()
 	coordinator, err := tunnelv3.NewCoordinator(coordinatorConfig, tunnelAuthorizer(authorizer, reasons))
 	if err != nil {
@@ -126,8 +141,9 @@ func newRuntimeServer(config Config, authorizer authorizationProvider, logger *l
 			SessionTicketsDisabled: true,
 		},
 		authorizer: authorizer, reasons: reasons, coordinator: coordinator,
-		wsResources: wsResources, quicLimits: quicLimits,
-		directSlots: make(chan struct{}, config.MaxDirectSessions), services: services, logger: logger,
+		admissionRate: &admissionRate{rate: rate, burst: burst, available: burst, last: time.Now()},
+		wsResources:   wsResources, quicLimits: quicLimits,
+		direct: admissionv3.NewDirectCapacity(max(config.MaxDirectSessions, int(config.Capacity.Active.DirectSessions)), coordinatorConfig.MaxConcurrentAdmissions), services: services, logger: logger,
 	}, nil
 }
 
@@ -176,7 +192,7 @@ func (runtime *runtimeServer) Serve(ctx context.Context) error {
 		TLSConfig:         runtime.tlsConfig.Clone(),
 	}
 	runtime.addCloser(httpServerCloser{server: wssHTTP, timeout: runtime.config.shutdownTimeout()})
-	wssTLS := tls.NewListener(wssListener, runtime.tlsConfig.Clone())
+	wssTLS := runtimeTLSListener(wssHTTP, wssListener)
 	type boundIngress struct {
 		server   *http.Server
 		listener net.Listener
@@ -198,7 +214,7 @@ func (runtime *runtimeServer) Serve(ctx context.Context) error {
 		})
 		srv := &http.Server{Handler: mux, ReadHeaderTimeout: runtime.config.admissionTimeout(), TLSConfig: cfg}
 		runtime.addCloser(httpServerCloser{server: srv, timeout: runtime.config.shutdownTimeout()})
-		extra = append(extra, boundIngress{srv, tls.NewListener(listener, cfg)})
+		extra = append(extra, boundIngress{srv, runtimeTLSListener(srv, listener)})
 	}
 
 	errorsCh := make(chan error, 4+len(extra))
@@ -302,11 +318,16 @@ func (runtime *runtimeServer) serveNativeDirect(
 	deadline time.Time,
 	openAdmission func(context.Context) (carrier.Stream, error),
 ) {
-	if !runtime.acquireDirectSlot() {
+	if !runtime.admissionRate.take(time.Now()) {
 		_ = carrierSession.CloseWithError(carrier.ApplicationError{Code: 7, Reason: "capacity"})
 		return
 	}
-	defer runtime.releaseDirectSlot()
+	finishHandshake, finishSession, acquired := runtime.direct.Acquire()
+	if !acquired {
+		_ = carrierSession.CloseWithError(carrier.ApplicationError{Code: 7, Reason: "capacity"})
+		return
+	}
+	defer finishSession()
 	admissionContext, cancel := context.WithDeadline(ctx, deadline)
 	defer cancel()
 	admissionStream, err := openAdmission(admissionContext)
@@ -338,7 +359,7 @@ func (runtime *runtimeServer) serveNativeDirect(
 		_ = carrierSession.CloseWithError(carrier.ApplicationError{Code: 6, Reason: "admission rejected"})
 		return
 	}
-	runtime.serveAuthorizedDirect(ctx, admissionContext, carrierSession, decoded, authorization)
+	runtime.serveAuthorizedDirect(ctx, admissionContext, carrierSession, decoded, authorization, finishHandshake)
 }
 
 func (runtime *runtimeServer) serveRawQUICTunnel(ctx context.Context, carrierSession *rawquicv3.Session, deadline time.Time) {
@@ -363,6 +384,10 @@ func (runtime *runtimeServer) serveNativeTunnel(
 	deadline time.Time,
 	openAdmission func(context.Context) (carrier.Stream, error),
 ) {
+	if !runtime.admissionRate.take(time.Now()) {
+		_ = carrierSession.CloseWithError(carrier.ApplicationError{Code: 7, Reason: "capacity"})
+		return
+	}
 	leg, err := tunnelv3.NewPendingNativeLeg(carrierSession, openAdmission)
 	if err != nil {
 		_ = carrierSession.CloseWithError(carrier.ApplicationError{Code: 6, Reason: "admission failed"})
@@ -410,6 +435,30 @@ func (runtime *runtimeServer) handleWebSocket(baseContext context.Context, write
 		http.Error(writer, "admission timed out", http.StatusRequestTimeout)
 		return
 	}
+	var finishHandshake func()
+	var releaseTunnelAdmission func()
+	if !runtime.admissionRate.take(time.Now()) {
+		http.Error(writer, "admission busy", http.StatusServiceUnavailable)
+		return
+	}
+	if subprotocol == carrierws.SubprotocolDirect {
+		var finishSession func()
+		var acquired bool
+		finishHandshake, finishSession, acquired = runtime.direct.Acquire()
+		if !acquired {
+			http.Error(writer, "admission busy", http.StatusServiceUnavailable)
+			return
+		}
+		defer finishSession()
+	} else {
+		var acquired bool
+		releaseTunnelAdmission, acquired = runtime.coordinator.TryReserveAdmission()
+		if !acquired {
+			http.Error(writer, "admission busy", http.StatusServiceUnavailable)
+			return
+		}
+		defer releaseTunnelAdmission()
+	}
 	upgrader := gorillaws.Upgrader{
 		Subprotocols: []string{subprotocol}, CheckOrigin: runtime.originAllowed,
 		HandshakeTimeout: remaining,
@@ -432,14 +481,9 @@ func (runtime *runtimeServer) handleWebSocket(baseContext context.Context, write
 		report := func(err error) {
 			runtime.reportTunnelEnd(ctx, "WSS", err)
 		}
-		report(runtime.coordinator.AdmitUntil(ctx, leg, deadline, report))
+		report(runtime.coordinator.AdmitReservedUntil(ctx, leg, deadline, report, releaseTunnelAdmission))
 		return
 	}
-	if !runtime.acquireDirectSlot() {
-		_ = connection.Close()
-		return
-	}
-	defer runtime.releaseDirectSlot()
 	admissionContext, cancel := context.WithDeadline(ctx, deadline)
 	defer cancel()
 	var authorization *directAuthorization
@@ -463,7 +507,7 @@ func (runtime *runtimeServer) handleWebSocket(baseContext context.Context, write
 		_ = connection.Close()
 		return
 	}
-	runtime.serveAuthorizedDirect(ctx, admissionContext, carrierSession, decoded, authorization)
+	runtime.serveAuthorizedDirect(ctx, admissionContext, carrierSession, decoded, authorization, finishHandshake)
 }
 
 func (runtime *runtimeServer) webTransportHandler(baseContext context.Context, server *carrierwt.Server) http.Handler {
@@ -501,7 +545,7 @@ func (runtime *runtimeServer) webTransportHandler(baseContext context.Context, s
 	return mux
 }
 
-func (runtime *runtimeServer) serveAuthorizedDirect(ctx, establishCtx context.Context, carrierSession carrier.Session, decoded *artifactv3.DecodedRequest, authorization *directAuthorization) {
+func (runtime *runtimeServer) serveAuthorizedDirect(ctx, establishCtx context.Context, carrierSession carrier.Session, decoded *artifactv3.DecodedRequest, authorization *directAuthorization, finishHandshake func()) {
 	contract, err := authorization.Session.contract()
 	if err != nil {
 		_ = carrierSession.CloseWithError(carrier.ApplicationError{Code: 6, Reason: "session contract rejected"})
@@ -527,6 +571,7 @@ func (runtime *runtimeServer) serveAuthorizedDirect(ctx, establishCtx context.Co
 		_ = carrierSession.CloseWithError(carrier.ApplicationError{Code: 6, Reason: "session establishment failed"})
 		return
 	}
+	finishHandshake()
 	streamCtx, stopStreams := context.WithCancel(ctx)
 	var bridges sync.WaitGroup
 	defer func() {
@@ -615,17 +660,6 @@ func (runtime *runtimeServer) matchesDirect(decoded *artifactv3.DecodedRequest, 
 	}
 	return false
 }
-
-func (runtime *runtimeServer) acquireDirectSlot() bool {
-	select {
-	case runtime.directSlots <- struct{}{}:
-		return true
-	default:
-		return false
-	}
-}
-
-func (runtime *runtimeServer) releaseDirectSlot() { <-runtime.directSlots }
 
 func (runtime *runtimeServer) beginSession() bool {
 	runtime.mu.Lock()

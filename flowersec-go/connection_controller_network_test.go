@@ -333,7 +333,7 @@ func controllerNetworkArtifact(address string) (Artifact, error) {
 		Version: 5, Profile: artifactv3.Profile, Session: contract,
 		Path: artifactv3.ArtifactPath{
 			Kind: artifactv3.PathDirect, RendezvousGroupID: "controller-network-group", ListenerAudience: "controller-network-listener",
-			RoutingToken: "controller-network-routing", Candidates: []artifactv3.Candidate{{
+			RoutingToken: "controller-network-routing-" + strings.ReplaceAll(address, ":", "-"), Candidates: []artifactv3.Candidate{{
 				ID: "q1", Carrier: artifactv3.CarrierRawQUIC, URL: "quic://" + address, WireProfile: rawquicv3.ALPNDirect,
 				TLS: artifactv3.TLSPolicy{Mode: artifactv3.TLSModeCA},
 			}},

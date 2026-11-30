@@ -283,7 +283,7 @@ export async function createAcceptorV3(options: AcceptorOptionsV3): Promise<Acce
       const running = listener.carrier === "websocket"
         ? await startNodeWebSocketListenerV3({
             ...listener,
-            maxPendingSessions: Math.min(options.maxPendingSessions ?? 1024, 1024),
+            maxPendingSessions: options.maxPendingSessions ?? 1024,
             ...(options.admissionTimeoutMs === undefined ? {} : { pendingSessionTimeoutMs: options.admissionTimeoutMs }),
             inboundBidirectionalStreamCapacity: options.maxInboundStreams + 2,
           })
@@ -384,7 +384,7 @@ async function listen(state: AcceptorStateV3, listener: ListenerV3, ingress: Bou
 function validateOptions(options: AcceptorOptionsV3): void {
   validateWebTransportListeners(options.listeners);
   if (options.listeners.length === 0 ||
-      (options.maxPendingSessions !== undefined && (!Number.isSafeInteger(options.maxPendingSessions) || options.maxPendingSessions < 1 || options.maxPendingSessions > 65536)) ||
+      (options.maxPendingSessions !== undefined && (!Number.isSafeInteger(options.maxPendingSessions) || options.maxPendingSessions < 1)) ||
       !Number.isSafeInteger(options.maxInboundStreams) || options.maxInboundStreams < 1 ||
       options.maxInboundStreams > 128 || typeof options.authorize !== "function" ||
       (options.admissionTimeoutMs !== undefined &&

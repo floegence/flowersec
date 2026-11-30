@@ -692,6 +692,16 @@
             "doc_token": "`flowersec.NewAcceptor(...)`"
           },
           {
+            "kind": "type",
+            "expr": "flowersec.DirectCapacityOptions",
+            "doc_token": "`flowersec.DirectCapacityOptions`"
+          },
+          {
+            "kind": "func",
+            "expr": "flowersec.NewAcceptorWithCapacity",
+            "doc_token": "`flowersec.NewAcceptorWithCapacity(...)`"
+          },
+          {
             "kind": "method",
             "expr": "(*flowersec.Acceptor).Handler",
             "doc_token": "`flowersec.Acceptor.Handler()`"
@@ -810,6 +820,16 @@
             "kind": "func",
             "expr": "flowersec.NewTunnelRuntime",
             "doc_token": "`flowersec.NewTunnelRuntime(...)`"
+          },
+          {
+            "kind": "type",
+            "expr": "flowersec.TunnelCapacityOptions",
+            "doc_token": "`flowersec.TunnelCapacityOptions`"
+          },
+          {
+            "kind": "func",
+            "expr": "flowersec.NewTunnelRuntimeWithCapacity",
+            "doc_token": "`flowersec.NewTunnelRuntimeWithCapacity(...)`"
           },
           {
             "kind": "method",
@@ -963,6 +983,21 @@
             "kind": "func",
             "expr": "flowersec.NewConnectionController",
             "doc_token": "`flowersec.NewConnectionController(...)`"
+          },
+          {
+            "kind": "type",
+            "expr": "flowersec.SessionRotationOptions",
+            "doc_token": "`flowersec.SessionRotationOptions`"
+          },
+          {
+            "kind": "func",
+            "expr": "flowersec.NewRotatingConnectionController",
+            "doc_token": "`flowersec.NewRotatingConnectionController(...)`"
+          },
+          {
+            "kind": "method",
+            "expr": "(*flowersec.ConnectionController).AcquireSession",
+            "doc_token": "`flowersec.ConnectionController.AcquireSession(...)`"
           },
           {
             "kind": "func",
@@ -2429,7 +2464,7 @@
       "`StreamHandlers`",
       "`RetryDisposition`"
     ],
-    "signature_sha256": "2534f8346b320438015470eadbce71dc34b95ee2ec9ca13cf3d5be07824cba89",
+    "signature_sha256": "6d09d154b508f989063a6cf89ec6eadd788bb2e4d76e6674fa6feda4a9ebd047",
     "symbols": [
       {
         "kind": "swift.class",
@@ -3708,7 +3743,17 @@
       },
       {
         "kind": "swift.type.method",
+        "name": "DirectWebSocketListener.listen(bindAddress:port:endpoint:allowedOrigins:certificateChainPEM:privateKeyPEM:maxConnections:maxAdmissions:admissionTimeout:rpcFrameLimits:maxConcurrentRPCRequests:authorize:onSession:)",
+        "doc_token": ""
+      },
+      {
+        "kind": "swift.type.method",
         "name": "WebSocketRelay.listen(ingresses:maxConnections:maxPendingLegs:maxActivePairs:admissionTimeout:pairTimeout:authorize:)",
+        "doc_token": ""
+      },
+      {
+        "kind": "swift.type.method",
+        "name": "WebSocketRelay.listen(ingresses:maxConnections:maxPendingLegs:maxActivePairs:maxAdmissions:admissionTimeout:pairTimeout:authorize:)",
         "doc_token": ""
       },
       {

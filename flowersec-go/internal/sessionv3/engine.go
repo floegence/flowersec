@@ -116,6 +116,7 @@ type engineSession struct {
 	openFrozen             bool
 	openChanged            chan struct{}
 	nextID                 uint64
+	rotation               *streamBudgetWatch
 	lifecycle              sessionLifecycle
 	closingCh              chan struct{}
 	goingAway              bool

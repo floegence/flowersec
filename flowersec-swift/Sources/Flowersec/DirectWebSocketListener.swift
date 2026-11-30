@@ -58,12 +58,25 @@ public final class DirectWebSocketListener: Sendable {
   /// `onSession` owns the application workflow until it returns. Closing the listener cancels it.
   public static func listen(bindAddress: String, port: Int, endpoint: String? = nil,
                             allowedOrigins: Set<String>, certificateChainPEM: Data, privateKeyPEM: Data,
-                            maxConnections: Int = 512, admissionTimeout: Duration = .seconds(10),
+                            maxConnections: Int = .max, admissionTimeout: Duration = .seconds(10),
                             rpcFrameLimits: RPCFrameLimits = .standard, maxConcurrentRPCRequests: Int = 32,
                             authorize: @escaping Authorize,
                             onSession: @escaping OnSession) async throws -> DirectWebSocketListener {
-    guard maxConnections > 0, maxConcurrentRPCRequests > 0 else { throw ConnectError.invalidOptions }
-    let children = DirectChildrenV3(maximum: maxConnections)
+    try await listen(bindAddress: bindAddress, port: port, endpoint: endpoint, allowedOrigins: allowedOrigins,
+                     certificateChainPEM: certificateChainPEM, privateKeyPEM: privateKeyPEM,
+                     maxConnections: maxConnections, maxAdmissions: 1024, admissionTimeout: admissionTimeout,
+                     rpcFrameLimits: rpcFrameLimits, maxConcurrentRPCRequests: maxConcurrentRPCRequests,
+                     authorize: authorize, onSession: onSession)
+  }
+
+  public static func listen(bindAddress: String, port: Int, endpoint: String? = nil,
+                            allowedOrigins: Set<String>, certificateChainPEM: Data, privateKeyPEM: Data,
+                            maxConnections: Int = .max, maxAdmissions: Int, admissionTimeout: Duration = .seconds(10),
+                            rpcFrameLimits: RPCFrameLimits = .standard, maxConcurrentRPCRequests: Int = 32,
+                            authorize: @escaping Authorize,
+                            onSession: @escaping OnSession) async throws -> DirectWebSocketListener {
+    guard maxConnections > 0, maxAdmissions > 0, maxConcurrentRPCRequests > 0 else { throw ConnectError.invalidOptions }
+    let children = DirectChildrenV3(maximum: maxConnections, maximumAdmissions: maxAdmissions)
     let server = try await BoundWebSocketIngressV3.bind(kind: "direct", bindAddress: bindAddress, port: port,
       endpoint: endpoint, allowedOrigins: allowedOrigins, certificateChainPEM: certificateChainPEM,
       privateKeyPEM: privateKeyPEM, admissionTimeout: admissionTimeout, children: children) { leg in
@@ -95,6 +108,7 @@ public final class DirectWebSocketListener: Sendable {
 }
 
 struct BoundWebSocketLegV3: Sendable {
+  let admitted: @Sendable () -> Void
   let socket: any ProxyUpstreamWebSocket
   let channel: any Channel
   let origin: String
@@ -205,9 +219,9 @@ private struct WebSocketIngressConfigV3: Sendable {
                                                maxFrameBytes: maximum, maskOutbound: false)
         let worker = children.startWorker(ch) {
           guard let address = ch.remoteAddress else { return }
-          try await serve(BoundWebSocketLegV3(socket: socket, channel: ch, origin: head.headers["origin"][0],
+          try await serve(BoundWebSocketLegV3(admitted: { children.admitted(ch) }, socket: socket, channel: ch, origin: head.headers["origin"][0],
             address: address.description, endpoint: endpoint, leaf: leaf,
-            deadline: deadline, established: { timer.cancel() }))
+            deadline: deadline, established: { children.admitted(ch); timer.cancel() }))
         }
         guard let worker else { return ch.close() }
         ch.closeFuture.whenComplete { _ in worker.cancel() }
@@ -313,6 +327,7 @@ final class DirectChildrenV3: @unchecked Sendable {
   private let lock = NSLock()
   private var shutdownTask: Task<Void, Never>?
   private var channels: [ObjectIdentifier: any Channel] = [:]
+  private var admissions: Set<ObjectIdentifier> = []
   private var closedWithWorker: Set<ObjectIdentifier> = []
   private var workers: [ObjectIdentifier: Task<Void, Error>] = [:]
   private var releaseFailed = false
@@ -320,10 +335,18 @@ final class DirectChildrenV3: @unchecked Sendable {
     if lock.withLock({ releaseFailed }) { throw ArtifactLeaseError.releaseFailed }
   }
   let maximum: Int
-  init(maximum: Int) { self.maximum = maximum }
+  private let maximumAdmissions: Int
+  init(maximum: Int, maximumAdmissions: Int = 1024) {
+    self.maximum = maximum
+    self.maximumAdmissions = maximumAdmissions
+  }
+  func admitted(_ channel: any Channel) {
+    _ = lock.withLock { admissions.remove(ObjectIdentifier(channel)) }
+  }
   func add(_ channel: any Channel) -> Bool {
     lock.withLock {
-      guard shutdownTask == nil, channels.count < maximum else { return false }
+      guard shutdownTask == nil, channels.count < maximum, admissions.count < maximumAdmissions else { return false }
+      admissions.insert(ObjectIdentifier(channel))
       channels[ObjectIdentifier(channel)] = channel
       return true
     }
@@ -347,12 +370,14 @@ final class DirectChildrenV3: @unchecked Sendable {
   func channelClosed(_ channel: any Channel) {
     lock.withLock {
       let id = ObjectIdentifier(channel)
+      if workers[id] == nil { admissions.remove(id) }
       if workers[id] == nil { channels.removeValue(forKey: id) } else { closedWithWorker.insert(id) }
     }
   }
   private func workerFinished(_ channel: any Channel) {
     lock.withLock {
       let id = ObjectIdentifier(channel)
+      admissions.remove(id)
       workers.removeValue(forKey: id)
       if closedWithWorker.remove(id) != nil { channels.removeValue(forKey: id) }
     }

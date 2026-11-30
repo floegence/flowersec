@@ -179,6 +179,9 @@ func (s *engineSession) openStream(ctx context.Context, kind string, metadata Me
 			return nil, ErrResourceExhausted
 		}
 		s.nextID += 2
+		if s.rotation != nil {
+			s.updateStreamBudgetLocked()
+		}
 		s.ledgerMu.Lock()
 		ledgerErr := s.outboundLedger.ValidFSS3(logicalID)
 		s.notifyLedgerChangedLocked()

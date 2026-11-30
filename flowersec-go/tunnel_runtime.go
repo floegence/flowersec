@@ -48,6 +48,28 @@ type TunnelRuntime struct {
 }
 
 func NewTunnelRuntime(options TunnelRuntimeOptions) (*TunnelRuntime, error) {
+	return newTunnelRuntime(options, tunnelv3.DefaultConfig())
+}
+
+type TunnelCapacityOptions struct {
+	MaxActivePairs int
+	MaxPendingLegs int
+	MaxAdmissions  int
+}
+
+func NewTunnelRuntimeWithCapacity(options TunnelRuntimeOptions, capacity TunnelCapacityOptions) (*TunnelRuntime, error) {
+	if options.MaxPendingLegs != 0 || options.MaxActivePairs != 0 || capacity.MaxActivePairs < 0 || capacity.MaxPendingLegs < 0 || capacity.MaxAdmissions < 0 {
+		return nil, ErrInvalidTunnelRuntime
+	}
+	config := tunnelv3.DefaultConfig()
+	config.UnlimitedActivePairs = capacity.MaxActivePairs == 0
+	config.MaxConcurrentAdmissions = capacity.MaxAdmissions
+	options.MaxActivePairs = capacity.MaxActivePairs
+	options.MaxPendingLegs = capacity.MaxPendingLegs
+	return newTunnelRuntime(options, config)
+}
+
+func newTunnelRuntime(options TunnelRuntimeOptions, config tunnelv3.Config) (*TunnelRuntime, error) {
 	if options.Authorize == nil || options.Release == nil || len(options.Listeners) == 0 || len(options.IngressEndpoints) != len(options.Listeners) {
 		return nil, ErrInvalidTunnelRuntime
 	}
@@ -81,7 +103,6 @@ func NewTunnelRuntime(options TunnelRuntimeOptions) (*TunnelRuntime, error) {
 		return nil, ErrInvalidTunnelRuntime
 	}
 	runtime := &TunnelRuntime{options: options, resources: resources, listeners: listeners, ingresses: ingresses}
-	config := tunnelv3.DefaultConfig()
 	if options.MaxPendingLegs != 0 {
 		config.MaxPendingLegs = options.MaxPendingLegs
 	}

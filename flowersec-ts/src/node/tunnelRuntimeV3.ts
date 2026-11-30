@@ -38,7 +38,6 @@ const DEFAULT_ADMISSION_TIMEOUT_MS = 10_000;
 const DEFAULT_CLEANUP_TIMEOUT_MS = 2_000;
 const DEFAULT_MAX_CONCURRENT_ADMISSIONS = 1_024;
 const DEFAULT_MAX_PENDING_LEGS = 1_024;
-const DEFAULT_MAX_ACTIVE_PAIRS = 1_024;
 const DEFAULT_MAX_CONCURRENT_STREAMS = 128;
 const ID = /^[A-Za-z0-9._~-]{1,128}$/u;
 const BUILT_IN_ADMISSION_REASONS = [
@@ -891,7 +890,7 @@ function validateOptions(options: TunnelRuntimeOptionsV3): TunnelRuntimeStateV3[
   validateWebTransportListeners(options.listeners);
   const limits = {
     maxPendingLegs: options.maxPendingLegs ?? DEFAULT_MAX_PENDING_LEGS,
-    maxActivePairs: options.maxActivePairs ?? DEFAULT_MAX_ACTIVE_PAIRS,
+    maxActivePairs: options.maxActivePairs ?? Number.MAX_SAFE_INTEGER,
     maxConcurrentStreams: options.maxConcurrentStreams ?? DEFAULT_MAX_CONCURRENT_STREAMS,
     maxConcurrentAdmissions: options.maxConcurrentAdmissions ?? DEFAULT_MAX_CONCURRENT_ADMISSIONS,
     pairTimeoutMs: options.pairTimeoutMs ?? DEFAULT_PAIR_TIMEOUT_MS,
@@ -902,9 +901,9 @@ function validateOptions(options: TunnelRuntimeOptionsV3): TunnelRuntimeStateV3[
       !Number.isSafeInteger(options.maxInboundStreams) ||
     options.maxInboundStreams < 1 || options.maxInboundStreams > 128 || typeof options.authorize !== "function" ||
     (options.release !== undefined && typeof options.release !== "function") ||
-    !boundedInteger(limits.maxPendingLegs, 1, 65_536) || !boundedInteger(limits.maxActivePairs, 1, 65_536) ||
+    !boundedInteger(limits.maxPendingLegs, 1, Number.MAX_SAFE_INTEGER) || !boundedInteger(limits.maxActivePairs, 1, Number.MAX_SAFE_INTEGER) ||
     !boundedInteger(limits.maxConcurrentStreams, 1, 128) ||
-    !boundedInteger(limits.maxConcurrentAdmissions, 1, 65_536) ||
+    !boundedInteger(limits.maxConcurrentAdmissions, 1, Number.MAX_SAFE_INTEGER) ||
     !boundedInteger(limits.pairTimeoutMs, 1, 60_000) ||
     !boundedInteger(limits.admissionTimeoutMs, 1, 60_000) ||
     !boundedInteger(limits.cleanupTimeoutMs, 1, 60_000)) {

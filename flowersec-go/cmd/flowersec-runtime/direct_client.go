@@ -32,6 +32,7 @@ type directClientConfig struct {
 type directClientIngressSpec struct {
 	Address          string         `json:"address"`
 	ArtifactFile     string         `json:"artifact_file"`
+	ArtifactSocket   string         `json:"artifact_socket,omitempty"`
 	TLSRootsFile     string         `json:"tls_roots_file"`
 	Origin           string         `json:"origin"`
 	Kind             string         `json:"kind"`
@@ -85,15 +86,17 @@ func listenDirectClient(raw []byte) (*directClient, error) {
 	seen := make(map[string]bool)
 	for index, spec := range config.Ingress {
 		ingress, err := prepareDirectClientIngress(spec)
-		if err == nil {
+		if err == nil && spec.ArtifactSocket == "" {
 			key := ingress.artifact.LookupKey()
 			if _, statErr := root.Lstat(key); seen[key] || !errors.Is(statErr, os.ErrNotExist) {
 				err = errors.New("credential is duplicated, already spent or unavailable")
 			} else {
 				seen[key] = true
-				address := netip.MustParseAddrPort(spec.Address)
-				ingress.listener, err = net.ListenTCP("tcp", net.TCPAddrFromAddrPort(address))
 			}
+		}
+		if err == nil {
+			address := netip.MustParseAddrPort(spec.Address)
+			ingress.listener, err = net.ListenTCP("tcp", net.TCPAddrFromAddrPort(address))
 		}
 		if err != nil {
 			client.close()
@@ -166,6 +169,15 @@ func prepareDirectClientIngress(spec directClientIngressSpec) (*directClientIngr
 			return nil, errors.New("cannot load TLS roots")
 		}
 	}
+	if spec.ArtifactSocket != "" {
+		if spec.ArtifactFile != "" {
+			return nil, errors.New("choose one of artifact_file and artifact_socket")
+		}
+		if err := validateArtifactSocket(spec.ArtifactSocket); err != nil {
+			return nil, err
+		}
+		return &directClientIngress{spec: spec, metadata: metadata, options: options}, nil
+	}
 	info, err := os.Lstat(spec.ArtifactFile)
 	if !filepath.IsAbs(spec.ArtifactFile) || err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 {
 		return nil, errors.New("artifact_file must be a private regular file at an absolute path")
@@ -184,9 +196,17 @@ func prepareDirectClientIngress(spec directClientIngressSpec) (*directClientIngr
 		return nil, errors.New("cannot read artifact_file")
 	}
 	defer clear(raw)
-	artifact, err := flowersec.ParseArtifact(raw)
+	artifact, err := parseDirectArtifact(raw)
 	if err != nil {
 		return nil, err
+	}
+	return &directClientIngress{spec: spec, artifact: artifact, metadata: metadata, options: options}, nil
+}
+
+func parseDirectArtifact(raw []byte) (flowersec.Artifact, error) {
+	artifact, err := flowersec.ParseArtifact(raw)
+	if err != nil {
+		return flowersec.Artifact{}, err
 	}
 	var envelope struct {
 		Path struct {
@@ -194,9 +214,9 @@ func prepareDirectClientIngress(spec directClientIngressSpec) (*directClientIngr
 		} `json:"path"`
 	}
 	if json.Unmarshal(raw, &envelope) != nil || envelope.Path.Kind != "direct" {
-		return nil, errors.New("artifact_file must contain a direct artifact")
+		return flowersec.Artifact{}, errors.New("source must supply a direct artifact")
 	}
-	return &directClientIngress{spec: spec, artifact: artifact, metadata: metadata, options: options}, nil
+	return artifact, nil
 }
 
 func (client *directClient) close() {
@@ -234,18 +254,7 @@ func (ingress *directClientIngress) connect(ctx context.Context, spends *os.Root
 		if finished || ctx.Err() != nil {
 			return context.Canceled
 		}
-		marker, err := spends.OpenFile(ingress.artifact.LookupKey(), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
-		if err != nil {
-			return errors.New("cannot commit single-use credential")
-		}
-		if err := errors.Join(marker.Sync(), marker.Close()); err != nil {
-			return err
-		}
-		directory, err := spends.Open(".")
-		if err != nil {
-			return err
-		}
-		return errors.Join(directory.Sync(), directory.Close())
+		return markDirectSpend(spends, ingress.artifact.LookupKey())
 	})
 	if err != nil {
 		return nil, err
@@ -253,20 +262,50 @@ func (ingress *directClientIngress) connect(ctx context.Context, spends *os.Root
 	return flowersec.Connect(ctx, lease, ingress.options)
 }
 
+func markDirectSpend(spends *os.Root, key string) error {
+	marker, err := spends.OpenFile(key, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if err != nil {
+		return errors.New("cannot commit single-use credential")
+	}
+	if err := errors.Join(marker.Sync(), marker.Close()); err != nil {
+		return err
+	}
+	directory, err := spends.Open(".")
+	if err != nil {
+		return err
+	}
+	return errors.Join(directory.Sync(), directory.Close())
+}
+
 func (ingress *directClientIngress) serve(parent context.Context, spends *os.Root) (result error) {
 	ctx, cancel := context.WithCancelCause(parent)
 	listenerDone := make(chan struct{})
 	context.AfterFunc(ctx, func() { _ = ingress.listener.Close(); close(listenerDone) })
 	var session flowersec.Session
+	var controller *flowersec.ConnectionController
 	var workers sync.WaitGroup
 	defer func() {
 		cancel(context.Canceled)
 		<-listenerDone
 		workers.Wait()
+		if controller != nil {
+			result = errors.Join(result, controller.Close(context.Background()))
+		}
 		if session != nil {
 			result = errors.Join(result, session.Close())
 		}
 	}()
+	if ingress.spec.ArtifactSocket != "" {
+		var err error
+		controller, err = flowersec.NewRotatingConnectionController(&socketArtifactSource{ingress.spec.ArtifactSocket, spends, ingress.options.ConnectTimeout}, flowersec.ConnectionControllerOptions{Connector: ingress.options}, flowersec.SessionRotationOptions{SetupBudget: ingress.options.ConnectTimeout})
+		if err != nil {
+			return err
+		}
+		controller.Start(ctx)
+		if _, err = controller.WaitForSession(ctx); err != nil {
+			return err
+		}
+	}
 	slots := make(chan struct{}, ingress.spec.Slots)
 	for {
 		select {
@@ -281,7 +320,7 @@ func (ingress *directClientIngress) serve(parent context.Context, spends *os.Roo
 			}
 			return err
 		}
-		if session == nil {
+		if session == nil && controller == nil {
 			session, err = ingress.connect(ctx, spends)
 			if err != nil {
 				_ = connection.Close()
@@ -301,7 +340,16 @@ func (ingress *directClientIngress) serve(parent context.Context, spends *os.Roo
 			defer connection.Close()
 			call, stop := context.WithTimeout(ctx, time.Duration(ingress.spec.TimeoutMS)*time.Millisecond)
 			defer stop()
-			stream, err := session.OpenStream(call, ingress.spec.Kind, ingress.metadata)
+			current := session
+			if controller != nil {
+				managed, finish, err := controller.AcquireSession(call)
+				if err != nil {
+					return
+				}
+				defer finish()
+				current = managed
+			}
+			stream, err := current.OpenStream(call, ingress.spec.Kind, ingress.metadata)
 			if err == nil {
 				err = flowersec.RelayStreams(call, stream, connection)
 			}

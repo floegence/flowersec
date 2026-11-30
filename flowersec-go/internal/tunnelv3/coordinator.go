@@ -1,6 +1,7 @@
 package tunnelv3
 
 import (
+	"container/heap"
 	"context"
 	"errors"
 	"fmt"
@@ -101,6 +102,7 @@ type Config struct {
 	// second leg transitions directly to active quota, so a value of one is valid.
 	MaxPendingLegs           int
 	MaxActivePairs           int
+	UnlimitedActivePairs     bool
 	BridgeLimits             Limits
 	Reasons                  artifactv3.ReasonRegistry
 	GuardStopTimeout         time.Duration
@@ -156,7 +158,7 @@ type Coordinator struct {
 	mu             sync.Mutex
 	groups         map[authorityKey]*pairGeneration
 	used           map[string]time.Time
-	firstExpiry    time.Time
+	expirations    credentialExpirations
 	pendingLegs    int
 	activePairs    int
 	admissions     chan struct{}
@@ -276,10 +278,14 @@ func (coordinator *Coordinator) ServeUntil(ctx context.Context, pending PendingL
 // return directly; after registration, onEnd receives the final generation error
 // after its leases and quota are released. WaitCleanup joins both lifetimes.
 func (coordinator *Coordinator) AdmitUntil(ctx context.Context, pending PendingLeg, admissionDeadline time.Time, onEnd func(error)) error {
+	return coordinator.AdmitReservedUntil(ctx, pending, admissionDeadline, onEnd, nil)
+}
+
+func (coordinator *Coordinator) AdmitReservedUntil(ctx context.Context, pending PendingLeg, admissionDeadline time.Time, onEnd func(error), releaseAdmission func()) error {
 	if onEnd == nil {
 		return ErrInvalidConfig
 	}
-	return coordinator.serveUntil(ctx, pending, admissionDeadline, nil, onEnd, nil)
+	return coordinator.serveUntil(ctx, pending, admissionDeadline, nil, onEnd, releaseAdmission)
 }
 
 // ServeOwnedUntil keeps the caller's leg alive through its last callback and
@@ -527,24 +533,18 @@ func (coordinator *Coordinator) registerWithin(ctx, admissionCtx context.Context
 
 	coordinator.mu.Lock()
 	now := coordinator.now()
-	if !coordinator.firstExpiry.IsZero() && !coordinator.firstExpiry.After(now) {
-		coordinator.firstExpiry = time.Time{}
-		for id, expiry := range coordinator.used {
-			if !expiry.After(now) {
-				delete(coordinator.used, id)
-			} else if coordinator.firstExpiry.IsZero() || expiry.Before(coordinator.firstExpiry) {
-				coordinator.firstExpiry = expiry
-			}
+	for removed := 0; removed < 32 && len(coordinator.expirations) > 0 && !coordinator.expirations[0].at.After(now); removed++ {
+		expired := heap.Pop(&coordinator.expirations).(credentialExpiry)
+		if coordinator.used[expired.id].Equal(expired.at) {
+			delete(coordinator.used, expired.id)
 		}
 	}
-	if _, replayed := coordinator.used[claims.CredentialID]; replayed {
+	if coordinator.used[claims.CredentialID].After(now) {
 		coordinator.mu.Unlock()
 		return nil, ErrCredentialReplay
 	}
 	coordinator.used[claims.CredentialID] = leg.authorization.ExpiresAt
-	if coordinator.firstExpiry.IsZero() || leg.authorization.ExpiresAt.Before(coordinator.firstExpiry) {
-		coordinator.firstExpiry = leg.authorization.ExpiresAt
-	}
+	heap.Push(&coordinator.expirations, credentialExpiry{claims.CredentialID, leg.authorization.ExpiresAt})
 	generation := coordinator.groups[key]
 	for generation != nil && (generation.closing || generation.active || generation.roles[claims.Role] != nil) {
 		if !generation.closing && !claims.AllowReplacement {
@@ -664,7 +664,7 @@ func (coordinator *Coordinator) registerWithin(ctx, admissionCtx context.Context
 // reserveActivePairLocked owns the production admission boundary atomically
 // with the active-pair counter. The caller must hold coordinator.mu.
 func (coordinator *Coordinator) reserveActivePairLocked() error {
-	if coordinator.activePairs >= coordinator.config.MaxActivePairs {
+	if !coordinator.config.UnlimitedActivePairs && coordinator.activePairs >= coordinator.config.MaxActivePairs {
 		return ErrCapacity
 	}
 	coordinator.activePairs++

@@ -37,7 +37,8 @@ type Config struct {
 	AllowedOrigins          []string             `json:"allowed_origins"`
 	AdmissionReasons        []string             `json:"admission_reasons"`
 	MaxInboundStreams       uint16               `json:"max_inbound_streams"`
-	MaxDirectSessions       uint16               `json:"max_direct_sessions"`
+	MaxDirectSessions       int                  `json:"max_direct_sessions,omitempty"`
+	Capacity                runtimeCapacity      `json:"capacity,omitempty"`
 	AdmissionTimeoutSeconds uint16               `json:"admission_timeout_seconds"`
 	ShutdownTimeoutSeconds  uint16               `json:"shutdown_timeout_seconds"`
 }
@@ -105,11 +106,19 @@ func decodeConfig(raw []byte) (Config, error) {
 	if err := requireJSONEOF(decoder); err != nil {
 		return Config{}, &ConfigError{Field: "config", Err: err}
 	}
+	if config.MaxDirectSessions == 0 {
+		var fields map[string]json.RawMessage
+		if err := json.Unmarshal(raw, &fields); err != nil {
+			return Config{}, &ConfigError{Field: "config", Err: err}
+		}
+		for name := range fields {
+			if strings.EqualFold(name, "max_direct_sessions") {
+				config.MaxDirectSessions = 512
+			}
+		}
+	}
 	if config.AdmissionTimeoutSeconds == 0 {
 		config.AdmissionTimeoutSeconds = 10
-	}
-	if config.MaxDirectSessions == 0 {
-		config.MaxDirectSessions = 512
 	}
 	if config.ShutdownTimeoutSeconds == 0 {
 		config.ShutdownTimeoutSeconds = 10
@@ -190,8 +199,11 @@ func (config Config) validate() error {
 	if config.MaxInboundStreams < 1 || config.MaxInboundStreams > 128 {
 		return &ConfigError{Field: "max_inbound_streams", Err: errors.New("must be between 1 and 128")}
 	}
-	if config.MaxDirectSessions > 4096 {
-		return &ConfigError{Field: "max_direct_sessions", Err: errors.New("must not exceed 4096")}
+	if config.MaxDirectSessions < 0 || (config.MaxDirectSessions != 0 && config.Capacity.Active.DirectSessions != 0) {
+		return &ConfigError{Field: "max_direct_sessions", Err: errors.New("must be nonnegative and cannot be combined with capacity.active.direct_sessions")}
+	}
+	if uint64(config.Capacity.Admission.NewLegsBurst) > 1<<53-1 || uint64(config.Capacity.Admission.NewLegsPerSecond) > 1<<53-1 {
+		return &ConfigError{Field: "capacity.admission", Err: errors.New("rate and burst must fit exactly in a 53-bit integer")}
 	}
 	if config.AdmissionTimeoutSeconds > 300 {
 		return &ConfigError{Field: "admission_timeout_seconds", Err: errors.New("must not exceed 300")}

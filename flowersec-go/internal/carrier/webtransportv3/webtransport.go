@@ -16,7 +16,6 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
-	"syscall"
 	"time"
 	"unicode/utf8"
 
@@ -299,6 +298,8 @@ type Server struct {
 
 	lifecycleMu sync.Mutex
 	serveCalled bool
+	stopAccept  context.CancelFunc
+	serveDone   chan struct{}
 	closed      bool
 	closeOnce   sync.Once
 	closeErr    error
@@ -347,90 +348,6 @@ func validUpgradeRequest(request *http.Request) bool {
 		request.URL.RawPath == "" && request.URL.RawQuery == ""
 }
 
-type serveStartPacketConn struct {
-	net.PacketConn
-	ready chan struct{}
-	once  sync.Once
-}
-
-func (packetConn *serveStartPacketConn) markReady() {
-	packetConn.once.Do(func() { close(packetConn.ready) })
-}
-
-func (packetConn *serveStartPacketConn) ReadFrom(payload []byte) (int, net.Addr, error) {
-	packetConn.markReady()
-	return packetConn.PacketConn.ReadFrom(payload)
-}
-
-func (packetConn *serveStartPacketConn) WriteTo(payload []byte, address net.Addr) (int, error) {
-	packetConn.markReady()
-	return packetConn.PacketConn.WriteTo(payload, address)
-}
-
-func (packetConn *serveStartPacketConn) LocalAddr() net.Addr {
-	packetConn.markReady()
-	return packetConn.PacketConn.LocalAddr()
-}
-
-type oobServeStartPacketConn struct {
-	*serveStartPacketConn
-	oob        quic.OOBCapablePacketConn
-	connection net.Conn
-}
-
-func (packetConn *oobServeStartPacketConn) Read(payload []byte) (int, error) {
-	packetConn.markReady()
-	return packetConn.connection.Read(payload)
-}
-
-func (packetConn *oobServeStartPacketConn) Write(payload []byte) (int, error) {
-	packetConn.markReady()
-	return packetConn.connection.Write(payload)
-}
-
-func (packetConn *oobServeStartPacketConn) RemoteAddr() net.Addr {
-	packetConn.markReady()
-	return packetConn.connection.RemoteAddr()
-}
-
-func (packetConn *oobServeStartPacketConn) SyscallConn() (syscall.RawConn, error) {
-	packetConn.markReady()
-	return packetConn.oob.SyscallConn()
-}
-
-func (packetConn *oobServeStartPacketConn) SetReadBuffer(bytes int) error {
-	packetConn.markReady()
-	return packetConn.oob.SetReadBuffer(bytes)
-}
-
-func (packetConn *oobServeStartPacketConn) SetWriteBuffer(bytes int) error {
-	packetConn.markReady()
-	if tunable, ok := packetConn.PacketConn.(interface{ SetWriteBuffer(int) error }); ok {
-		return tunable.SetWriteBuffer(bytes)
-	}
-	return errors.New("packet connection does not support send-buffer tuning")
-}
-
-func (packetConn *oobServeStartPacketConn) ReadMsgUDP(payload, oob []byte) (int, int, int, *net.UDPAddr, error) {
-	packetConn.markReady()
-	return packetConn.oob.ReadMsgUDP(payload, oob)
-}
-
-func (packetConn *oobServeStartPacketConn) WriteMsgUDP(payload, oob []byte, address *net.UDPAddr) (int, int, error) {
-	packetConn.markReady()
-	return packetConn.oob.WriteMsgUDP(payload, oob, address)
-}
-
-func trackServeStart(packetConn net.PacketConn) (net.PacketConn, <-chan struct{}) {
-	tracked := &serveStartPacketConn{PacketConn: packetConn, ready: make(chan struct{})}
-	oob, hasOOB := packetConn.(quic.OOBCapablePacketConn)
-	connection, hasConnection := packetConn.(net.Conn)
-	if hasOOB && hasConnection {
-		return &oobServeStartPacketConn{serveStartPacketConn: tracked, oob: oob, connection: connection}, tracked.ready
-	}
-	return tracked, tracked.ready
-}
-
 func (server *Server) Serve(packetConn net.PacketConn) error {
 	if server == nil || server.inner == nil || packetConn == nil {
 		return ErrInvalidSession
@@ -441,19 +358,33 @@ func (server *Server) Serve(packetConn net.PacketConn) error {
 		return ErrInvalidSession
 	}
 	server.serveCalled = true
-	tracked, ready := trackServeStart(packetConn)
-	result := make(chan error, 1)
-	go func() { result <- server.inner.Serve(tracked) }()
-	select {
-	case <-ready:
-		// webtransport-go touches the PacketConn only after registering Serve in
-		// its internal refCount. Releasing Close after this point prevents Add
-		// from racing with Wait while preserving the optimized UDP interface.
+	transport := &quic.Transport{Conn: packetConn, ConnectionIDLength: quicbase.ConnectionIDLength}
+	listener, err := transport.ListenEarly(server.inner.H3.TLSConfig, server.inner.H3.QUICConfig)
+	if err != nil {
 		server.lifecycleMu.Unlock()
-		return <-result
-	case err := <-result:
-		server.lifecycleMu.Unlock()
+		_ = transport.Close()
 		return err
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	server.stopAccept = cancel
+	server.serveDone = make(chan struct{})
+	server.lifecycleMu.Unlock()
+	var workers sync.WaitGroup
+	defer close(server.serveDone)
+	defer workers.Wait()
+	defer transport.Close()
+	defer listener.Close()
+	defer cancel()
+	for {
+		connection, err := listener.Accept(ctx)
+		if err != nil {
+			return err
+		}
+		workers.Go(func() {
+			if err := server.inner.ServeQUICConn(connection); err != nil {
+				_ = connection.CloseWithError(0, "")
+			}
+		})
 	}
 }
 
@@ -465,7 +396,14 @@ func (server *Server) Close() error {
 		server.lifecycleMu.Lock()
 		server.closed = true
 		server.closeErr = server.inner.Close()
+		if server.stopAccept != nil {
+			server.stopAccept()
+		}
+		done := server.serveDone
 		server.lifecycleMu.Unlock()
+		if done != nil {
+			<-done
+		}
 	})
 	return server.closeErr
 }

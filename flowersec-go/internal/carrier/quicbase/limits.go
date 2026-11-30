@@ -11,6 +11,8 @@ import (
 
 const MinimumInitialPacketSize uint16 = 1200
 
+const ConnectionIDLength = 12
+
 const (
 	maxStreamReceiveWindow     = 6 << 20
 	maxConnectionReceiveWindow = 16 << 20

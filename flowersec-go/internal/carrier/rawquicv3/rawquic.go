@@ -26,7 +26,7 @@ const (
 	streamResetCode        quic.StreamErrorCode      = 0xf502
 	closeCode              quic.ApplicationErrorCode = 0xf500
 	maxQUICApplicationCode                           = 1<<62 - 1
-	connectionIDLength                               = 8
+	connectionIDLength                               = quicbase.ConnectionIDLength
 )
 
 var (

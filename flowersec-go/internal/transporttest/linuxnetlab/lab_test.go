@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -16,12 +18,36 @@ type recordingRunner struct {
 	failAt    int
 	failFrom  int
 	ifindexes int
+	paths     map[string]bool
+}
+
+func (runner *recordingRunner) lstat(path string) (os.FileInfo, error) {
+	if runner.paths[path] {
+		return nil, nil
+	}
+	return nil, os.ErrNotExist
 }
 
 func (runner *recordingRunner) Run(_ context.Context, name string, args ...string) error {
 	runner.commands = append(runner.commands, fmt.Sprintf("%s %v", name, args))
 	if runner.failAt > 0 && len(runner.commands) == runner.failAt || runner.failFrom > 0 && len(runner.commands) >= runner.failFrom {
 		return errors.New("injected command failure")
+	}
+	if runner.paths == nil {
+		runner.paths = make(map[string]bool)
+	}
+	switch {
+	case name == "ip" && len(args) == 3 && args[0] == "netns":
+		path := filepath.Join("/var/run/netns", args[2])
+		if args[1] == "add" {
+			runner.paths[path] = true
+		} else if args[1] == "del" {
+			delete(runner.paths, path)
+		}
+	case name == "mkdir" && len(args) == 1:
+		runner.paths[args[0]] = true
+	case name == "rmdir" && len(args) == 1:
+		delete(runner.paths, args[0])
 	}
 	return nil
 }

@@ -327,6 +327,12 @@ func (lab *Lab) Close(ctx context.Context) error {
 }
 
 func (lab *Lab) verifyRemoved() error {
+	lstat := os.Lstat
+	if filesystem, ok := lab.runner.(interface {
+		lstat(string) (os.FileInfo, error)
+	}); ok {
+		lstat = filesystem.lstat
+	}
 	paths := []string{
 		filepath.Join("/var/run/netns", lab.config.ClientNamespace),
 		filepath.Join("/var/run/netns", lab.config.ServerNamespace),
@@ -336,7 +342,7 @@ func (lab *Lab) verifyRemoved() error {
 		paths = append(paths, filepath.Join("/var/run/netns", lab.config.RouterNamespace))
 	}
 	for _, path := range paths {
-		if _, err := os.Lstat(path); err == nil {
+		if _, err := lstat(path); err == nil {
 			return fmt.Errorf("linux netlab resource remains after cleanup: %s", path)
 		} else if !errors.Is(err, os.ErrNotExist) {
 			return fmt.Errorf("verify linux netlab cleanup %s: %w", path, err)

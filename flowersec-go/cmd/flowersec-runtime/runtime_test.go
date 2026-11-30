@@ -22,6 +22,7 @@ import (
 
 	flowersec "github.com/floegence/flowersec/flowersec-go/v7"
 	flowercontrol "github.com/floegence/flowersec/flowersec-go/v7/controlplane"
+	"github.com/floegence/flowersec/flowersec-go/v7/internal/admissionv3"
 	admissionws "github.com/floegence/flowersec/flowersec-go/v7/internal/admissionv3/websocket"
 	"github.com/floegence/flowersec/flowersec-go/v7/internal/artifactv3"
 	"github.com/floegence/flowersec/flowersec-go/v7/internal/carrier"
@@ -78,7 +79,7 @@ func TestWSSDirectListenerTerminatesTransportAndBridgesAuthorizedTCP(t *testing.
 			AdmissionTimeoutSeconds: 10,
 		},
 		authorizer: provider, reasons: runtimeReasons(), wsResources: resources,
-		directSlots: make(chan struct{}, 4), logger: log.New(io.Discard, "", 0),
+		direct: admissionv3.NewDirectCapacity(4, 4), logger: log.New(io.Discard, "", 0),
 	}
 	baseContext, cancel := context.WithCancel(context.Background())
 	defer cancel()

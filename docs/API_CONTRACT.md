@@ -1,5 +1,7 @@
 # Flowersec 7 Public API Contract
 
+`flowersec.NewRotatingConnectionController(...)` accepts a refreshable artifact source and `flowersec.SessionRotationOptions`. Start it and wait for the initial session. At the start of each operation call `flowersec.ConnectionController.AcquireSession(...)`. Hold the returned release function until the response body, upgrade or bidirectional stream finishes. The operation stays on its acquired session through a generation change. A single scheduler opens the successor using a fresh authorization for the same relationship. `Ready` can confirm application readiness before publishing the successor. `Drain` joins remote work after the last local release. A tunnel deployment must supply both callbacks and a freshly issued rendezvous group for both legs. Both callbacks must honor cancellation. `MinimumRemaining` defaults to 4,096, `SetupBudget` to ten seconds, and a zero `DrainTimeout` permits natural completion. A finite drain deadline closes the old session and delivers its real outcome to its owners.
+
 Flowersec exposes opaque artifacts, carrier-neutral one-shot connection functions, sessions, RPC, byte streams, and an optional `ConnectionController` for long-lived connections. Applications cannot inspect candidates, selected carriers, Yamux, QUIC handles, wire frames, credentials, keys, endpoint identities, logical stream IDs, or spend ledgers.
 
 The source tree defines the Flowersec 7 SDK contract over Transport v5. The
@@ -241,6 +243,8 @@ The Go-only server import `github.com/floegence/flowersec/flowersec-go/v7/contro
 ### Go application acceptor
 
 Applications that own direct server sessions use `flowersec.NewAcceptor(...)`. Its listeners are direct-only and its handler resolver and `OnSession` callback are never invoked by a relay. `flowersec.NewTunnelRuntime(...)` is the separate untrusted relay boundary: it accepts only tunnel listeners, authorizes pairing claims, and forwards opaque carrier streams through the built-in bounded bridge. It exposes no `Session`, `AcceptedSession`, RPC router, or handler registration.
+
+`flowersec.NewAcceptorWithCapacity(...)` takes `flowersec.DirectCapacityOptions`. `MaxSessions` is an optional host-sized quota covering reservations through session cleanup. `MaxHandshakes` bounds setup work until session establishment and defaults to 1,024. `flowersec.NewTunnelRuntimeWithCapacity(...)` takes `flowersec.TunnelCapacityOptions`. `MaxActivePairs` counts pairs, `MaxPendingLegs` counts waiting legs, and `MaxAdmissions` bounds admission work. Zero active quota allows the online population to grow with demand. Zero pending or admission budget selects 1,024. Set any overlapping quota on the capacity options alone. Legacy constructors retain their existing defaults.
 
 The root Go proxy server is an application protocol owner. `flowersec.NewProxyServer(...)` validates a fixed upstream and
 resource/header policy; `flowersec.ProxyServer.RegisterStreamHandlers(...)` installs the HTTP

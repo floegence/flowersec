@@ -1,20 +1,20 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:635cf185-69d9-540e-837a-c3a6f181727f",
+  "serialNumber": "urn:uuid:d560014f-130c-5b5e-8baf-2906e55aeee9",
   "version": 1,
   "metadata": {
     "component": {
       "type": "library",
       "name": "@floegence/flowersec-node-native-linux-x64-gnu",
-      "version": "7.4.0",
-      "purl": "pkg:npm/%40floegence/flowersec-node-native-linux-x64-gnu@7.4.0",
-      "bom-ref": "pkg:npm/%40floegence/flowersec-node-native-linux-x64-gnu@7.4.0"
+      "version": "7.5.0",
+      "purl": "pkg:npm/%40floegence/flowersec-node-native-linux-x64-gnu@7.5.0",
+      "bom-ref": "pkg:npm/%40floegence/flowersec-node-native-linux-x64-gnu@7.5.0"
     },
     "properties": [
       {
         "name": "flowersec:source-inventory-sha256",
-        "value": "b244664327f1043c95a068c3467e353975ac7a5cc9270f2478d174c3040451a1"
+        "value": "080b7c525c3ed88d59b3849aa39e0e97d8207d0396ae05dd220f2f2b2c333308"
       }
     ]
   },
@@ -4318,7 +4318,7 @@
   ],
   "dependencies": [
     {
-      "ref": "pkg:npm/%40floegence/flowersec-node-native-linux-x64-gnu@7.4.0",
+      "ref": "pkg:npm/%40floegence/flowersec-node-native-linux-x64-gnu@7.5.0",
       "dependsOn": [
         "pkg:cargo/bytes@1.12.1",
         "pkg:cargo/http@1.5.0",

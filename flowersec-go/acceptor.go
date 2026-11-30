@@ -76,19 +76,39 @@ type Acceptor struct {
 	ingresses   map[carrier.Kind]string
 	options     AcceptorOptions
 	resources   carrierws.ResourcePolicy
-	directSlots chan struct{}
+	directSlots *admissionv3.DirectCapacity
 	listeners   []registeredAcceptorListener
 }
 
 func NewAcceptor(options AcceptorOptions) (*Acceptor, error) {
+	limit := int(options.MaxDirectSessions)
+	if limit == 0 {
+		limit = 512
+	}
+	return newAcceptor(options, limit, limit)
+}
+
+type DirectCapacityOptions struct {
+	MaxSessions   int
+	MaxHandshakes int
+}
+
+func NewAcceptorWithCapacity(options AcceptorOptions, capacity DirectCapacityOptions) (*Acceptor, error) {
+	if options.MaxDirectSessions != 0 || capacity.MaxSessions < 0 || capacity.MaxHandshakes < 0 {
+		return nil, ErrInvalidAcceptor
+	}
+	if capacity.MaxHandshakes == 0 {
+		capacity.MaxHandshakes = 1024
+	}
+	return newAcceptor(options, capacity.MaxSessions, capacity.MaxHandshakes)
+}
+
+func newAcceptor(options AcceptorOptions, sessions, handshakes int) (*Acceptor, error) {
 	if options.Authorize == nil || options.Release == nil || options.OnSession == nil || (options.CheckOrigin != nil && len(options.AllowedOrigins) > 0) || !internalrpc.FrameLimits(options.RPCFrameLimits).Valid() || options.MaxConcurrentRPCRequests < 0 {
 		return nil, ErrInvalidAcceptor
 	}
 	if options.MaxInboundStreams == 0 {
 		options.MaxInboundStreams = 32
-	}
-	if options.MaxDirectSessions == 0 {
-		options.MaxDirectSessions = 512
 	}
 	resources, err := carrierws.BindSessionResourcePolicy(carrierws.DefaultResourcePolicy(), options.MaxInboundStreams)
 	if err != nil {
@@ -119,7 +139,7 @@ func NewAcceptor(options AcceptorOptions) (*Acceptor, error) {
 	if len(ingresses) != len(options.IngressEndpoints) {
 		return nil, ErrInvalidAcceptor
 	}
-	acceptor := &Acceptor{options: options, resources: resources, directSlots: make(chan struct{}, options.MaxDirectSessions), listeners: listeners, ingresses: ingresses}
+	acceptor := &Acceptor{options: options, resources: resources, directSlots: admissionv3.NewDirectCapacity(sessions, handshakes), listeners: listeners, ingresses: ingresses}
 	return acceptor, nil
 }
 
@@ -156,7 +176,8 @@ func (acceptor *Acceptor) Serve(ctx context.Context) error {
 			_ = current.CloseWithError(carrier.ApplicationError{Code: 6, Reason: "acceptor closed"})
 			return context.Canceled
 		}
-		if !acceptor.acquireDirect() {
+		finishHandshake, finishSession, ok := acceptor.directSlots.Acquire()
+		if !ok {
 			sessionMu.Unlock()
 			return current.CloseWithError(carrier.ApplicationError{Code: 7, Reason: "capacity"})
 		}
@@ -164,7 +185,8 @@ func (acceptor *Acceptor) Serve(ctx context.Context) error {
 		sessionMu.Unlock()
 		go func() {
 			defer sessionWait.Done()
-			_ = acceptor.serveNativeCarrier(sessionCtx, current)
+			defer finishSession()
+			_ = acceptor.serveNativeCarrier(sessionCtx, current, finishHandshake)
 		}()
 		return nil
 	}
@@ -208,9 +230,9 @@ func (acceptor *Acceptor) Serve(ctx context.Context) error {
 	return result
 }
 
-func (acceptor *Acceptor) serveNativeCarrier(ctx context.Context, native carrier.Session) error {
-	direct := &acceptedDirect{acceptor: acceptor}
-	defer direct.finish(ctx)
+func (acceptor *Acceptor) serveNativeCarrier(ctx context.Context, native carrier.Session, finishHandshake func()) error {
+	direct := &acceptedDirect{acceptor: acceptor, finishHandshake: finishHandshake}
+	defer direct.release(ctx)
 	if native == nil {
 		return ErrInvalidAcceptor
 	}
@@ -412,11 +434,12 @@ func (acceptor *Acceptor) handleDirectWithAdmission(
 		http.Error(writer, "request rejected", http.StatusForbidden)
 		return
 	}
-	if !acceptor.acquireDirect() {
+	finishHandshake, finishSession, ok := acceptor.directSlots.Acquire()
+	if !ok {
 		http.Error(writer, "admission busy", http.StatusServiceUnavailable)
 		return
 	}
-	defer func() { <-acceptor.directSlots }()
+	defer finishSession()
 	if bind != nil {
 		admission, stop := context.WithDeadline(request.Context(), deadline)
 		bound, release, err := bind(admission, request.Clone(request.Context()))
@@ -439,7 +462,7 @@ func (acceptor *Acceptor) handleDirectWithAdmission(
 		defer cancel()
 		request = request.WithContext(lifetime)
 	}
-	direct := &acceptedDirect{acceptor: acceptor}
+	direct := &acceptedDirect{acceptor: acceptor, finishHandshake: finishHandshake}
 	defer direct.release(request.Context())
 	ctx, cancel := context.WithDeadline(request.Context(), deadline)
 	defer cancel()
@@ -504,12 +527,13 @@ func acceptedHandlerSnapshot(handlers *SessionHandlers) (*internalrpc.Router, fu
 }
 
 type acceptedDirect struct {
-	acceptor      *Acceptor
-	workers       sync.WaitGroup
-	leaseID       string
-	contract      artifactv3.SessionContract
-	router        *internalrpc.Router
-	serveHandlers func(context.Context, session.Session) error
+	finishHandshake func()
+	acceptor        *Acceptor
+	workers         sync.WaitGroup
+	leaseID         string
+	contract        artifactv3.SessionContract
+	router          *internalrpc.Router
+	serveHandlers   func(context.Context, session.Session) error
 }
 
 func (direct *acceptedDirect) serve(ctx, establishCtx context.Context, transport carrier.Session, binding [32]byte) error {
@@ -518,6 +542,7 @@ func (direct *acceptedDirect) serve(ctx, establishCtx context.Context, transport
 		_ = transport.CloseWithErrorContext(establishCtx, carrier.ApplicationError{Code: 6, Reason: "session establishment failed"})
 		return err
 	}
+	direct.finishHandshake()
 	callbackCtx, cancel := context.WithCancelCause(ctx)
 	if err = context.Cause(callbackCtx); err == nil {
 		results := make(chan error, 2)
@@ -679,19 +704,6 @@ func (acceptor *Acceptor) establishAcceptedSession(ctx context.Context, carrierS
 	config.RPCServerOptions.FrameLimits = internalrpc.FrameLimits(acceptor.options.RPCFrameLimits)
 	config.RPCServerOptions.MaxConcurrentRequests = acceptor.options.MaxConcurrentRPCRequests
 	return session.Establish(ctx, carrierSession, config)
-}
-
-func (acceptor *Acceptor) acquireDirect() bool {
-	select {
-	case acceptor.directSlots <- struct{}{}:
-		return true
-	default:
-		return false
-	}
-}
-func (direct *acceptedDirect) finish(ctx context.Context) {
-	defer func() { <-direct.acceptor.directSlots }()
-	direct.release(ctx)
 }
 
 func (direct *acceptedDirect) release(ctx context.Context) {

@@ -395,9 +395,29 @@ impl Acceptor {
         max_sessions: NonZeroUsize,
         cancellation: CancellationToken,
     ) -> Result<(), AcceptError> {
+        self.serve_with_capacity(authorizer, Some(max_sessions), None, cancellation)
+            .await
+    }
+
+    pub async fn serve_with_capacity(
+        self,
+        authorizer: Arc<dyn DirectAuthorizer>,
+        max_sessions: Option<NonZeroUsize>,
+        max_handshakes: Option<NonZeroUsize>,
+        cancellation: CancellationToken,
+    ) -> Result<(), AcceptError> {
+        let handshakes = max_handshakes.map(NonZeroUsize::get).unwrap_or_else(|| {
+            max_sessions
+                .map(NonZeroUsize::get)
+                .unwrap_or(1024)
+                .min(tokio::sync::Semaphore::MAX_PERMITS)
+        });
+        if handshakes > tokio::sync::Semaphore::MAX_PERMITS {
+            return Err(error(AcceptErrorCode::InvalidInput));
+        }
         let shutdown = cancellation.child_token();
         let _cancel_on_drop = shutdown.clone().drop_guard();
-        tokio::spawn(self.run_listener(authorizer, max_sessions, shutdown))
+        tokio::spawn(self.run_listener(authorizer, max_sessions, handshakes, shutdown))
             .await
             .map_err(|_| error(AcceptErrorCode::Closed))?
     }
@@ -405,11 +425,13 @@ impl Acceptor {
     async fn run_listener(
         self,
         authorizer: Arc<dyn DirectAuthorizer>,
-        max_sessions: NonZeroUsize,
+        max_sessions: Option<NonZeroUsize>,
+        max_handshakes: usize,
         shutdown: CancellationToken,
     ) -> Result<(), AcceptError> {
         let this = Arc::new(self);
         let mut workers = tokio::task::JoinSet::new();
+        let handshakes = Arc::new(tokio::sync::Semaphore::new(max_handshakes));
         let result = 'listen: loop {
             let next = this.listener.accept();
             tokio::pin!(next);
@@ -425,10 +447,14 @@ impl Acceptor {
                     },
                 }
             };
-            if workers.len() >= max_sessions.get() {
+            if max_sessions.is_some_and(|limit| workers.len() >= limit.get()) {
                 carrier.abort();
                 continue;
             }
+            let Ok(permit) = handshakes.clone().try_acquire_owned() else {
+                carrier.abort();
+                continue;
+            };
             let this = this.clone();
             let authorizer = authorizer.clone();
             let shutdown = shutdown.clone();
@@ -447,6 +473,7 @@ impl Acceptor {
                     let _ = cleanup.await;
                     return;
                 };
+                drop(permit);
                 let application = async {
                     tokio::select! {
                         _ = shutdown.cancelled() => {},

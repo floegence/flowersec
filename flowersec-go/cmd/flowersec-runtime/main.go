@@ -30,6 +30,7 @@ func run(args []string) error {
 	flags.SetOutput(os.Stderr)
 	configPath := flags.String("config", "", "path to the runtime JSON configuration")
 	showVersion := flags.Bool("version", false, "print build version")
+	checkCapacity := flags.Bool("check-capacity", false, "print effective server capacity without opening listeners")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
@@ -42,6 +43,17 @@ func run(args []string) error {
 	}
 	if *configPath == "" {
 		return &ConfigError{Field: "config", Err: errors.New("-config is required")}
+	}
+	if *checkCapacity {
+		raw, err := readConfig(*configPath)
+		if err != nil {
+			return err
+		}
+		config, err := decodeConfig(raw)
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(os.Stdout).Encode(config.capacityReport())
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

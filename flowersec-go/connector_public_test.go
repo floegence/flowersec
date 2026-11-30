@@ -312,11 +312,14 @@ func TestRPCErrorPublicSnapshotPreservesApplicationSemantics(t *testing.T) {
 
 func TestConnectorRejectsInvalidCarrierNeutralOptions(t *testing.T) {
 	artifact := parseFixtureArtifact(t)
-	lease, err := flowersec.NewArtifactLease(artifact, func(context.Context) error { return nil })
-	if err != nil {
-		t.Fatal(err)
+	freshLease := func() flowersec.ArtifactLease {
+		lease, err := flowersec.NewArtifactLease(artifact, func(context.Context) error { return nil })
+		if err != nil {
+			t.Fatal(err)
+		}
+		return lease
 	}
-	if _, err := flowersec.Connect(context.Background(), lease, flowersec.ConnectorOptions{
+	if _, err := flowersec.Connect(context.Background(), freshLease(), flowersec.ConnectorOptions{
 		TrustRoots: x509.NewCertPool(),
 	}); err == nil {
 		t.Fatal("Connect error = nil, want invalid options")
@@ -353,13 +356,13 @@ func TestConnectorRejectsInvalidCarrierNeutralOptions(t *testing.T) {
 		"https://client.example?query",
 		"https://client.example#fragment",
 	} {
-		if _, err := flowersec.Connect(context.Background(), lease, flowersec.ConnectorOptions{
+		if _, err := flowersec.Connect(context.Background(), freshLease(), flowersec.ConnectorOptions{
 			TrustRoots: fixtureTrustRoots(t), Origin: origin,
 		}); !errors.Is(err, flowersec.ErrInvalidConnectorOptions) {
 			t.Fatalf("Connect origin %q error = %v, want invalid options", origin, err)
 		}
 	}
-	if _, err := flowersec.Connect(context.Background(), lease, flowersec.ConnectorOptions{
+	if _, err := flowersec.Connect(context.Background(), freshLease(), flowersec.ConnectorOptions{
 		TrustRoots: fixtureTrustRoots(t), Origin: "https://client.example", RPCHandlers: &flowersec.RPCHandlers{},
 	}); !errors.Is(err, flowersec.ErrInvalidConnectorOptions) {
 		t.Fatalf("Connect zero handlers error = %v, want invalid options", err)

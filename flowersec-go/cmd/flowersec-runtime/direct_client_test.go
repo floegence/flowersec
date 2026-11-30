@@ -26,6 +26,7 @@ import (
 
 	flowersec "github.com/floegence/flowersec/flowersec-go/v7"
 	"github.com/floegence/flowersec/flowersec-go/v7/controlplane"
+	"github.com/floegence/flowersec/flowersec-go/v7/internal/admissionv3"
 	carrierws "github.com/floegence/flowersec/flowersec-go/v7/internal/carrier/websocketv3"
 )
 
@@ -72,6 +73,47 @@ func directTestConfig(t *testing.T, issued controlplane.IssuedArtifact) directCl
 	return directClientConfig{Role: "direct-client", SpendDirectory: t.TempDir(), Ingress: []directClientIngressSpec{{
 		Address: directClientAddress(t), ArtifactFile: path, Origin: "https://app.example", Kind: "application.tcp", Metadata: map[string]any{"service": "reports"}, Slots: 2, TimeoutMS: 15000, ConnectTimeoutMS: 3000,
 	}}}
+}
+
+func TestDirectClientSocketIssuesFreshPrivateCredential(t *testing.T) {
+	issued := directTestArtifact(t, "wss://127.0.0.1:443"+flowersec.WebSocketDirectPath)
+	config := directTestConfig(t, issued)
+	directory, err := os.MkdirTemp("", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := os.Remove(directory); err != nil {
+			t.Error(err)
+		}
+	})
+	config.Ingress[0].ArtifactSocket = filepath.Join(directory, "s")
+	if _, err := listenDirectClient(directTestJSON(t, config)); err == nil {
+		t.Fatal("ambiguous artifact source")
+	}
+	config.Ingress[0].ArtifactFile = ""
+	listener, err := net.Listen("unix", config.Ingress[0].ArtifactSocket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	go func() {
+		connection, err := listener.Accept()
+		if err == nil {
+			defer connection.Close()
+			_, _ = connection.Write(issued.ArtifactJSON())
+		}
+	}()
+	client, err := listenDirectClient(directTestJSON(t, config))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.close()
+	source := socketArtifactSource{config.Ingress[0].ArtifactSocket, client.spends, time.Second}
+	_, failure := source.Acquire(t.Context())
+	if failure != nil {
+		t.Fatalf("socket artifact delivery: %v", failure)
+	}
 }
 
 func directTestJSON(t *testing.T, config directClientConfig) []byte {
@@ -318,7 +360,7 @@ func TestDirectClientConcurrentSpendAndServerAuthorization(t *testing.T) {
 				t.Fatal(err)
 			}
 			runtime := &runtimeServer{config: Config{AllowedOrigins: []string{"https://app.example"}, AdmissionTimeoutSeconds: 3, MaxInboundStreams: 32},
-				authorizer: &httpAuthorizationProvider{url: authority.URL + "/authorize", releaseURL: authority.URL + "/release", client: authority.Client()}, reasons: runtimeReasons(), wsResources: resources, directSlots: make(chan struct{}, 2), logger: log.New(io.Discard, "", 0)}
+				authorizer: &httpAuthorizationProvider{url: authority.URL + "/authorize", releaseURL: authority.URL + "/release", client: authority.Client()}, reasons: runtimeReasons(), wsResources: resources, direct: admissionv3.NewDirectCapacity(2, 2), logger: log.New(io.Discard, "", 0)}
 			serverCtx, cancelServer := context.WithCancel(t.Context())
 			server.Config.Handler = runtime.webSocketHandler(serverCtx)
 			server.TLS = &tls.Config{MinVersion: tls.VersionTLS13}

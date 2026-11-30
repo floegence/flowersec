@@ -453,6 +453,13 @@ pub struct TunnelRuntimeOptions {
     pub max_active_pairs: usize,
 }
 
+impl TunnelRuntimeOptions {
+    pub fn with_active_pair_quota(mut self, quota: Option<std::num::NonZeroUsize>) -> Self {
+        self.max_active_pairs = quota.map_or(usize::MAX, std::num::NonZeroUsize::get);
+        self
+    }
+}
+
 impl Clone for TunnelRuntimeOptions {
     fn clone(&self) -> Self {
         Self {

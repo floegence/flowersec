@@ -80,13 +80,22 @@ public final class WebSocketRelay: Sendable {
     self.ports = ports; self.servers = servers; self.children = children
   }
 
-  public static func listen(ingresses: [WebSocketRelayIngress], maxConnections: Int = 4096,
-                            maxPendingLegs: Int = 1024, maxActivePairs: Int = 1024,
+  public static func listen(ingresses: [WebSocketRelayIngress], maxConnections: Int = .max,
+                            maxPendingLegs: Int = 1024, maxActivePairs: Int = .max,
                             admissionTimeout: Duration = .seconds(10), pairTimeout: Duration = .seconds(10),
                             authorize: @escaping Authorize) async throws -> WebSocketRelay {
-    guard !ingresses.isEmpty, maxConnections >= 2, maxPendingLegs > 0, maxActivePairs > 0,
+    try await listen(ingresses: ingresses, maxConnections: maxConnections, maxPendingLegs: maxPendingLegs,
+                     maxActivePairs: maxActivePairs, maxAdmissions: 1024, admissionTimeout: admissionTimeout,
+                     pairTimeout: pairTimeout, authorize: authorize)
+  }
+
+  public static func listen(ingresses: [WebSocketRelayIngress], maxConnections: Int = .max,
+                            maxPendingLegs: Int = 1024, maxActivePairs: Int = .max, maxAdmissions: Int,
+                            admissionTimeout: Duration = .seconds(10), pairTimeout: Duration = .seconds(10),
+                            authorize: @escaping Authorize) async throws -> WebSocketRelay {
+    guard !ingresses.isEmpty, maxConnections >= 2, maxPendingLegs > 0, maxActivePairs > 0, maxAdmissions > 0,
           pairTimeout > .zero, pairTimeout <= .seconds(3600) else { throw ConnectError.invalidOptions }
-    let children = DirectChildrenV3(maximum: maxConnections)
+    let children = DirectChildrenV3(maximum: maxConnections, maximumAdmissions: maxAdmissions)
     let pairs = WebSocketRelayPairs(maxPending: maxPendingLegs, maxActive: maxActivePairs, timeout: pairTimeout)
     var servers: [any Channel] = [], ports: [Int] = []
     do {
@@ -143,6 +152,7 @@ public final class WebSocketRelay: Sendable {
       try participant.checkAdmission()
       lease = try await grant.consume()
       let registered = try await pairs.join(participant)
+      leg.admitted()
       group = registered
       await withTaskCancellationHandler {
         try? await registered.done.futureResult.get()
