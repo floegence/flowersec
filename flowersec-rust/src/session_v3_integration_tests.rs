@@ -2219,6 +2219,35 @@ async fn bidirectional_open_data_fin_and_consecutive_rekey() {
 }
 
 #[tokio::test]
+async fn write_all_delivers_every_record_before_fin() {
+    let (client, server) = establish_pair().await;
+    let (outgoing, incoming) = tokio::join!(
+        client.open_stream("upload", StreamMetadata::empty()),
+        server.accept_stream()
+    );
+    let outgoing = outgoing.unwrap();
+    let incoming = incoming.unwrap();
+    let payload = Bytes::from((0..65_537).map(|index| index as u8).collect::<Vec<_>>());
+    let (_, received) = tokio::join!(
+        async {
+            outgoing.write_all(Bytes::new()).await.unwrap();
+            outgoing.write_all(payload.clone()).await.unwrap();
+            outgoing.close_write().await.unwrap();
+        },
+        async {
+            let mut received = Vec::new();
+            while let Some(chunk) = incoming.stream().read().await.unwrap() {
+                received.extend_from_slice(&chunk);
+            }
+            received
+        }
+    );
+    assert_eq!(received, payload.as_ref());
+    client.close().await.unwrap();
+    server.close().await.unwrap();
+}
+
+#[tokio::test]
 async fn rekey_after_peer_fin_preserves_response_and_session() {
     let (client, server) = establish_pair().await;
     let (opened, incoming) = tokio::join!(

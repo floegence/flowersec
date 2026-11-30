@@ -87,9 +87,9 @@ Os quatro SDKs compartilham o mesmo modelo de sessão. O suporte varia quando um
 | Handlers de fluxo do aplicativo | Sim | Sim | Sim | Sim |
 | Recuperação de conexões persistentes | Sim | Sim | Sim | Sim |
 | Mensagens não confiáveis negociadas | Sim | Sim | Não | Sim |
-| Handlers RPC do cliente | Sim | Sim | Não | Sim |
+| Handlers RPC do cliente | Sim | Sim | [RPCHandlers (WSS)](flowersec-swift/README.md#handler-availability) | Sim |
 | Aceitação de sessões no servidor | Sim | Sim | Sim | Sim |
-| Handlers de sessões do servidor | Sim | Sim | Não | Sim |
+| Handlers de sessões do servidor | Sim | Sim | [RPCHandlers / StreamHandlers (WSS)](flowersec-swift/README.md#handler-availability) | Sim |
 | Emissão e autorização do plano de controle | Sim | Não | Não | Não |
 | Admissão direta e por túnel | Sim | Sim | Sim | Sim |
 | ProxyServer HTTP e WebSocket | Sim | Sim | Não | Sim |

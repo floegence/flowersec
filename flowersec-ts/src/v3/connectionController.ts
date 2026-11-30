@@ -17,6 +17,7 @@ import {
 } from "./artifactLease.js";
 import { canonicalizeJCSV3, type JCSValue } from "./jcs.js";
 import { SDK_DEFAULTS } from "../defaults.js";
+import { SessionError, type SessionErrorCode } from "../public/contract.js";
 import {
   ControllerCycleStateV3,
   ControllerRetryWaitV3,
@@ -94,6 +95,21 @@ export type ConnectionControllerFailureV3 = Readonly<{
   code: string;
 }>;
 
+type ProjectedFailure = Pick<ConnectErrorV3, "retryDisposition"> & { code: ConnectErrorV3["code"] | SessionErrorCode };
+
+function projectSessionFailure(error: Error): ProjectedFailure {
+  if (error instanceof SessionError) {
+    switch (error.code) {
+      case "closed": case "going_away": case "timeout": case "resource_exhausted":
+      case "stream_reset": case "rekey_failed": case "liveness_failed":
+        return { code: error.code, retryDisposition: { kind: "retryable" } };
+      case "canceled": case "operation_failed": case "stream_rejected": case "request_id_exhausted":
+        return { code: error.code, retryDisposition: { kind: "terminal" } };
+    }
+  }
+  return new ConnectErrorV3("connection_failed", { kind: "terminal" });
+}
+
 export type ConnectionControllerSnapshotV3<Session extends ManagedSessionV3 = ManagedSessionV3> = Readonly<{
   state: ConnectionControllerStateV3;
   attempt: number;
@@ -148,7 +164,7 @@ export type ConnectionControllerOptionsV3 = Readonly<{
   clock?: ControllerClockV3;
   nowUnixSeconds?: () => number;
   capabilitySnapshot(): RuntimeCapabilityDescriptorV3;
-  projectSessionFailure?: (error: Error) => ConnectErrorV3;
+  projectSessionFailure?: (error: Error) => ProjectedFailure;
 }>;
 
 export class ConnectionControllerV3Error extends Error {
@@ -183,7 +199,7 @@ export class ConnectionControllerV3<Session extends ManagedSessionV3 = ManagedSe
   readonly #nowUnixSeconds: () => number;
   readonly #retry: ControllerRetryWaitV3;
   readonly #capabilitySnapshot: () => RuntimeCapabilityDescriptorV3;
-  readonly #projectSessionFailure: (error: Error) => ConnectErrorV3;
+  readonly #projectSessionFailure: (error: Error) => ProjectedFailure;
   readonly #lifetime = new AbortController();
   readonly #rotation: RotationDriver<Session> | undefined;
   #retrying = false;
@@ -224,8 +240,7 @@ export class ConnectionControllerV3<Session extends ManagedSessionV3 = ManagedSe
       throw new TypeError("Flowersec v5 capability snapshot factory is required");
     }
     this.#capabilitySnapshot = options.capabilitySnapshot;
-    this.#projectSessionFailure = options.projectSessionFailure ?? (() =>
-      new ConnectErrorV3("connection_failed", { kind: "terminal" }));
+    this.#projectSessionFailure = options.projectSessionFailure ?? projectSessionFailure;
   }
 
   get state(): ConnectionControllerStateV3 { return this.#state; }
@@ -545,7 +560,7 @@ export class ConnectionControllerV3<Session extends ManagedSessionV3 = ManagedSe
         this.#connectedAttempt = 0;
         await closeManagedSessionV3(result.session);
         this.#cycle = new ControllerCycleStateV3(this.#maximumAttempts);
-        let sessionFailure: ConnectErrorV3;
+        let sessionFailure: ProjectedFailure;
         try {
           sessionFailure = this.#projectSessionFailure(termination.error);
           validateRetryDispositionV3(sessionFailure.retryDisposition);

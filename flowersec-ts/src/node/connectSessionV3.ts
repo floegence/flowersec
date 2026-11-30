@@ -91,7 +91,6 @@ export function createConnectionControllerV3(
     connectTimeoutMs: options.connectTimeoutMs ?? SDK_DEFAULTS.transport.connectTimeoutMs,
     ...(runtime.tunnelIngressURL === undefined ? {} : { tunnelIngressURL: runtime.tunnelIngressURL }),
     capabilitySnapshot: runtime.capabilitySnapshot,
-    projectSessionFailure,
     ...(options.maximumAttempts === undefined ? {} : { maximumAttempts: options.maximumAttempts }),
   };
   return createCoreControllerV3(
@@ -182,12 +181,4 @@ function nodeRuntime(options: Readonly<{
       throw new TransportFailureV3("tls_unsupported");
     },
   };
-}
-
-function projectSessionFailure(error: Error): ConnectErrorV3 {
-  const code = (error as { code?: unknown }).code;
-  const retryable = new Set([
-    "closed", "going_away", "timeout", "resource_exhausted", "stream_reset", "rekey_failed", "liveness_failed",
-  ]).has(String(code));
-  return new ConnectErrorV3("connection_failed", { kind: retryable ? "retryable" : "terminal" });
 }

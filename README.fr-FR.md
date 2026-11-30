@@ -87,9 +87,9 @@ Les quatre SDK partagent le même modèle de session. La prise en charge varie l
 | Gestionnaires de flux applicatifs | Oui | Oui | Oui | Oui |
 | Rétablissement des connexions persistantes | Oui | Oui | Oui | Oui |
 | Messages non fiables négociés | Oui | Oui | Non | Oui |
-| Gestionnaires RPC côté client | Oui | Oui | Non | Oui |
+| Gestionnaires RPC côté client | Oui | Oui | [RPCHandlers (WSS)](flowersec-swift/README.md#handler-availability) | Oui |
 | Acceptation de sessions côté serveur | Oui | Oui | Oui | Oui |
-| Gestionnaires de sessions serveur | Oui | Oui | Non | Oui |
+| Gestionnaires de sessions serveur | Oui | Oui | [RPCHandlers / StreamHandlers (WSS)](flowersec-swift/README.md#handler-availability) | Oui |
 | Émission et autorisation par le plan de contrôle | Oui | Non | Non | Non |
 | Admission directe et par tunnel | Oui | Oui | Oui | Oui |
 | ProxyServer HTTP et WebSocket | Oui | Oui | Non | Oui |

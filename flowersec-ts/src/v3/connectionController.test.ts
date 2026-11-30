@@ -31,6 +31,7 @@ import {
   type ArtifactV3,
 } from "./artifact.js";
 import { BrowserRuntimeCapabilityRegistryV3 } from "./browserRuntime.js";
+import { SessionError } from "../public/contract.js";
 
 const fixture = JSON.parse(readFileSync(
   new URL("../../../testdata/transport_v5/artifact_vectors.json", import.meta.url),
@@ -1013,6 +1014,23 @@ describe("transport v5 production connection controller", () => {
     await waitForControllerState(controller, "failed");
     expect(controller.failure).toEqual({ phase: "session", code: "connection_failed" });
     await controller.close();
+  });
+
+  test("retains the redacted session diagnostic after peer termination", async () => {
+    const lease = createArtifactLeaseV3Internal(primaryArtifact, async () => undefined);
+    const session = {
+      waitTermination: async () => ({ error: new SessionError("stream_rejected") }),
+      close: async () => undefined,
+    };
+    const controller = createConnectionControllerV3({ acquire: async () => ({ kind: "lease", lease }) }, async context => {
+      await commitArtifactLeaseSpendV3(context.claim);
+      return { kind: "established", session };
+    }, { nowUnixSeconds: () => 1_900_000_000, capabilitySnapshot });
+    controller.start();
+    try {
+      await waitForControllerState(controller, "failed");
+      expect(controller.failure).toEqual({ phase: "session", code: "stream_rejected" });
+    } finally { await controller.close(); }
   });
 
   test("rejects a duplicate lease identity after the original handle is retired", async () => {

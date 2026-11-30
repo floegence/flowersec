@@ -87,9 +87,9 @@ Flowersec はアプリケーションセッションを、それを運ぶネッ�
 | アプリケーションストリームハンドラー | 対応 | 対応 | 対応 | 対応 |
 | 長時間接続の自動復旧 | 対応 | 対応 | 対応 | 対応 |
 | ネゴシエート済み非信頼メッセージ | 対応 | 対応 | 非対応 | 対応 |
-| クライアント RPC ハンドラー | 対応 | 対応 | 非対応 | 対応 |
+| クライアント RPC ハンドラー | 対応 | 対応 | [RPCHandlers (WSS)](flowersec-swift/README.md#handler-availability) | 対応 |
 | サーバー側セッション受け入れ | 対応 | 対応 | 対応 | 対応 |
-| サーバーセッションハンドラー | 対応 | 対応 | 非対応 | 対応 |
+| サーバーセッションハンドラー | 対応 | 対応 | [RPCHandlers / StreamHandlers (WSS)](flowersec-swift/README.md#handler-availability) | 対応 |
 | コントロールプレーンでの発行と認可 | 対応 | 非対応 | 非対応 | 非対応 |
 | 直接接続とトンネルのアドミッション | 対応 | 対応 | 対応 | 対応 |
 | HTTP と WebSocket ProxyServer | 対応 | 対応 | 非対応 | 対応 |

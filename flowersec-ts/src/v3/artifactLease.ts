@@ -16,6 +16,7 @@ export class ArtifactLeaseV3Error extends Error {
 type LeaseState = {
   readonly artifact: ConnectionArtifact;
   readonly endpointAuth?: TunnelAuth;
+  readonly takeOwnership?: () => boolean;
   status: "idle" | "claimed" | "spending" | "consumed" | "retired";
   readonly commit: (signal?: AbortSignal) => Promise<void>;
   readonly cleanup?: (() => Promise<void>) | undefined;
@@ -41,6 +42,7 @@ export function createArtifactLeaseV3Internal(
   commitSpend: (signal?: AbortSignal) => Promise<void>,
   retireCleanup?: () => Promise<void>,
   endpointAuth?: TunnelAuth,
+  takeOwnership?: () => boolean,
 ): ArtifactLeaseV3 {
   if (typeof commitSpend !== "function" || (retireCleanup !== undefined && typeof retireCleanup !== "function")) {
     throw new TypeError("invalid Flowersec v5 artifact lease callbacks");
@@ -49,6 +51,7 @@ export function createArtifactLeaseV3Internal(
   leaseStates.set(lease, {
     artifact,
     ...(endpointAuth ? { endpointAuth } : {}),
+    ...(takeOwnership ? { takeOwnership } : {}),
     status: "idle",
     commit: commitSpend,
     cleanup: retireCleanup,
@@ -68,7 +71,7 @@ export function duplicateArtifactLeaseHandleV3(lease: ArtifactLeaseV3): Artifact
 
 export function claimArtifactLeaseV3(lease: ArtifactLeaseV3): ClaimedArtifactLeaseV3 {
   const state = leaseStates.get(lease);
-  if (state === undefined || state.status !== "idle") throw new ArtifactLeaseV3Error();
+  if (state === undefined || state.status !== "idle" || state.takeOwnership?.() === false) throw new ArtifactLeaseV3Error();
   state.status = "claimed";
   const claim = new (ClaimedArtifactLeaseV3 as unknown as { new(): ClaimedArtifactLeaseV3 })();
   claimStates.set(claim, state);

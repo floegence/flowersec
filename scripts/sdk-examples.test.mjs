@@ -92,7 +92,7 @@ test("consumer examples expose structured connection and session recovery", () =
   const rustReadme = read("flowersec-rust/README.md");
   assert.match(
     rustReadme,
-    /ConnectorOptions::new\(\)\s*\.with_trust_roots_der\(roots\)/u,
+    /ConnectorOptions::new\(\)\s*\.with_websocket_origin\("https:\/\/app\.example"\)\?\s*\.with_trust_roots_der\(roots\)/u,
   );
   assert.match(rustReadme, /CA candidates use platform or explicit DER trust roots/u);
   assert.match(rustReadme, /Pin candidates use only\s+the active artifact-bound leaf-certificate SHA-256 pins/u);

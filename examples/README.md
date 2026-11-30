@@ -13,7 +13,23 @@ connections.
 | Swift | [examples/swift](swift/README.md) | An Apple client with typed RPC, notification send, reliable stream FIN, liveness, and close |
 | Rust | [examples/rust](rust/README.md) | A Tokio client with typed RPC, notifications, reliable stream FIN, and close |
 
-## Run the Examples
+## Run one SDK
+
+Already have an invitation and an application peer? Follow the client command
+in the language-specific cookbook above. Keep its spend receipt in a trusted,
+persistent directory. The same credential and role must always use the same
+receipt path, including after restart; do not generate a new name per attempt.
+In production, derive that key from the SDK's credential lookup key.
+
+For a fresh local demo peer and a complete round trip, run one SDK from the
+checkout (for example `node scripts/test-sdk-examples-e2e.mjs --sdk go`).
+Select `go`, `rust`, `typescript`, or `swift` (macOS). The runner uses Node and
+builds the demo peer with Go; add `--peer /absolute/path/to/server-parity-peer`
+to use a trusted prebuilt peer from this revision instead. Only the selected
+client is built. For TypeScript, first run `make ts-ci ts-build` in the checkout
+so the runnable package and its dependencies are available.
+
+## Verify all examples
 
 From the repository root:
 

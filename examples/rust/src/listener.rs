@@ -81,7 +81,7 @@ impl flowersec::StreamHandler for EchoStream {
             .run_until_cancelled(async {
                 let stream = incoming.stream();
                 super::read_exact_message(stream, b"hello").await?;
-                super::write_all(stream, bytes::Bytes::from_static(b"world")).await
+                stream.write_all(bytes::Bytes::from_static(b"world")).await
             })
             .await
             .ok_or(flowersec::SessionError::Canceled)?

@@ -98,9 +98,9 @@ syntax without changing shared behavior.
 | Application stream handlers | Yes | Yes | Yes | Yes |
 | Long-lived connection recovery | Yes | Yes | Yes | Yes |
 | Negotiated unreliable messages | Yes | Yes | No | Yes |
-| Client RPC handlers | Yes | Yes | No | Yes |
+| Client RPC handlers | Yes | Yes | [RPCHandlers (WSS)](flowersec-swift/README.md#handler-availability) | Yes |
 | Server-side session acceptance | Yes | Yes | Yes | Yes |
-| Server session handlers | Yes | Yes | No | Yes |
+| Server session handlers | Yes | Yes | [RPCHandlers / StreamHandlers (WSS)](flowersec-swift/README.md#handler-availability) | Yes |
 | Control-plane issuance and authorization | Yes | No | No | No |
 | Direct and tunneled admission | Yes | Yes | Yes | Yes |
 | HTTP and WebSocket ProxyServer | Yes | Yes | No | Yes |

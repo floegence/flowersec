@@ -284,7 +284,7 @@ async fn run_application_workflow(session: &dyn Session) -> Result<(), Box<dyn E
     let metadata = StreamMetadata::try_from(serde_json::json!({"cell": stream_cell}))
         .map_err(|_| flowersec::SessionError::OperationFailed)?;
     let stream = session.open_stream(ECHO_STREAM_KIND, metadata).await?;
-    write_all(stream.as_ref(), Bytes::from_static(b"hello")).await?;
+    stream.write_all(Bytes::from_static(b"hello")).await?;
     stream.close_write().await?;
     read_exact_message(stream.as_ref(), b"world").await?;
 
@@ -307,20 +307,6 @@ async fn read_exact_message(
     } else {
         Err(flowersec::SessionError::OperationFailed)
     }
-}
-
-async fn write_all(
-    stream: &dyn flowersec::ByteStream,
-    mut payload: Bytes,
-) -> Result<(), flowersec::SessionError> {
-    while !payload.is_empty() {
-        let written = stream.write(payload.clone()).await?;
-        if written == 0 || written > payload.len() {
-            return Err(flowersec::SessionError::OperationFailed);
-        }
-        payload = payload.slice(written..);
-    }
-    Ok(())
 }
 
 async fn write_spend_receipt(receipt_path: PathBuf) -> Result<(), ArtifactSpendError> {

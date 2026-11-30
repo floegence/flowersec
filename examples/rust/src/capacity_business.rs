@@ -35,7 +35,7 @@ async fn respond(
     if !matches!(n, 256 | LARGE) {
         return Err(SessionError::OperationFailed);
     }
-    crate::write_all(stream, Bytes::from(vec![0x37; n])).await?;
+    stream.write_all(Bytes::from(vec![0x37; n])).await?;
     Ok(n)
 }
 
@@ -57,7 +57,7 @@ impl StreamHandler for Server {
 }
 
 async fn send(stream: &dyn ByteStream, n: usize) -> std::result::Result<(), SessionError> {
-    crate::write_all(stream, Bytes::from(vec![0x5a; n])).await?;
+    stream.write_all(Bytes::from(vec![0x5a; n])).await?;
     stream.close_write().await?;
     crate::read_exact_message(stream, &vec![0x37; n]).await
 }

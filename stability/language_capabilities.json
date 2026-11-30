@@ -281,7 +281,8 @@
         },
         "swift": {
           "status": "unsupported",
-          "reason": "Apple WSS clients expose RPCHandlers through ConnectorOptions. Controller-generation reuse has no dedicated qualification."
+          "reason": "Apple WSS clients expose RPCHandlers through ConnectorOptions. Controller-generation reuse has no dedicated qualification.",
+          "documented_subset": { "label": "RPCHandlers (WSS)", "guide": "flowersec-swift/README.md#handler-availability" }
         },
         "typescript": {
           "status": "supported",
@@ -346,7 +347,8 @@
         },
         "swift": {
           "status": "unsupported",
-          "reason": "DirectAdmissionGrant binds RPC handlers before establishment. StreamHandlers are served on the established Session."
+          "reason": "DirectAdmissionGrant binds RPC handlers before establishment. StreamHandlers are served on the established Session.",
+          "documented_subset": { "label": "RPCHandlers / StreamHandlers (WSS)", "guide": "flowersec-swift/README.md#handler-availability" }
         },
         "typescript": {
           "status": "supported",

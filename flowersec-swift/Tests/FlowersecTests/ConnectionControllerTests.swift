@@ -6,6 +6,50 @@ import XCTest
 private let controllerOptionsV3 = ConnectorOptions(origin: "https://app.example")
 
 final class ConnectionControllerTests: XCTestCase {
+  func testAdmissionDispositionMatchesAcrossConnectionModes() async throws {
+    for (status, expected) in [(AdmissionStatusV3.reject, RetryDisposition.terminal), (.retryable, .retryable)] {
+      for controller in [false, true] {
+        let spent = AsyncCounterV3()
+        let connector = try SessionConnectorV3(
+          lease: lease(artifact: artifactV3(), spent: spent, retired: AsyncCounterV3()),
+          options: controllerOptionsV3, runtime: ConnectorLifecycleRuntimeV3(admissionStatus: status),
+          currentUnixSeconds: { 1_900_000_000 })
+        do {
+          if controller { _ = try await connector.connectForController() }
+          else { _ = try await connector.connect() }
+          XCTFail("refused admission established a session")
+        } catch let error as ConnectError where !controller {
+          XCTAssertEqual(error.code, .connectionFailed)
+          XCTAssertEqual(error.retryDisposition, expected)
+        } catch ControllerConnectFailureV3.connection(let error, let disposition, _, _, _) where controller {
+          XCTAssertEqual(error.code, .connectionFailed)
+          XCTAssertEqual(error.retryDisposition, expected)
+          XCTAssertEqual(disposition, expected)
+        }
+        let spends = await spent.value
+        XCTAssertEqual(spends, 1)
+      }
+    }
+  }
+
+  func testControllerRouteMismatchLeavesLeaseUnclaimed() async throws {
+    let invitation = ArtifactLease(artifact: try artifactV3(), commitSpend: {})
+    let controller = try ConnectionController(
+      source: SequenceArtifactSourceV3([invitation]), maximumAttempts: 1,
+      options: ConnectorOptions(origin: "https://app.example", tunnelIngress: "wss://relay.example/flowersec/v5/tunnel"),
+      connectOneShot: { _, _ in XCTFail("a mismatched route reached the connector"); return ControllerSessionV3() })
+    await controller.start()
+    do {
+      _ = try await controller.waitForSession()
+      XCTFail("a mismatched route established a session")
+    } catch let error as ConnectionControllerError {
+      XCTAssertEqual(error.diagnostic.failure, ConnectionDiagnosticFailure(phase: .connect, code: "artifact_invalid"))
+      XCTAssertEqual(error.diagnostic.retryDisposition, .terminal)
+    }
+    await controller.close()
+    try await invitation.claim().retire()
+  }
+
   func testUpdatesTerminateForSubscribersBeforeAndAfterClose() async throws {
     let controller = try ConnectionController(
       source: SequenceArtifactSourceV3([]), options: controllerOptionsV3,
@@ -3156,6 +3200,7 @@ private enum LateArtifactSourceErrorV3: Error {
 private struct ConnectorLifecycleRuntimeV3: RuntimeCarrierAdapterV3 {
   let capabilities = RuntimeCapabilitiesV3.macOS
   var rejectOptions = false
+  var admissionStatus: AdmissionStatusV3?
 
   func validate(options: ConnectorOptions) throws {
     if rejectOptions { throw ConnectorLifecycleErrorV3.invalidOptions }
@@ -3168,8 +3213,23 @@ private struct ConnectorLifecycleRuntimeV3: RuntimeCarrierAdapterV3 {
     options: ConnectorOptions,
     activePinHashes: [Data]?
   ) async throws -> any PreparedCarrierConnectionV3 {
+    if let admissionStatus { return RefusingConnectionV3(status: admissionStatus) }
     throw ConnectorBoundaryErrorV3.runtimeFailed
   }
+}
+
+private struct RefusingConnectionV3: PreparedCarrierConnectionV3 {
+  let status: AdmissionStatusV3
+  let carrier = CarrierKind.webSocket
+  func writeAdmission(_ frame: Data) async throws { _ = try AdmissionCodecV3.decodeFSB5(frame) }
+  func readAdmission() async throws -> Data {
+    Data("FSA5".utf8) + Data([5, status.rawValue, 0, 6]) + Data("denied".utf8)
+  }
+  func makeCarrier(inboundCapacity: UInt16) async throws -> any TransportV3CarrierSession {
+    XCTFail("refused admission opened a session carrier")
+    throw ConnectorBoundaryErrorV3.sessionFailed
+  }
+  func close() async {}
 }
 
 private enum ConnectorLifecycleErrorV3: Error {
@@ -3416,7 +3476,7 @@ private actor CoordinatedCapabilityRuntimeV3: RuntimeCarrierAdapterV3 {
           throw ConnectorBoundaryErrorV3.runtimeFailed
         }
         await barrier.recordReplacementCA(candidate.id)
-        throw ConnectorBoundaryErrorV3.admissionRejected
+        throw ConnectorBoundaryErrorV3.runtimeFailed
       }
       throw ConnectorBoundaryErrorV3.runtimeFailed
     }

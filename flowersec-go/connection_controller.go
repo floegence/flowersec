@@ -844,9 +844,6 @@ func (controller *ConnectionController) run(ctx context.Context) {
 				return
 			}
 			disposition := connectErrorDisposition(outcome.err)
-			if outcome.hasDisposition {
-				disposition = outcome.retryDisposition
-			}
 			if !controller.handleFailure(ctx, ConnectionFailureConnect, outcome.err, disposition, cycle.consecutiveFailures, cycle.attempts) {
 				return
 			}

@@ -87,9 +87,9 @@ Flowersec 将应用会话与承载它的网络路径分离：
 | 应用流处理器 | 是 | 是 | 是 | 是 |
 | 长连接自动恢复 | 是 | 是 | 是 | 是 |
 | 协商后的不可靠消息 | 是 | 是 | 否 | 是 |
-| 客户端 RPC 处理器 | 是 | 是 | 否 | 是 |
+| 客户端 RPC 处理器 | 是 | 是 | [RPCHandlers (WSS)](flowersec-swift/README.md#handler-availability) | 是 |
 | 服务端会话接收 | 是 | 是 | 是 | 是 |
-| 服务端会话处理器 | 是 | 是 | 否 | 是 |
+| 服务端会话处理器 | 是 | 是 | [RPCHandlers / StreamHandlers (WSS)](flowersec-swift/README.md#handler-availability) | 是 |
 | 控制面签发与授权 | 是 | 否 | 否 | 否 |
 | 直连与隧道准入 | 是 | 是 | 是 | 是 |
 | HTTP 和 WebSocket ProxyServer | 是 | 是 | 否 | 是 |

@@ -26,7 +26,7 @@ for these operations, import the [optional adapter](adapters/sqlite/README.md).
 artifact, err := flowersec.ParseArtifact(encoded)
 lease, err := flowersec.NewArtifactLease(artifact, commitSpend)
 rpcHandlers := flowersec.NewRPCHandlers()
-err = rpcHandlers.HandleRPC(typeID, rpcHandler)
+err = rpcHandlers.HandleRequest(typeID, rpcHandler)
 err = rpcHandlers.HandleNotification(notificationID, notificationHandler)
 session, err := flowersec.Connect(ctx, lease, flowersec.ConnectorOptions{
     TrustRoots: trustRoots,
@@ -41,7 +41,7 @@ stream, err := session.OpenStream(ctx, "example", metadata)
 
 ```go
 rpcHandlers := flowersec.NewRPCHandlers()
-_ = rpcHandlers.HandleRPC(typeID, rpcHandler)
+_ = rpcHandlers.HandleRequest(typeID, rpcHandler)
 controller, err := flowersec.NewConnectionController(source, flowersec.ConnectionControllerOptions{
     Connector: flowersec.ConnectorOptions{
         TrustRoots: trustRoots,
@@ -64,7 +64,7 @@ before the connector can send connection credentials.
 
 ```go
 handlers, err := flowersec.NewSessionHandlers(flowersec.SessionHandlerOptions{})
-err = handlers.HandleRPC(typeID, rpcHandler)
+err = handlers.HandleRequest(typeID, rpcHandler)
 err = handlers.HandleNotification(notificationID, notificationHandler)
 err = handlers.HandleStream("files/read", streamHandler)
 acceptor, err := flowersec.NewAcceptor(flowersec.AcceptorOptions{

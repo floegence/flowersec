@@ -30,11 +30,15 @@ for (const locale of localeManifest.locales) {
     if (label === undefined) {
       throw new Error(`capability label missing for ${locale.locale}:${capability.id}`);
     }
-    const cells = registry.languages.map((language) =>
-      capability.implementations[language]?.status === "supported"
-        ? translation.supported
-        : translation.unsupported
-    );
+    const cells = registry.languages.map((language) => {
+      const implementation = capability.implementations[language];
+      const subset = implementation.documented_subset;
+      if (!subset) return implementation.status === "supported" ? translation.supported : translation.unsupported;
+      if (implementation.status !== "unsupported" || !subset.label || !fs.existsSync(path.join(root, subset.guide.split("#")[0]))) {
+        throw new Error(`invalid documented subset for ${capability.id}:${language}`);
+      }
+      return `[${subset.label}](${subset.guide})`;
+    });
     return `| ${label} | ${cells.join(" | ")} |`;
   });
   const generated = [

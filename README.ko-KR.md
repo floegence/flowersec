@@ -87,9 +87,9 @@ Flowersec은 애플리케이션 세션과 이를 전달하는 네트워크 경�
 | 애플리케이션 스트림 핸들러 | 지원 | 지원 | 지원 | 지원 |
 | 장기 연결 자동 복구 | 지원 | 지원 | 지원 | 지원 |
 | 협상된 비신뢰 메시지 | 지원 | 지원 | 미지원 | 지원 |
-| 클라이언트 RPC 핸들러 | 지원 | 지원 | 미지원 | 지원 |
+| 클라이언트 RPC 핸들러 | 지원 | 지원 | [RPCHandlers (WSS)](flowersec-swift/README.md#handler-availability) | 지원 |
 | 서버 측 세션 수락 | 지원 | 지원 | 지원 | 지원 |
-| 서버 세션 핸들러 | 지원 | 지원 | 미지원 | 지원 |
+| 서버 세션 핸들러 | 지원 | 지원 | [RPCHandlers / StreamHandlers (WSS)](flowersec-swift/README.md#handler-availability) | 지원 |
 | 제어 영역 발급 및 권한 부여 | 지원 | 미지원 | 미지원 | 미지원 |
 | 직접 및 터널 승인 | 지원 | 지원 | 지원 | 지원 |
 | HTTP 및 WebSocket ProxyServer | 지원 | 지원 | 미지원 | 지원 |

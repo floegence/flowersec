@@ -103,7 +103,6 @@ export async function createBrowserController(source: ArtifactSourceV3, options:
     connectTimeoutMs: options.connectTimeoutMs ?? SDK_DEFAULTS.transport.connectTimeoutMs,
     ...(runtime.tunnelIngressURL === undefined ? {} : { tunnelIngressURL: runtime.tunnelIngressURL }),
     capabilitySnapshot: runtime.capabilitySnapshot,
-    projectSessionFailure,
     ...(options.maximumAttempts === undefined ? {} : { maximumAttempts: options.maximumAttempts }),
   };
   return createCoreControllerV3(
@@ -170,7 +169,6 @@ async function createDirectProfileController(
   };
   return createCoreControllerV3(mappedSource, async (context) => await attemptClaimedArtifactLeaseV3(context, runtime), {
     capabilitySnapshot: runtime.capabilitySnapshot,
-    projectSessionFailure,
     ...(options.maximumAttempts === undefined ? {} : {maximumAttempts: options.maximumAttempts}),
   });
 }
@@ -360,12 +358,4 @@ function validateBrowserWebSocketURL(raw: string, path: "direct" | "tunnel", aut
       parsed.pathname !== expectedPath || parsed.search !== "" || parsed.hash !== "") {
     throw new TransportFailureV3("invalid_artifact");
   }
-}
-
-function projectSessionFailure(error: Error): ConnectErrorV3 {
-  const code = (error as { code?: unknown }).code;
-  const retryable = new Set([
-    "closed", "going_away", "timeout", "resource_exhausted", "stream_reset", "rekey_failed", "liveness_failed",
-  ]).has(String(code));
-  return new ConnectErrorV3("connection_failed", { kind: retryable ? "retryable" : "terminal" });
 }

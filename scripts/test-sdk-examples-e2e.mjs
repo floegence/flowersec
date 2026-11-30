@@ -6,20 +6,26 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { createInterface } from "node:readline";
-import { promisify } from "node:util";
+import { parseArgs, promisify } from "node:util";
 import { readToolchains } from "./toolchains.mjs";
 
 const execFileAsync = promisify(execFile);
 const repositoryRoot = path.resolve(import.meta.dirname, "..");
 const toolchains = readToolchains(repositoryRoot);
+const { values: { sdk, peer } } = parseArgs({ options: { sdk: { type: "string" }, peer: { type: "string" } } });
+if (sdk !== undefined && !["go", "typescript", "rust", "swift"].includes(sdk)) {
+  throw new Error("--sdk expects go, typescript, rust, or swift");
+}
+if (sdk === "swift" && process.platform !== "darwin") throw new Error("the Swift WSS example requires macOS");
+if (peer !== undefined && (!sdk || !path.isAbsolute(peer))) throw new Error("--peer requires --sdk and an absolute path to a local server-parity-peer binary");
 const scratch = await fs.mkdtemp(path.join(os.tmpdir(), "flowersec-sdk-examples-"));
-const serverBinary = path.join(scratch, "server-parity-peer");
+const serverBinary = peer ?? path.join(scratch, "server-parity-peer");
 
 try {
-  await execFileAsync("go", [
+  if (peer === undefined) await execFileAsync("go", [
     "build", "-o", serverBinary, "./internal/cmd/server-parity-peer",
   ], { cwd: path.join(repositoryRoot, "flowersec-go") });
-  const typescript = await preparePackedTypeScriptExample();
+  let typescript;
   const examples = [
     {
       name: "go",
@@ -29,6 +35,7 @@ try {
     },
     {
       name: "typescript",
+      prepare: async () => { typescript = await preparePackedTypeScriptExample(); },
       run: async (fixture) => await runProcess(process.execPath, [
         typescript.entry, fixture.artifactPath, fixture.origin,
         fixture.receiptPath, fixture.trustPEMPath,
@@ -70,13 +77,13 @@ try {
     }] : []),
   ];
 
-  for (const example of examples) {
+  const selected = sdk === undefined ? examples : examples.filter(example => example.name === sdk);
+  assert.equal(selected.length, sdk === undefined ? (process.platform === "darwin" ? 4 : 3) : 1);
+  for (const example of selected) {
     await example.prepare?.();
     await runExample(example);
   }
-  const required = process.platform === "darwin" ? 4 : 3;
-  assert.equal(examples.length, required);
-  process.stdout.write(`public SDK examples E2E OK: ${examples.length} languages\n`);
+  process.stdout.write(`public SDK examples E2E OK: ${selected.map(example => example.name).join(", ")}\n`);
 } finally {
   await fs.rm(scratch, { recursive: true, force: true });
 }

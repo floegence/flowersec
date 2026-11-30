@@ -87,9 +87,9 @@ Alle vier SDKs verwenden dasselbe Sitzungsmodell. Der Plattformumfang unterschei
 | Handler für Anwendungsstreams | Ja | Ja | Ja | Ja |
 | Wiederherstellung langlebiger Verbindungen | Ja | Ja | Ja | Ja |
 | Ausgehandelte unzuverlässige Nachrichten | Ja | Ja | Nein | Ja |
-| Clientseitige RPC-Handler | Ja | Ja | Nein | Ja |
+| Clientseitige RPC-Handler | Ja | Ja | [RPCHandlers (WSS)](flowersec-swift/README.md#handler-availability) | Ja |
 | Serverseitige Sitzungsannahme | Ja | Ja | Ja | Ja |
-| Serverseitige Sitzungs-Handler | Ja | Ja | Nein | Ja |
+| Serverseitige Sitzungs-Handler | Ja | Ja | [RPCHandlers / StreamHandlers (WSS)](flowersec-swift/README.md#handler-availability) | Ja |
 | Ausgabe und Autorisierung der Control Plane | Ja | Nein | Nein | Nein |
 | Zulassung direkter und getunnelter Verbindungen | Ja | Ja | Ja | Ja |
 | HTTP- und WebSocket-ProxyServer | Ja | Ja | Nein | Ja |

@@ -22,6 +22,7 @@ The public application surface includes `Session`, `RpcPeer`, `ByteStream`,
 ```rust,no_run
 # async fn run(lease: flowersec::ArtifactLease, roots: Vec<Vec<u8>>) -> Result<(), Box<dyn std::error::Error>> {
 let options = flowersec::ConnectorOptions::new()
+    .with_websocket_origin("https://app.example")?
     .with_trust_roots_der(roots)?;
 let session = flowersec::connect(lease, options).await?;
 session.probe_liveness().await?;
@@ -62,7 +63,9 @@ wire shared with the TypeScript browser runtime.
 
 `Acceptor::accept` and `accept_with_handlers` also require an `ArtifactLease`. For Direct and either Tunnel endpoint, bind the spend callback to an atomic operation in your own store; it may return success only after durable commit. A missing record, replay, or uncertain commit must fail closed, including after restart. If the transaction also creates a connection reservation, `ArtifactLease::new_with_release` attaches its release to session cleanup. Release the reservation by its unique ID and keep the spent credential spent. The relay uses `TunnelAuthorizer::authorize` and `release` for the same two distinct operations. The core crate does not require SQLite or a database driver.
 
-Reliable stream shutdown is explicit: `close_write()` sends a graceful FIN and
+Use `write_all(bytes).await?` when the entire payload must be sent. A successful
+`write` can accept only a prefix; never discard its returned count. Neither
+operation sends FIN or retries on a replacement session. `close_write()` sends a graceful FIN and
 keeps reads available. `reset()` aborts both directions. `close()` releases a
 completed FIN exchange and resets an unfinished stream.
 Handler failures reset only their stream.

@@ -558,6 +558,25 @@ func TestPublicErrorsPreserveStableCancellationAndDeadlineCauses(t *testing.T) {
 	}
 }
 
+func TestInvalidRPCConcurrencyLeavesLeaseAvailable(t *testing.T) {
+	lease, err := NewArtifactLeaseWithRetirement(mustParseInternalFixtureArtifact(t), func(context.Context) error {
+		t.Fatal("unexpected spend")
+		return nil
+	}, func(context.Context) error {
+		t.Fatal("unexpected retirement")
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Connect(t.Context(), lease, ConnectorOptions{MaxConcurrentRPCRequests: -1}); !errors.Is(err, ErrInvalidConnectorOptions) {
+		t.Fatalf("expected invalid options, got %v", err)
+	}
+	if _, ok := lease.claimArtifact(); !ok {
+		t.Fatal("invalid concurrency claimed the lease")
+	}
+}
+
 func TestProtocolStreamResetProjectsStablePublicCode(t *testing.T) {
 	stream := &opaqueByteStreamV3{inner: staticByteStream{err: protocolv3.ErrStreamReset}}
 	err := stream.TerminalError()

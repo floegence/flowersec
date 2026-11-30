@@ -3,7 +3,7 @@ module github.com/floegence/flowersec/flowersec-go/adapters/sqlite/v8
 go 1.27.1
 
 require (
-	github.com/floegence/flowersec/flowersec-go/v8 v8.2.0
+	github.com/floegence/flowersec/flowersec-go/v8 v8.3.0
 	github.com/gorilla/websocket v1.5.3
 	modernc.org/sqlite v1.60.1
 )

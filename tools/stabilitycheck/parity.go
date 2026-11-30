@@ -164,6 +164,10 @@ type capabilityImplementation struct {
 	Entrypoint string   `json:"entrypoint,omitempty"`
 	Reason     string   `json:"reason,omitempty"`
 	TestIDs    []string `json:"test_ids,omitempty"`
+	Subset     *struct {
+		Label string `json:"label"`
+		Guide string `json:"guide"`
+	} `json:"documented_subset,omitempty"`
 }
 
 type runtimeSpecificCapability struct {

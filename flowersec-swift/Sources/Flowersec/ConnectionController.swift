@@ -531,6 +531,8 @@ public actor ConnectionController {
       do {
         _ = try options.ingressCandidates(lease.artifact)
         claimedLease = try await lease.claimForConnectionController()
+      } catch let error as ConnectError {
+        return .failed(.connection(error), nil, nil, nil)
       } catch {
         return .failed(
           .artifactSource(
@@ -654,6 +656,8 @@ public actor ConnectionController {
         claimedLease = try await lease.claimForConnectionController()
       } catch is CancellationError {
         return .terminal(.connection(.canceled))
+      } catch let error as ConnectError {
+        return .terminal(.connection(error))
       } catch {
         return .terminal(
           .artifactSource(

@@ -465,6 +465,27 @@ downgrade to CA. Production v5 has no plaintext carrier.
 
 ## Cross-language semantics
 
+A peer admission rejection is `connection_failed / terminal` in a one-shot
+connection and in a controller. An explicitly retryable rejection is
+`connection_failed / retryable` and requires a fresh invitation. A controller
+diagnostic for an established session retains its bounded session code; it is
+not a reason to replay work from that session.
+
+For portable tunnel routing, supply the local ingress explicitly. A local
+route mismatch does not durably spend the invitation. Go and Swift expose
+`artifact_invalid`, TypeScript `tunnel_ingress_mismatch`, and Rust
+`tunnel_ingress_not_authorized`; none is a reason to retry an unchanged route.
+Omit the ingress only when the invitation has one distinct ingress URL or the
+application explicitly relies on Rust's authorized candidate selection.
+
+Use a full-write helper before sending FIN when all bytes must arrive:
+`flowersec::ByteStream::write_all` accepts the full buffer or returns an
+error. A failed write is not a guarantee that no prefix reached the peer.
+In TypeScript, aborting a pending read cancels only that wait. In Swift,
+canceling a pending read resets its stream; in Rust, dropping a read that
+already consumed part of a record resets the stream. Do not implement a
+portable pause by racing a stream read against a timer and discarding it.
+
 Go preserves RPC error message presence with `RPCError.MessagePresent`, so a missing message remains distinguishable from an explicitly empty message. Swift exposes the same distinction through optional `RPCError.message`.
 
 A failed DATA, FIN, or stream-rekey write makes that stream terminal because its wire commit boundary is no longer reusable; unrelated streams remain live unless the failed record is required to complete a session rekey. Rekey-assisted receive processing never crosses unread DATA. Rust and TypeScript bound that auxiliary receive queue by the shared `e2ee.max_inbound_buffered_bytes` high-water mark and pause carrier reads until the application consumes buffered DATA.
@@ -499,7 +520,7 @@ The first invocation of the spend callback consumes the local lease even if the 
 
 ## Version Scope
 
-The maintained tree uses the v5 module path and the current Flowersec transport,
+The maintained tree uses the Go v8 module path and the Transport v5 wire,
 session, control-plane, and proxy contracts.
 
 Public changes follow `docs/API_CHANGE_POLICY.md`; stable failures follow `docs/ERROR_MODEL.md`, and the reviewed symbol inventory is `stability/api_contract_manifest.json`.

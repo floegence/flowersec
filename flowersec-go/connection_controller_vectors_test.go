@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/admissionv3"
 	"github.com/floegence/flowersec/flowersec-go/v8/internal/artifactv3"
 	"github.com/floegence/flowersec/flowersec-go/v8/internal/candidatev3"
 	"github.com/floegence/flowersec/flowersec-go/v8/internal/connectv3"
@@ -1441,15 +1442,11 @@ func runControllerVectorAdmissionBoundary(t *testing.T, scenario controllerVecto
 		if err := claimed.lease.commitSpend(ctx); err != nil {
 			t.Fatal(err)
 		}
-		outcome := controllerConnectOutcome{err: &ConnectError{code: ConnectConnectionFailed}, spendStarted: true}
+		admissionErr := admissionv3.ErrAdmissionRetryable
 		if scenario.Input.AdmissionResult == "fsa_reject" {
-			outcome.retryDisposition = terminalDisposition()
-			outcome.hasDisposition = true
-		} else {
-			outcome.retryDisposition = retryableDisposition()
-			outcome.hasDisposition = true
+			admissionErr = admissionv3.ErrAdmissionRejected
 		}
-		return nil, outcome
+		return nil, analyzeControllerConnectOutcome(claimed, admissionErr)
 	}
 	controller.Start(context.Background())
 	if scenario.Expected.FinalState == string(ConnectionFailed) {

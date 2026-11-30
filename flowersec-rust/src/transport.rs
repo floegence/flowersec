@@ -361,6 +361,17 @@ pub trait ByteStream: fmt::Debug + Send + Sync + 'static {
     /// Dropping a write in progress resets the stream; the peer may have
     /// received data. Dropping a write still waiting for admission does not.
     async fn write(&self, payload: Bytes) -> Result<usize, SessionError>;
+    /// Writes the entire payload without sending FIN. On error a prefix may have been sent.
+    async fn write_all(&self, mut payload: Bytes) -> Result<(), SessionError> {
+        while !payload.is_empty() {
+            let written = self.write(payload.clone()).await?;
+            if written == 0 || written > payload.len() {
+                return Err(SessionError::OperationFailed);
+            }
+            payload = payload.slice(written..);
+        }
+        Ok(())
+    }
     /// Sends logical FIN while keeping the receive direction available.
     /// Dropping an in-progress FIN has the same reset behavior as a write.
     async fn close_write(&self) -> Result<(), SessionError>;

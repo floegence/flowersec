@@ -8,8 +8,6 @@ enum ConnectorBoundaryErrorV3: Error, Equatable, Sendable {
   case runtimeFailed
   case browserPinOpaque
   case admissionFailed
-  case admissionRejected
-  case admissionRetryable
   case sessionFailed
   case candidateFailures(
     publicError: ConnectError,
@@ -110,14 +108,6 @@ struct SessionConnectorV3: Sendable {
       throw ControllerConnectFailureV3.connection(
         .transportSecurityFailed, .terminal, policyTriggerIDs: [],
         opaquePolicyTriggerIDs: [], failedIDs: [])
-    } catch ConnectorBoundaryErrorV3.admissionRejected {
-      throw ControllerConnectFailureV3.connection(
-        .connectionFailed, .terminal, policyTriggerIDs: [], opaquePolicyTriggerIDs: [],
-        failedIDs: [])
-    } catch ConnectorBoundaryErrorV3.admissionRetryable {
-      throw ControllerConnectFailureV3.connection(
-        .connectionFailed, .retryable, policyTriggerIDs: [], opaquePolicyTriggerIDs: [],
-        failedIDs: [])
     } catch ConnectorBoundaryErrorV3.candidateFailures(
       let publicError, let policyTriggerIDs, let opaquePolicyTriggerIDs, let failedIDs
     ) {
@@ -374,8 +364,8 @@ struct SessionConnectorV3: Sendable {
       let response = try AdmissionCodecV3.decodeFSA5(try await connection.readAdmission(), profile: profile)
       switch response.status {
       case .success: break
-      case .reject: throw ConnectorBoundaryErrorV3.admissionRejected
-      case .retryable: throw ConnectorBoundaryErrorV3.admissionRetryable
+      case .reject: throw ConnectError.terminalConnectionFailed
+      case .retryable: throw ConnectError.connectionFailed
       }
       let inboundCapacity = UInt16(artifact.value.session.maxInboundStreams) + 2
       let carrier = try await connection.makeCarrier(inboundCapacity: inboundCapacity)

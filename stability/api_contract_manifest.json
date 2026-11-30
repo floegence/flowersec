@@ -4651,6 +4651,7 @@
       "let _ = flowersec::ArtifactLease::new::<fn() -> std::future::Ready<Result<(), flowersec::ArtifactSpendError>>, std::future::Ready<Result<(), flowersec::ArtifactSpendError>>>",
       "let _ = flowersec::ArtifactLease::new_with_retire::<fn() -> std::future::Ready<Result<(), flowersec::ArtifactSpendError>>, std::future::Ready<Result<(), flowersec::ArtifactSpendError>>, fn() -> std::future::Ready<Result<(), flowersec::ArtifactSpendError>>, std::future::Ready<Result<(), flowersec::ArtifactSpendError>>>",
       "let _: Option<&dyn flowersec::ByteStream> = None",
+      "async fn require_stream_write_all(stream: &dyn flowersec::ByteStream) -> Result<(), flowersec::SessionError> { stream.write_all(Default::default()).await }",
       "let _ = std::mem::size_of::<flowersec::ConnectError>()",
       "let _ = std::mem::size_of::<flowersec::ConnectErrorCode>()",
       "let _: fn(&flowersec::ConnectError) -> &'static str = flowersec::ConnectError::as_str",

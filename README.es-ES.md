@@ -87,9 +87,9 @@ Los cuatro SDK comparten el mismo modelo de sesión. El soporte varía cuando un
 | Manejadores de flujos de aplicación | Sí | Sí | Sí | Sí |
 | Recuperación de conexiones persistentes | Sí | Sí | Sí | Sí |
 | Mensajes no fiables negociados | Sí | Sí | No | Sí |
-| Manejadores RPC del cliente | Sí | Sí | No | Sí |
+| Manejadores RPC del cliente | Sí | Sí | [RPCHandlers (WSS)](flowersec-swift/README.md#handler-availability) | Sí |
 | Aceptación de sesiones en el servidor | Sí | Sí | Sí | Sí |
-| Manejadores de sesiones del servidor | Sí | Sí | No | Sí |
+| Manejadores de sesiones del servidor | Sí | Sí | [RPCHandlers / StreamHandlers (WSS)](flowersec-swift/README.md#handler-availability) | Sí |
 | Emisión y autorización del plano de control | Sí | No | No | No |
 | Admisión directa y por túnel | Sí | Sí | Sí | Sí |
 | ProxyServer HTTP y WebSocket | Sí | Sí | No | Sí |

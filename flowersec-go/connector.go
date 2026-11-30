@@ -323,8 +323,6 @@ type controllerConnectOutcome struct {
 	verifiedHybridRefusal bool
 	err                   error
 	spendStarted          bool
-	retryDisposition      RetryDisposition
-	hasDisposition        bool
 	securityFailure       bool
 	opaqueTrigger         bool
 	triggerCandidates     map[transportEndpointKey]artifactv3.Candidate
@@ -334,7 +332,7 @@ type controllerConnectOutcome struct {
 // Connect establishes one carrier-neutral session from a single-use artifact
 // lease. Carrier selection and connection-attempt state remain internal.
 func Connect(ctx context.Context, lease ArtifactLease, options ConnectorOptions) (Session, error) {
-	if !matchesKeyExchange(lease, options) || !hasTunnelEndpoint(lease, options.TunnelEndpoint) {
+	if options.MaxConcurrentRPCRequests < 0 || !matchesKeyExchange(lease, options) || !hasTunnelEndpoint(lease, options.TunnelEndpoint) {
 		return nil, &ConnectError{code: ConnectArtifactInvalid, disposition: terminalDisposition(), detail: connectErrorDetailInvalidOptions}
 	}
 	claimed, ok := lease.claimArtifact()
@@ -783,6 +781,12 @@ func redactConnectError(err error) error {
 	if errors.Is(err, tunnelauth.ErrHandshake) {
 		return &ConnectError{code: ConnectEndpointAuthFailed, disposition: terminalDisposition()}
 	}
+	if errors.Is(err, admissionv3.ErrAdmissionRejected) {
+		return &ConnectError{code: ConnectConnectionFailed, disposition: terminalDisposition()}
+	}
+	if errors.Is(err, admissionv3.ErrAdmissionRetryable) {
+		return &ConnectError{code: ConnectConnectionFailed, disposition: retryableDisposition()}
+	}
 	code := ConnectConnectionFailed
 	var internal *fserrors.Error
 	if errors.As(err, &internal) {
@@ -862,14 +866,6 @@ func analyzeControllerConnectOutcome(claimed claimedArtifactLease, internalErr e
 	}
 	outcome.err = redactConnectError(internalErr)
 	outcome.verifiedHybridRefusal = errors.Is(internalErr, protocolv3.ErrHybridUnavailable)
-	switch {
-	case errors.Is(internalErr, admissionv3.ErrAdmissionRejected):
-		outcome.retryDisposition = terminalDisposition()
-		outcome.hasDisposition = true
-	case errors.Is(internalErr, admissionv3.ErrAdmissionRetryable):
-		outcome.retryDisposition = retryableDisposition()
-		outcome.hasDisposition = true
-	}
 	artifact := claimed.lease.artifact.value
 	if artifact == nil {
 		return outcome

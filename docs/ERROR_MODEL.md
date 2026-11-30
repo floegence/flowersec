@@ -24,6 +24,12 @@ The cross-language v5 public connection codes are:
 | `transport_security_failed` | A native CA or pin security failure could not be resolved by the single policy refresh. |
 | `connection_failed` | No candidate established a Session and no more specific public code is justified. |
 | `hybrid_unavailable` | The responder authenticated its refusal of hybrid key exchange. |
+| `endpoint_auth_failed` | The application-authenticated endpoint handshake failed. |
+| `endpoint_auth_unsupported` | A required endpoint authentication capability is unavailable. |
+
+An explicit admission `Reject` maps to `connection_failed / terminal`, not a
+network retry. A `Retryable` response uses the same redacted code with a
+retryable disposition. Neither permits reuse of the spent invitation.
 
 These public codes are distinct from internal transport-security results and
 from FSA5 admission reasons. TLS failures occur before durable spend and FSB5,

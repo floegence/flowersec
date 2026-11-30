@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"errors"
 	"net"
 	"net/http"
 	"strings"
@@ -20,6 +21,39 @@ import (
 )
 
 var expiredArtifactFSA5 = []byte("FSA5\x05\x02\x00\x10expired_artifact")
+
+func TestOneShotReportsPeerAdmissionDisposition(t *testing.T) {
+	for _, test := range []struct {
+		name        string
+		reason      string
+		retryable   bool
+		disposition flowersec.RetryDispositionKind
+	}{
+		{"reject", "invalid_credential", false, flowersec.RetryDispositionTerminal},
+		{"retryable", artifactv3.ReasonExpiredArtifact, true, flowersec.RetryDispositionRetryable},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			var decisions atomic.Int32
+			server, _ := rejectingTunnelServer(t, func(context.Context, controlplane.RuntimeAuthorizationRequest) (controlplane.TunnelAuthorizationResponse, error) {
+				decisions.Add(1)
+				return controlplane.RejectTunnelRuntime(test.reason, test.retryable)
+			})
+			pair, err := controlplane.NewIssuer().IssueTunnelPair(controlplane.TunnelIssueOptions{
+				Session:           controlplane.SessionOptions{ChannelID: "admission-disposition", ExpiresAt: time.Now().Add(time.Minute)},
+				Endpoints:         mustEndpointSet(t, websocketURL(server.URL, flowersec.WebSocketTunnelPath)),
+				RendezvousGroupID: "group", ListenerAudience: "relay", FirstEndpointID: "first", SecondEndpointID: "second",
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = connectIssuedResult(server, pair.First, "https://consumer.example")
+			var failure *flowersec.ConnectError
+			if !errors.As(err, &failure) || failure.Code() != flowersec.ConnectConnectionFailed || failure.RetryDisposition().Kind != test.disposition || decisions.Load() != 1 {
+				t.Fatalf("peer decisions=%d, error=%v, expected connection_failed/%s", decisions.Load(), err, test.disposition)
+			}
+		})
+	}
+}
 
 func TestDirectProductionAdmissionEmitsRetryableExpiryAndCloses(t *testing.T) {
 	var sessions atomic.Int32

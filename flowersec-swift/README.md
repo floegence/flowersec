@@ -69,6 +69,18 @@ millisecond boundary.
 redacted. Candidate selection, credentials, peer details, and cryptographic
 state are not public.
 
+## Handler availability
+
+An Apple WSS client can receive RPC calls from its peer: pass `RPCHandlers`
+in `ConnectorOptions` before connecting. The direct WSS bidirectional RPC
+suite checks both directions. Reuse of these registrations across controller
+generations does not have a dedicated Apple qualification.
+
+For an accepted WSS session, bind RPC handlers in `DirectAdmissionGrant`.
+Start `StreamHandlers` on the established session; Swift does not prebind
+both types of handler in one server registry. The listener closes the session
+when `onSession` returns, so keep the serving operation inside the callback.
+
 ## Supported Connections
 
 Swift supports direct and relayed TLS 1.3 WebSocket sessions on macOS and iOS.

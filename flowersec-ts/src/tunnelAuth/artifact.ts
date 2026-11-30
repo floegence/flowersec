@@ -58,8 +58,7 @@ export function bindEndpointLease(lease: TunnelAuthLease, auth: TunnelAuth, opti
   if (artifact.path.role !== auth.role || artifact.session.auth_mode !== auth.mode || artifact.session.default_suite !== (options.suite ?? 1) ||
       (options.expectedChannel !== undefined && options.expectedChannel !== artifact.session.channel_id) ||
       (options.expectedAudience !== undefined && options.expectedAudience !== artifact.path.listener_audience)) throw invalid();
-  leases.delete(lease);
-  return createArtifactLeaseV3Internal(artifact, state.spend, state.cleanup, auth);
+  return createArtifactLeaseV3Internal(artifact, state.spend, state.cleanup, auth, () => leases.delete(lease));
 }
 
 export function bindEndpointSource(source: TunnelAuthSource, auth: TunnelAuth, options: TunnelAuthOptions): ArtifactSourceV3 {
