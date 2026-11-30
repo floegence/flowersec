@@ -53,6 +53,17 @@ func CloneTLSPolicy(policy TLSPolicy) TLSPolicy {
 }
 
 func TLSPolicyDigest(policy TLSPolicy) ([32]byte, error) {
+	return TransportV5.TLSPolicyDigest(policy)
+}
+
+func (candidate Candidate) TLSPolicyDigest() ([32]byte, error) {
+	if candidate.WireProfile == TunnelAuthProfile {
+		return TunnelAuthV1.TLSPolicyDigest(candidate.TLS)
+	}
+	return TransportV5.TLSPolicyDigest(candidate.TLS)
+}
+
+func (profile WireProfile) TLSPolicyDigest(policy TLSPolicy) ([32]byte, error) {
 	if err := ValidateTLSPolicy(policy); err != nil {
 		return [32]byte{}, err
 	}
@@ -60,7 +71,7 @@ func TLSPolicyDigest(policy TLSPolicy) ([32]byte, error) {
 	if err != nil {
 		return [32]byte{}, err
 	}
-	return hashCanonical("flowersec-v5-tls-policy\x00", canonical), nil
+	return hashCanonical(profile.domain("tls-policy"), canonical), nil
 }
 
 // ActivePinHashes returns a fixed attempt snapshot. The declared policy is

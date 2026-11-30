@@ -32,6 +32,8 @@ export * from "../facade.js";
 import type { NodeTLSRootsV3 as NodeTLSRoots } from "./connectSessionV3.js";
 export {
   connectV3 as connect,
+  connectAuthenticatedTunnel,
+  newAuthenticatedTunnelController,
   createConnectionControllerV3 as createConnectionController,
 } from "./connectSessionV3.js";
 export type {

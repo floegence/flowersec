@@ -21,8 +21,8 @@ use tokio_util::sync::CancellationToken;
 use crate::{
     artifact_v3::{
         AdmissionStatusV3, ArtifactLease, ArtifactSpendError, CanonicalCandidateV3, CarrierWireV3,
-        ClaimedArtifactLeaseV3, ConnectionPlanV3, SpendOperationV3, TlsPolicyWireV3, decode_fsa3,
-        decode32, normalize_url_v3,
+        ClaimedArtifactLeaseV3, ConnectionPlanV3, SpendOperationV3, TlsPolicyWireV3, WireProfile,
+        decode_profile_admission, decode32, normalize_profile_url, normalize_url_v3,
     },
     connection_controller::RetryDisposition,
     raw_quic_v3::{self, RawQuicDialFailureV3},
@@ -43,6 +43,8 @@ use crate::{
 /// Stable, redacted Flowersec v5 connection failure code.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ConnectErrorCode {
+    EndpointAuthFailed,
+    EndpointAuthUnsupported,
     HybridUnavailable,
     ArtifactInvalid,
     TunnelIngressNotAuthorized,
@@ -56,6 +58,8 @@ impl ConnectErrorCode {
     /// Returns the canonical public v3 code string.
     pub const fn as_str(self) -> &'static str {
         match self {
+            Self::EndpointAuthFailed => "endpoint_auth_failed",
+            Self::EndpointAuthUnsupported => "endpoint_auth_unsupported",
             Self::ArtifactInvalid => "artifact_invalid",
             Self::HybridUnavailable => "hybrid_unavailable",
             Self::TunnelIngressNotAuthorized => "tunnel_ingress_not_authorized",
@@ -148,6 +152,7 @@ impl ConnectError {
 /// Native v3 connector trust, handler, and lifecycle configuration.
 #[derive(Clone)]
 pub struct ConnectorOptions {
+    pub(crate) endpoint: Option<crate::tunnel_auth::TunnelPolicy>,
     pub(crate) key_exchange: KeyExchangeMode,
     hybrid_responder: bool,
     tunnel_ingress: Option<String>,
@@ -181,6 +186,7 @@ impl ConnectorOptions {
     #[allow(clippy::new_without_default)]
     pub fn new() -> Self {
         Self {
+            endpoint: None,
             trust_roots_der: Vec::new(),
             key_exchange: KeyExchangeMode::Classic,
             hybrid_responder: false,
@@ -277,7 +283,13 @@ impl ConnectorOptions {
                 CarrierWireV3::Webtransport,
             ]
             .into_iter()
-            .find_map(|carrier| normalize_url_v3("tunnel", carrier, url).ok())
+            .find_map(|carrier| {
+                normalize_url_v3("tunnel", carrier, url)
+                    .or_else(|_| {
+                        normalize_profile_url(WireProfile::EndpointAuth, "tunnel", carrier, url)
+                    })
+                    .ok()
+            })
             .ok_or_else(|| terminal_error(ConnectErrorCode::TunnelIngressNotAuthorized))?,
         );
         Ok(self)
@@ -407,12 +419,13 @@ pub(crate) async fn connect_v3_with_cancellation_and_preparer(
     let deadline = tokio::time::Instant::now() + options.connect_timeout();
     let plan = lease
         .artifact_for_connector()
-        .connection_plan()
+        .connection_plan_with_auth(options.endpoint.as_ref())
         .map_err(|_| terminal_error(ConnectErrorCode::ArtifactInvalid))?;
     let local = options.tunnel_ingress.as_deref();
-    if !lease
-        .artifact_for_connector()
-        .matches_key_exchange(options.key_exchange)
+    if options.endpoint.is_none()
+        && !lease
+            .artifact_for_connector()
+            .matches_key_exchange(options.key_exchange)
     {
         return Err(terminal_error(ConnectErrorCode::ArtifactInvalid));
     }
@@ -628,6 +641,9 @@ async fn prepare_websocket(
         .client_config(b"http/1.1")
         .map_err(|_| CandidateFailureV3::Unsupported)?;
     let subprotocol = match plan.path {
+        PathKind::Tunnel if plan.session.authentication.profile() == WireProfile::EndpointAuth => {
+            websocket_v3::SUBPROTOCOL_ENDPOINT_AUTH
+        }
         PathKind::Direct => SUBPROTOCOL_DIRECT_V3,
         PathKind::Tunnel => SUBPROTOCOL_TUNNEL_V3,
     };
@@ -665,6 +681,9 @@ async fn prepare_raw_quic(
     cancellation: &CancellationToken,
 ) -> Result<Arc<dyn CarrierSessionV3>, CandidateFailureV3> {
     let alpn = match plan.path {
+        PathKind::Tunnel if plan.session.authentication.profile() == WireProfile::EndpointAuth => {
+            crate::artifact_v3::ENDPOINT_PROFILE.as_bytes()
+        }
         PathKind::Direct => ALPN_DIRECT_V3,
         PathKind::Tunnel => ALPN_TUNNEL_V3,
     };
@@ -814,8 +833,8 @@ async fn admit_and_establish(
         }
     }
     let response = read_to_end(admission.as_ref(), deadline, cancellation).await?;
-    let response =
-        decode_fsa3(&response).map_err(|_| public_error(ConnectErrorCode::ConnectionFailed))?;
+    let response = decode_profile_admission(&response, plan.session.authentication.profile())
+        .map_err(|_| public_error(ConnectErrorCode::ConnectionFailed))?;
     if response.status != AdmissionStatusV3::Success {
         return Err(admission_failure(response.status));
     }
@@ -840,7 +859,7 @@ async fn admit_and_establish(
         channel_id: plan.session.channel_id.clone(),
         session_contract_hash: plan.session.session_contract_hash,
         suite: plan.session.suite,
-        psk: plan.session.psk,
+        authentication: plan.session.authentication.clone(),
         max_inbound_streams: plan.session.max_inbound_streams,
         idle_timeout: plan.session.idle_timeout,
         local_admission_binding: fsb3.binding,
@@ -856,6 +875,7 @@ async fn admit_and_establish(
         result = tokio::time::timeout_at(deadline, establish_session_with_limit(carrier, config, options.rpc_frame_limit, options.rpc_concurrency, Some(consumed), options.hybrid_responder)) => {
             match result {
                 Ok(Err(error)) if error.get_ref().is_some_and(|cause| cause.is::<crate::session_v3::HybridUnavailable>()) => Err(terminal_error(ConnectErrorCode::HybridUnavailable)),
+                Ok(Err(error)) if error.get_ref().is_some_and(|cause| cause.is::<crate::EndpointAuthError>()) => Err(terminal_error(ConnectErrorCode::EndpointAuthFailed)),
                 Err(_) | Ok(Err(_)) => Err(public_error(ConnectErrorCode::ConnectionFailed)),
                 Ok(Ok(session)) => Ok(session),
             }

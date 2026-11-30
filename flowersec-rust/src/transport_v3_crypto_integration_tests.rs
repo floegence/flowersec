@@ -1,3 +1,4 @@
+use crate::artifact_v3::WireProfile;
 use crate::protocol_v3::{
     CipherSuiteV3, DirectionV3, InnerRecordTypeV3, ProtocolV3Error, RecordHeaderV3, SetupPrefaceV3,
     StreamOpenerRoleV3, compute_setup_mac_v3, derive_epoch_zero_v3, derive_stream_material_v3,
@@ -54,7 +55,8 @@ fn rust_consumes_transport_v5_crypto_vectors() {
         let session_prk = array::<32>(&vector.session_prk_hex);
         let h3 = array::<32>(&vector.h3_hex);
 
-        let roots = derive_epoch_zero_v3(&session_prk, direction).expect("derive epoch zero");
+        let roots = derive_epoch_zero_v3(WireProfile::TransportV5, &session_prk, direction)
+            .expect("derive epoch zero");
         assert_eq!(format!("{roots:?}"), "EpochRootsV3([REDACTED])");
         assert_hex(
             &vector.id,
@@ -88,6 +90,7 @@ fn rust_consumes_transport_v5_crypto_vectors() {
         );
 
         let material = derive_stream_material_v3(
+            WireProfile::TransportV5,
             roots.stream_root(),
             &h3,
             vector.logical_stream_id,
@@ -121,12 +124,15 @@ fn rust_consumes_transport_v5_crypto_vectors() {
             vector.epoch,
         );
         preface.set_setup_mac(
-            compute_setup_mac_v3(roots.setup_root(), &h3, &preface).expect("compute setup MAC"),
+            compute_setup_mac_v3(WireProfile::TransportV5, roots.setup_root(), &h3, &preface)
+                .expect("compute setup MAC"),
         );
         assert_hex(
             &vector.id,
             "FSS5",
-            &preface.encode().expect("encode FSS5"),
+            &preface
+                .encode(WireProfile::TransportV5)
+                .expect("encode FSS5"),
             &vector.fss5_hex,
         );
 
@@ -141,13 +147,22 @@ fn rust_consumes_transport_v5_crypto_vectors() {
         assert_hex(
             &vector.id,
             "FSR5 header",
-            &header.encode().expect("encode FSR5 header"),
+            &header
+                .encode(WireProfile::TransportV5)
+                .expect("encode FSR5 header"),
             &vector.fsr5_header_hex,
         );
         assert_hex(
             &vector.id,
             "record AAD",
-            &record_aad_v3(&h3, vector.logical_stream_id, direction, &header).expect("build AAD"),
+            &record_aad_v3(
+                WireProfile::TransportV5,
+                &h3,
+                vector.logical_stream_id,
+                direction,
+                &header,
+            )
+            .expect("build AAD"),
             &vector.aad_hex,
         );
 
@@ -159,6 +174,7 @@ fn rust_consumes_transport_v5_crypto_vectors() {
             (CipherSuiteV3::Aes256Gcm, &vector.aes_256_gcm_ciphertext_hex),
         ] {
             let ciphertext = seal_record_v3(
+                WireProfile::TransportV5,
                 suite,
                 material.record_key(),
                 material.nonce_prefix(),
@@ -172,6 +188,7 @@ fn rust_consumes_transport_v5_crypto_vectors() {
             assert_hex(&vector.id, "ciphertext", &ciphertext, expected);
             assert_eq!(
                 open_record_v3(
+                    WireProfile::TransportV5,
                     suite,
                     material.record_key(),
                     material.nonce_prefix(),
@@ -206,6 +223,7 @@ fn rust_consumes_transport_v5_crypto_vectors() {
         ] {
             assert_eq!(
                 open_record_v3(
+                    WireProfile::TransportV5,
                     CipherSuiteV3::ChaCha20Poly1305,
                     material.record_key(),
                     material.nonce_prefix(),
@@ -226,6 +244,7 @@ fn rust_consumes_transport_v5_crypto_vectors() {
         tampered[0] ^= 1;
         assert_eq!(
             open_record_v3(
+                WireProfile::TransportV5,
                 CipherSuiteV3::ChaCha20Poly1305,
                 material.record_key(),
                 material.nonce_prefix(),

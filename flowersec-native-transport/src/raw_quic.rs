@@ -33,6 +33,7 @@ use x509_parser::{
 
 pub const ALPN_DIRECT: &str = "flowersec-direct/5";
 pub const ALPN_TUNNEL: &str = "flowersec-tunnel/5";
+pub const ALPN_TUNNEL_AUTH: &str = "flowersec-tunnel-auth/1";
 
 const STREAM_RESET_CODE: u32 = 0x0000_f502;
 const SESSION_CLOSE_CODE: u32 = 0x0000_f500;
@@ -161,6 +162,7 @@ fn verify_pin_profile_v3(
 pub enum PathProfile {
     Direct,
     Tunnel,
+    AuthenticatedTunnel,
 }
 
 impl PathProfile {
@@ -168,6 +170,7 @@ impl PathProfile {
         match self {
             Self::Direct => ALPN_DIRECT,
             Self::Tunnel => ALPN_TUNNEL,
+            Self::AuthenticatedTunnel => ALPN_TUNNEL_AUTH,
         }
     }
 
@@ -175,6 +178,7 @@ impl PathProfile {
         match alpn {
             value if value == ALPN_DIRECT.as_bytes() => Some(Self::Direct),
             value if value == ALPN_TUNNEL.as_bytes() => Some(Self::Tunnel),
+            value if value == ALPN_TUNNEL_AUTH.as_bytes() => Some(Self::AuthenticatedTunnel),
             _ => None,
         }
     }

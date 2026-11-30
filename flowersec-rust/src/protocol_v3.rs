@@ -18,6 +18,7 @@ use std::cmp::Ordering;
 use unicode_normalization::UnicodeNormalization;
 use zeroize::{Zeroize, ZeroizeOnDrop};
 
+use crate::artifact_v3::WireProfile;
 use crate::unicode151_generated::assigned as unicode151_assigned;
 
 pub const SETUP_PREFACE_V3_SIZE: usize = 56;
@@ -62,6 +63,7 @@ const MAX_OPEN_METADATA_ARRAY: usize = 32;
 const MAX_OPEN_METADATA_KEY_BYTES: usize = 64;
 const MAX_OPEN_METADATA_STRING_BYTES: usize = 512;
 const MAX_IJSON_SAFE_INTEGER: i64 = 9_007_199_254_740_991;
+#[cfg(test)]
 const PROTOCOL_V3_VERSION: u8 = 5;
 
 /// Stable failures produced by the v3 wire and cryptographic primitives.
@@ -178,7 +180,10 @@ pub(crate) struct UnreliableHeaderV3 {
 }
 
 impl UnreliableHeaderV3 {
-    pub(crate) fn encode(self) -> Result<[u8; UNRELIABLE_HEADER_V3_SIZE], ProtocolV3Error> {
+    pub(crate) fn encode(
+        self,
+        profile: WireProfile,
+    ) -> Result<[u8; UNRELIABLE_HEADER_V3_SIZE], ProtocolV3Error> {
         let ciphertext_length = usize::try_from(self.ciphertext_length)
             .map_err(|_| ProtocolV3Error::InvalidUnreliableMessage)?;
         if !(AEAD_TAG_V3_SIZE + 1..=MAX_UNRELIABLE_PLAINTEXT_V3_BYTES + AEAD_TAG_V3_SIZE)
@@ -188,8 +193,11 @@ impl UnreliableHeaderV3 {
             return Err(ProtocolV3Error::InvalidUnreliableMessage);
         }
         let mut raw = [0_u8; UNRELIABLE_HEADER_V3_SIZE];
-        raw[..4].copy_from_slice(b"FSD5");
-        raw[4] = PROTOCOL_V3_VERSION;
+        raw[..4].copy_from_slice(match profile {
+            WireProfile::TransportV5 => b"FSD5",
+            WireProfile::EndpointAuth => b"FTD1",
+        });
+        raw[4] = profile.version();
         raw[6..8].copy_from_slice(&(UNRELIABLE_HEADER_V3_SIZE as u16).to_be_bytes());
         raw[8..12].copy_from_slice(&self.epoch.to_be_bytes());
         raw[12..20].copy_from_slice(&self.sequence.to_be_bytes());
@@ -198,10 +206,14 @@ impl UnreliableHeaderV3 {
         Ok(raw)
     }
 
-    pub(crate) fn decode(raw: &[u8]) -> Result<Self, ProtocolV3Error> {
+    pub(crate) fn decode(profile: WireProfile, raw: &[u8]) -> Result<Self, ProtocolV3Error> {
         if raw.len() != UNRELIABLE_HEADER_V3_SIZE
-            || &raw[..4] != b"FSD5"
-            || raw[4] != PROTOCOL_V3_VERSION
+            || &raw[..4]
+                != match profile {
+                    WireProfile::TransportV5 => b"FSD5",
+                    WireProfile::EndpointAuth => b"FTD1",
+                }
+            || raw[4] != profile.version()
             || raw[5] != 0
             || u16::from_be_bytes(raw[6..8].try_into().unwrap()) != UNRELIABLE_HEADER_V3_SIZE as u16
         {
@@ -213,7 +225,7 @@ impl UnreliableHeaderV3 {
             expires_at_unix_ms: u64::from_be_bytes(raw[20..28].try_into().unwrap()),
             ciphertext_length: u32::from_be_bytes(raw[28..32].try_into().unwrap()),
         };
-        header.encode()?;
+        header.encode(profile)?;
         Ok(header)
     }
 }
@@ -296,13 +308,19 @@ impl SetupPrefaceV3 {
         &self.setup_mac
     }
 
-    pub fn encode(&self) -> Result<[u8; SETUP_PREFACE_V3_SIZE], ProtocolV3Error> {
+    pub fn encode(
+        &self,
+        profile: WireProfile,
+    ) -> Result<[u8; SETUP_PREFACE_V3_SIZE], ProtocolV3Error> {
         if !valid_logical_stream_id(self.opener_role, self.logical_stream_id) {
             return Err(ProtocolV3Error::InvalidSetupPreface);
         }
         let mut output = [0_u8; SETUP_PREFACE_V3_SIZE];
-        output[..4].copy_from_slice(b"FSS5");
-        output[4] = PROTOCOL_V3_VERSION;
+        output[..4].copy_from_slice(match profile {
+            WireProfile::TransportV5 => b"FSS5",
+            WireProfile::EndpointAuth => b"FTS1",
+        });
+        output[4] = profile.version();
         output[5] = self.opener_role as u8;
         output[8..16].copy_from_slice(&self.logical_stream_id.to_be_bytes());
         output[16..20].copy_from_slice(&self.initial_epoch.to_be_bytes());
@@ -310,10 +328,14 @@ impl SetupPrefaceV3 {
         Ok(output)
     }
 
-    pub fn decode(raw: &[u8]) -> Result<Self, ProtocolV3Error> {
+    pub fn decode(profile: WireProfile, raw: &[u8]) -> Result<Self, ProtocolV3Error> {
         if raw.len() != SETUP_PREFACE_V3_SIZE
-            || &raw[..4] != b"FSS5"
-            || raw[4] != PROTOCOL_V3_VERSION
+            || &raw[..4]
+                != match profile {
+                    WireProfile::TransportV5 => b"FSS5",
+                    WireProfile::EndpointAuth => b"FTS1",
+                }
+            || raw[4] != profile.version()
             || raw[6] != 0
             || raw[7] != 0
             || raw[20..24] != [0; 4]
@@ -410,7 +432,10 @@ impl RecordHeaderV3 {
         self.sequence
     }
 
-    pub fn encode(&self) -> Result<[u8; RECORD_HEADER_V3_SIZE], ProtocolV3Error> {
+    pub fn encode(
+        &self,
+        profile: WireProfile,
+    ) -> Result<[u8; RECORD_HEADER_V3_SIZE], ProtocolV3Error> {
         if self.ciphertext_length < AEAD_TAG_V3_SIZE as u32 {
             return Err(ProtocolV3Error::InvalidRecordHeader);
         }
@@ -418,8 +443,11 @@ impl RecordHeaderV3 {
             return Err(ProtocolV3Error::RecordTooLarge);
         }
         let mut output = [0_u8; RECORD_HEADER_V3_SIZE];
-        output[..4].copy_from_slice(b"FSR5");
-        output[4] = PROTOCOL_V3_VERSION;
+        output[..4].copy_from_slice(match profile {
+            WireProfile::TransportV5 => b"FSR5",
+            WireProfile::EndpointAuth => b"FTR1",
+        });
+        output[4] = profile.version();
         output[5] = RECORD_HEADER_V3_SIZE as u8;
         output[8..12].copy_from_slice(&self.epoch.to_be_bytes());
         output[12..20].copy_from_slice(&self.sequence.to_be_bytes());
@@ -427,10 +455,14 @@ impl RecordHeaderV3 {
         Ok(output)
     }
 
-    pub fn decode(raw: &[u8]) -> Result<Self, ProtocolV3Error> {
+    pub fn decode(profile: WireProfile, raw: &[u8]) -> Result<Self, ProtocolV3Error> {
         if raw.len() != RECORD_HEADER_V3_SIZE
-            || &raw[..4] != b"FSR5"
-            || raw[4] != PROTOCOL_V3_VERSION
+            || &raw[..4]
+                != match profile {
+                    WireProfile::TransportV5 => b"FSR5",
+                    WireProfile::EndpointAuth => b"FTR1",
+                }
+            || raw[4] != profile.version()
             || raw[5] != RECORD_HEADER_V3_SIZE as u8
             || raw[6] != 0
             || raw[7] != 0
@@ -442,7 +474,7 @@ impl RecordHeaderV3 {
             u64::from_be_bytes(raw[12..20].try_into().unwrap()),
             u32::from_be_bytes(raw[20..24].try_into().unwrap()),
         );
-        header.encode()?;
+        header.encode(profile)?;
         Ok(header)
     }
 }
@@ -499,24 +531,38 @@ impl TryFrom<u8> for InnerRecordTypeV3 {
 
 /// Derives the directional epoch-zero roots from an existing session PRK.
 pub fn derive_epoch_zero_v3(
+    profile: WireProfile,
     session_prk: &[u8; 32],
     direction: DirectionV3,
 ) -> Result<EpochRootsV3, ProtocolV3Error> {
     let epoch_secret = expand_32(
         session_prk,
-        &label_with(EPOCH_ZERO_LABEL_V3, &[&[direction as u8]]),
+        &label_with(profile, EPOCH_ZERO_LABEL_V3, &[&[direction as u8]]),
     )?;
     Ok(EpochRootsV3 {
         epoch_secret,
-        control_root: expand_32(&epoch_secret, &label_with(CONTROL_ROOT_LABEL_V3, &[]))?,
-        stream_root: expand_32(&epoch_secret, &label_with(STREAM_ROOT_LABEL_V3, &[]))?,
-        setup_root: expand_32(&epoch_secret, &label_with(SETUP_ROOT_LABEL_V3, &[]))?,
-        rekey_root: expand_32(&epoch_secret, &label_with(REKEY_ROOT_LABEL_V3, &[]))?,
+        control_root: expand_32(
+            &epoch_secret,
+            &label_with(profile, CONTROL_ROOT_LABEL_V3, &[]),
+        )?,
+        stream_root: expand_32(
+            &epoch_secret,
+            &label_with(profile, STREAM_ROOT_LABEL_V3, &[]),
+        )?,
+        setup_root: expand_32(
+            &epoch_secret,
+            &label_with(profile, SETUP_ROOT_LABEL_V3, &[]),
+        )?,
+        rekey_root: expand_32(
+            &epoch_secret,
+            &label_with(profile, REKEY_ROOT_LABEL_V3, &[]),
+        )?,
     })
 }
 
 /// Derives record material for one logical stream, direction, and epoch.
 pub fn derive_stream_material_v3(
+    profile: WireProfile,
     stream_root: &[u8; 32],
     h3: &[u8; 32],
     logical_stream_id: u64,
@@ -531,18 +577,20 @@ pub fn derive_stream_material_v3(
     let secret = expand_32(
         stream_root,
         &label_with(
+            profile,
             STREAM_LABEL_V3,
             &[h3, &stream_id, &[direction as u8], &epoch_bytes],
         ),
     )?;
     Ok(RecordMaterialV3 {
         secret,
-        record_key: expand_32(&secret, &label_with(RECORD_KEY_LABEL_V3, &[]))?,
-        nonce_prefix: expand_4(&secret, &label_with(NONCE_LABEL_V3, &[]))?,
+        record_key: expand_32(&secret, &label_with(profile, RECORD_KEY_LABEL_V3, &[]))?,
+        nonce_prefix: expand_4(&secret, &label_with(profile, NONCE_LABEL_V3, &[]))?,
     })
 }
 
 pub fn derive_control_material_v3(
+    profile: WireProfile,
     control_root: &[u8; 32],
     h3: &[u8; 32],
     direction: DirectionV3,
@@ -553,18 +601,20 @@ pub fn derive_control_material_v3(
     let secret = expand_32(
         control_root,
         &label_with(
+            profile,
             CONTROL_LABEL_V3,
             &[h3, &stream_id, &[direction as u8], &epoch_bytes],
         ),
     )?;
     Ok(RecordMaterialV3 {
         secret,
-        record_key: expand_32(&secret, &label_with(RECORD_KEY_LABEL_V3, &[]))?,
-        nonce_prefix: expand_4(&secret, &label_with(NONCE_LABEL_V3, &[]))?,
+        record_key: expand_32(&secret, &label_with(profile, RECORD_KEY_LABEL_V3, &[]))?,
+        nonce_prefix: expand_4(&secret, &label_with(profile, NONCE_LABEL_V3, &[]))?,
     })
 }
 
 pub(crate) fn derive_unreliable_material_v3(
+    profile: WireProfile,
     roots: &EpochRootsV3,
     h3: &[u8; 32],
     direction: DirectionV3,
@@ -572,22 +622,30 @@ pub(crate) fn derive_unreliable_material_v3(
 ) -> Result<UnreliableMaterialV3, ProtocolV3Error> {
     let unreliable_root = expand_32(
         roots.epoch_secret(),
-        &label_with(UNRELIABLE_ROOT_LABEL_V3, &[]),
+        &label_with(profile, UNRELIABLE_ROOT_LABEL_V3, &[]),
     )?;
     let material = expand_32(
         &unreliable_root,
         &label_with(
+            profile,
             UNRELIABLE_LABEL_V3,
             &[h3, &[direction as u8], &epoch.to_be_bytes()],
         ),
     )?;
     Ok(UnreliableMaterialV3 {
-        key: expand_32(&material, &label_with(UNRELIABLE_KEY_LABEL_V3, &[]))?,
-        nonce_prefix: expand_4(&material, &label_with(UNRELIABLE_NONCE_LABEL_V3, &[]))?,
+        key: expand_32(
+            &material,
+            &label_with(profile, UNRELIABLE_KEY_LABEL_V3, &[]),
+        )?,
+        nonce_prefix: expand_4(
+            &material,
+            &label_with(profile, UNRELIABLE_NONCE_LABEL_V3, &[]),
+        )?,
     })
 }
 
 pub(crate) fn seal_unreliable_v3(
+    profile: WireProfile,
     suite: CipherSuiteV3,
     material: &UnreliableMaterialV3,
     h3: &[u8; 32],
@@ -601,8 +659,9 @@ pub(crate) fn seal_unreliable_v3(
     {
         return Err(ProtocolV3Error::InvalidUnreliableMessage);
     }
-    let raw_header = header.encode()?;
+    let raw_header = header.encode(profile)?;
     let aad = label_with(
+        profile,
         UNRELIABLE_AAD_LABEL_V3,
         &[h3, &[direction as u8], &raw_header],
     );
@@ -628,6 +687,7 @@ pub(crate) fn seal_unreliable_v3(
 }
 
 pub(crate) fn open_unreliable_v3(
+    profile: WireProfile,
     suite: CipherSuiteV3,
     material: &UnreliableMaterialV3,
     h3: &[u8; 32],
@@ -638,8 +698,9 @@ pub(crate) fn open_unreliable_v3(
     if ciphertext.len() != header.ciphertext_length as usize {
         return Err(ProtocolV3Error::InvalidUnreliableMessage);
     }
-    let raw_header = header.encode()?;
+    let raw_header = header.encode(profile)?;
     let aad = label_with(
+        profile,
         UNRELIABLE_AAD_LABEL_V3,
         &[h3, &[direction as u8], &raw_header],
     );
@@ -665,6 +726,7 @@ pub(crate) fn open_unreliable_v3(
 }
 
 pub fn derive_next_epoch_v3(
+    profile: WireProfile,
     rekey_root: &[u8; 32],
     h3: &[u8; 32],
     direction: DirectionV3,
@@ -673,48 +735,61 @@ pub fn derive_next_epoch_v3(
     let epoch = next_epoch.to_be_bytes();
     let secret = expand_32(
         rekey_root,
-        &label_with(NEXT_EPOCH_LABEL_V3, &[h3, &[direction as u8], &epoch]),
+        &label_with(
+            profile,
+            NEXT_EPOCH_LABEL_V3,
+            &[h3, &[direction as u8], &epoch],
+        ),
     )?;
     Ok(EpochRootsV3 {
         epoch_secret: secret,
-        control_root: expand_32(&secret, &label_with(CONTROL_ROOT_LABEL_V3, &[]))?,
-        stream_root: expand_32(&secret, &label_with(STREAM_ROOT_LABEL_V3, &[]))?,
-        setup_root: expand_32(&secret, &label_with(SETUP_ROOT_LABEL_V3, &[]))?,
-        rekey_root: expand_32(&secret, &label_with(REKEY_ROOT_LABEL_V3, &[]))?,
+        control_root: expand_32(&secret, &label_with(profile, CONTROL_ROOT_LABEL_V3, &[]))?,
+        stream_root: expand_32(&secret, &label_with(profile, STREAM_ROOT_LABEL_V3, &[]))?,
+        setup_root: expand_32(&secret, &label_with(profile, SETUP_ROOT_LABEL_V3, &[]))?,
+        rekey_root: expand_32(&secret, &label_with(profile, REKEY_ROOT_LABEL_V3, &[]))?,
     })
 }
 
 /// Computes the setup MAC over the fixed preface fields and handshake hash.
 pub fn compute_setup_mac_v3(
+    profile: WireProfile,
     setup_root: &[u8; 32],
     h3: &[u8; 32],
     preface: &SetupPrefaceV3,
 ) -> Result<[u8; 32], ProtocolV3Error> {
-    let raw = preface.encode()?;
+    let raw = preface.encode(profile)?;
     let mut mac = <Hmac<Sha256> as HmacKeyInit>::new_from_slice(setup_root)
         .map_err(|_| ProtocolV3Error::Crypto)?;
-    mac.update(&label_with(SETUP_MAC_LABEL_V3, &[]));
+    mac.update(&label_with(profile, SETUP_MAC_LABEL_V3, &[]));
     mac.update(h3);
     mac.update(&raw[..24]);
     Ok(mac.finalize().into_bytes().into())
 }
 
-pub fn verify_setup_mac_v3(setup_root: &[u8; 32], h3: &[u8; 32], preface: &SetupPrefaceV3) -> bool {
+pub fn verify_setup_mac_v3(
+    profile: WireProfile,
+    setup_root: &[u8; 32],
+    h3: &[u8; 32],
+    preface: &SetupPrefaceV3,
+) -> bool {
     use subtle::ConstantTimeEq;
-    compute_setup_mac_v3(setup_root, h3, preface)
+    compute_setup_mac_v3(profile, setup_root, h3, preface)
         .map(|expected| expected.ct_eq(preface.setup_mac()).into())
         .unwrap_or(false)
 }
 
-pub fn compute_fss3_hash_v3(raw: &[u8]) -> Result<[u8; 32], ProtocolV3Error> {
-    SetupPrefaceV3::decode(raw)?;
+pub fn compute_fss3_hash_v3(profile: WireProfile, raw: &[u8]) -> Result<[u8; 32], ProtocolV3Error> {
+    SetupPrefaceV3::decode(profile, raw)?;
     Ok(Sha256::digest(raw).into())
 }
 
-pub fn compute_open_hash_v3(raw: &[u8]) -> Result<[u8; 32], ProtocolV3Error> {
+pub fn compute_open_hash_v3(profile: WireProfile, raw: &[u8]) -> Result<[u8; 32], ProtocolV3Error> {
     decode_open_payload_v3(raw)?;
     let mut hash = Sha256::new();
-    hash.update(OPEN_DOMAIN_V3);
+    hash.update(match profile {
+        WireProfile::TransportV5 => OPEN_DOMAIN_V3,
+        WireProfile::EndpointAuth => b"flowersec-tunnel-auth-v1-open\0",
+    });
     hash.update((raw.len() as u32).to_be_bytes());
     hash.update(raw);
     Ok(hash.finalize().into())
@@ -752,7 +827,7 @@ pub fn decode_inner_record_v3(raw: &[u8]) -> Result<(InnerRecordTypeV3, &[u8]), 
 #[cfg(test)]
 pub(crate) fn security_accepts(kind: &str, raw: &[u8]) -> bool {
     match kind {
-        "fsr5_hex" => RecordHeaderV3::decode(raw).is_ok(),
+        "fsr5_hex" => RecordHeaderV3::decode(WireProfile::TransportV5, raw).is_ok(),
         "open_hex" => decode_open_payload_v3(raw).is_ok(),
         _ => false,
     }
@@ -760,9 +835,11 @@ pub(crate) fn security_accepts(kind: &str, raw: &[u8]) -> bool {
 
 #[cfg(feature = "__flowersec_internal_fuzzing")]
 pub fn fuzz_parse(raw: &[u8]) {
-    let _ = SetupPrefaceV3::decode(raw);
-    let _ = RecordHeaderV3::decode(raw);
-    let _ = UnreliableHeaderV3::decode(raw);
+    for profile in [WireProfile::TransportV5, WireProfile::EndpointAuth] {
+        let _ = SetupPrefaceV3::decode(profile, raw);
+        let _ = RecordHeaderV3::decode(profile, raw);
+        let _ = UnreliableHeaderV3::decode(profile, raw);
+    }
     let _ = decode_inner_record_v3(raw);
     let _ = decode_open_payload_v3(raw);
 }
@@ -860,14 +937,16 @@ pub fn decode_open_payload_v3(raw: &[u8]) -> Result<OpenPayloadV3, ProtocolV3Err
 
 /// Builds the AAD binding a record to its handshake, stream, and direction.
 pub fn record_aad_v3(
+    profile: WireProfile,
     h3: &[u8; 32],
     logical_stream_id: u64,
     direction: DirectionV3,
     header: &RecordHeaderV3,
 ) -> Result<Vec<u8>, ProtocolV3Error> {
     let stream_id = logical_stream_id.to_be_bytes();
-    let raw_header = header.encode()?;
+    let raw_header = header.encode(profile)?;
     Ok(label_with(
+        profile,
         RECORD_AAD_LABEL_V3,
         &[h3, &stream_id, &[direction as u8], &raw_header],
     ))
@@ -876,6 +955,7 @@ pub fn record_aad_v3(
 #[allow(clippy::too_many_arguments)]
 /// Seals one record. Callers must never reuse a key/sequence nonce pair.
 pub fn seal_record_v3(
+    profile: WireProfile,
     suite: CipherSuiteV3,
     key: &[u8; 32],
     nonce_prefix: &[u8; 4],
@@ -893,7 +973,7 @@ pub fn seal_record_v3(
     {
         return Err(ProtocolV3Error::InvalidRecordHeader);
     }
-    let aad = record_aad_v3(h3, logical_stream_id, direction, header)?;
+    let aad = record_aad_v3(profile, h3, logical_stream_id, direction, header)?;
     let nonce = record_nonce(*nonce_prefix, header.sequence);
     match suite {
         CipherSuiteV3::ChaCha20Poly1305 | CipherSuiteV3::XWing => {
@@ -917,6 +997,7 @@ pub fn seal_record_v3(
 #[allow(clippy::too_many_arguments)]
 /// Authenticates and opens one record under its complete record context.
 pub fn open_record_v3(
+    profile: WireProfile,
     suite: CipherSuiteV3,
     key: &[u8; 32],
     nonce_prefix: &[u8; 4],
@@ -929,7 +1010,7 @@ pub fn open_record_v3(
     if ciphertext.len() != header.ciphertext_length as usize {
         return Err(ProtocolV3Error::InvalidRecordHeader);
     }
-    let aad = record_aad_v3(h3, logical_stream_id, direction, header)?;
+    let aad = record_aad_v3(profile, h3, logical_stream_id, direction, header)?;
     let nonce = record_nonce(*nonce_prefix, header.sequence);
     match suite {
         CipherSuiteV3::ChaCha20Poly1305 | CipherSuiteV3::XWing => {
@@ -1020,10 +1101,25 @@ fn expand_4(prk: &[u8; 32], info: &[u8]) -> Result<[u8; 4], ProtocolV3Error> {
     Ok(output)
 }
 
-fn label_with(label: &[u8], parts: &[&[u8]]) -> Vec<u8> {
+fn label_with(profile: WireProfile, label: &[u8], parts: &[&[u8]]) -> Vec<u8> {
     let capacity = label.len() + 1 + parts.iter().map(|part| part.len()).sum::<usize>();
     let mut output = Vec::with_capacity(capacity);
-    output.extend_from_slice(label);
+    match profile {
+        WireProfile::TransportV5 => output.extend_from_slice(label),
+        WireProfile::EndpointAuth => {
+            if let Some(suffix) = label.strip_prefix(b"flowersec v5 ") {
+                output.extend_from_slice(b"flowersec tunnel-auth v1 ");
+                output.extend_from_slice(suffix);
+            } else {
+                output.extend_from_slice(b"flowersec-tunnel-auth-v1-");
+                output.extend_from_slice(
+                    label
+                        .strip_prefix(b"flowersec-v5-")
+                        .expect("registered hash domain"),
+                );
+            }
+        }
+    }
     output.push(0);
     for part in parts {
         output.extend_from_slice(part);
@@ -1224,19 +1320,21 @@ mod unreliable_message_tests {
             let version = decode("v2_version_hex");
             match id {
                 "fss5" => {
-                    SetupPrefaceV3::decode(&valid).unwrap();
-                    assert!(SetupPrefaceV3::decode(&magic).is_err());
-                    assert!(SetupPrefaceV3::decode(&version).is_err());
+                    SetupPrefaceV3::decode(WireProfile::TransportV5, &valid).unwrap();
+                    assert!(SetupPrefaceV3::decode(WireProfile::TransportV5, &magic).is_err());
+                    assert!(SetupPrefaceV3::decode(WireProfile::TransportV5, &version).is_err());
                 }
                 "fsr5" => {
-                    RecordHeaderV3::decode(&valid).unwrap();
-                    assert!(RecordHeaderV3::decode(&magic).is_err());
-                    assert!(RecordHeaderV3::decode(&version).is_err());
+                    RecordHeaderV3::decode(WireProfile::TransportV5, &valid).unwrap();
+                    assert!(RecordHeaderV3::decode(WireProfile::TransportV5, &magic).is_err());
+                    assert!(RecordHeaderV3::decode(WireProfile::TransportV5, &version).is_err());
                 }
                 "fsd5" => {
-                    UnreliableHeaderV3::decode(&valid).unwrap();
-                    assert!(UnreliableHeaderV3::decode(&magic).is_err());
-                    assert!(UnreliableHeaderV3::decode(&version).is_err());
+                    UnreliableHeaderV3::decode(WireProfile::TransportV5, &valid).unwrap();
+                    assert!(UnreliableHeaderV3::decode(WireProfile::TransportV5, &magic).is_err());
+                    assert!(
+                        UnreliableHeaderV3::decode(WireProfile::TransportV5, &version).is_err()
+                    );
                 }
                 _ => unreachable!(),
             }
@@ -1247,22 +1345,37 @@ mod unreliable_message_tests {
     fn fsd3_header_and_domain_separated_aead_are_strict() {
         let session_prk = [0x31; 32];
         let h3 = [0x42; 32];
-        let roots = derive_epoch_zero_v3(&session_prk, DirectionV3::ClientToServer).unwrap();
-        let material =
-            derive_unreliable_material_v3(&roots, &h3, DirectionV3::ClientToServer, 0).unwrap();
+        let roots = derive_epoch_zero_v3(
+            WireProfile::TransportV5,
+            &session_prk,
+            DirectionV3::ClientToServer,
+        )
+        .unwrap();
+        let material = derive_unreliable_material_v3(
+            WireProfile::TransportV5,
+            &roots,
+            &h3,
+            DirectionV3::ClientToServer,
+            0,
+        )
+        .unwrap();
         let header = UnreliableHeaderV3 {
             epoch: 0,
             sequence: 7,
             expires_at_unix_ms: 2_000_000_000_000,
             ciphertext_length: (4 + AEAD_TAG_V3_SIZE) as u32,
         };
-        let raw = header.encode().unwrap();
+        let raw = header.encode(WireProfile::TransportV5).unwrap();
         assert_eq!(&raw[..4], b"FSD5");
         assert_eq!(raw[4], PROTOCOL_V3_VERSION);
         assert_eq!(u16::from_be_bytes(raw[6..8].try_into().unwrap()), 32);
-        assert_eq!(UnreliableHeaderV3::decode(&raw).unwrap(), header);
+        assert_eq!(
+            UnreliableHeaderV3::decode(WireProfile::TransportV5, &raw).unwrap(),
+            header
+        );
 
         let ciphertext = seal_unreliable_v3(
+            WireProfile::TransportV5,
             CipherSuiteV3::ChaCha20Poly1305,
             &material,
             &h3,
@@ -1274,6 +1387,7 @@ mod unreliable_message_tests {
         assert_ne!(ciphertext, b"data");
         assert_eq!(
             open_unreliable_v3(
+                WireProfile::TransportV5,
                 CipherSuiteV3::ChaCha20Poly1305,
                 &material,
                 &h3,
@@ -1285,12 +1399,23 @@ mod unreliable_message_tests {
             b"data"
         );
 
-        let peer_roots = derive_epoch_zero_v3(&session_prk, DirectionV3::ServerToClient).unwrap();
-        let peer_material =
-            derive_unreliable_material_v3(&peer_roots, &h3, DirectionV3::ServerToClient, 0)
-                .unwrap();
+        let peer_roots = derive_epoch_zero_v3(
+            WireProfile::TransportV5,
+            &session_prk,
+            DirectionV3::ServerToClient,
+        )
+        .unwrap();
+        let peer_material = derive_unreliable_material_v3(
+            WireProfile::TransportV5,
+            &peer_roots,
+            &h3,
+            DirectionV3::ServerToClient,
+            0,
+        )
+        .unwrap();
         assert!(
             open_unreliable_v3(
+                WireProfile::TransportV5,
                 CipherSuiteV3::ChaCha20Poly1305,
                 &peer_material,
                 &h3,
@@ -1305,6 +1430,7 @@ mod unreliable_message_tests {
         altered_h3[0] ^= 1;
         assert!(
             open_unreliable_v3(
+                WireProfile::TransportV5,
                 CipherSuiteV3::ChaCha20Poly1305,
                 &material,
                 &altered_h3,
@@ -1319,10 +1445,20 @@ mod unreliable_message_tests {
 
     #[test]
     fn fsd3_rejects_empty_oversize_and_mutated_header_context() {
-        let roots = derive_epoch_zero_v3(&[0x51; 32], DirectionV3::ClientToServer).unwrap();
-        let material =
-            derive_unreliable_material_v3(&roots, &[0x61; 32], DirectionV3::ClientToServer, 0)
-                .unwrap();
+        let roots = derive_epoch_zero_v3(
+            WireProfile::TransportV5,
+            &[0x51; 32],
+            DirectionV3::ClientToServer,
+        )
+        .unwrap();
+        let material = derive_unreliable_material_v3(
+            WireProfile::TransportV5,
+            &roots,
+            &[0x61; 32],
+            DirectionV3::ClientToServer,
+            0,
+        )
+        .unwrap();
         let header = UnreliableHeaderV3 {
             epoch: 0,
             sequence: 1,
@@ -1331,6 +1467,7 @@ mod unreliable_message_tests {
         };
         assert!(
             seal_unreliable_v3(
+                WireProfile::TransportV5,
                 CipherSuiteV3::Aes256Gcm,
                 &material,
                 &[0x61; 32],
@@ -1340,30 +1477,30 @@ mod unreliable_message_tests {
             )
             .is_err()
         );
-        let mut invalid = header.encode().unwrap();
+        let mut invalid = header.encode(WireProfile::TransportV5).unwrap();
         invalid[5] = 1;
-        assert!(UnreliableHeaderV3::decode(&invalid).is_err());
+        assert!(UnreliableHeaderV3::decode(WireProfile::TransportV5, &invalid).is_err());
         let oversized = UnreliableHeaderV3 {
             ciphertext_length: (MAX_UNRELIABLE_PLAINTEXT_V3_BYTES + AEAD_TAG_V3_SIZE + 1) as u32,
             ..header
         };
-        assert!(oversized.encode().is_err());
+        assert!(oversized.encode(WireProfile::TransportV5).is_err());
         let zero_expiry = UnreliableHeaderV3 {
             expires_at_unix_ms: 0,
             ..header
         };
-        assert!(zero_expiry.encode().is_err());
-        let mut zero_raw = header.encode().unwrap();
+        assert!(zero_expiry.encode(WireProfile::TransportV5).is_err());
+        let mut zero_raw = header.encode(WireProfile::TransportV5).unwrap();
         zero_raw[20..28].fill(0);
-        assert!(UnreliableHeaderV3::decode(&zero_raw).is_err());
+        assert!(UnreliableHeaderV3::decode(WireProfile::TransportV5, &zero_raw).is_err());
         let tag_only = UnreliableHeaderV3 {
             ciphertext_length: AEAD_TAG_V3_SIZE as u32,
             ..header
         };
-        assert!(tag_only.encode().is_err());
-        let mut tag_only_raw = header.encode().unwrap();
+        assert!(tag_only.encode(WireProfile::TransportV5).is_err());
+        let mut tag_only_raw = header.encode(WireProfile::TransportV5).unwrap();
         tag_only_raw[28..32].copy_from_slice(&(AEAD_TAG_V3_SIZE as u32).to_be_bytes());
-        assert!(UnreliableHeaderV3::decode(&tag_only_raw).is_err());
+        assert!(UnreliableHeaderV3::decode(WireProfile::TransportV5, &tag_only_raw).is_err());
     }
 
     #[test]
@@ -1394,29 +1531,44 @@ mod unreliable_message_tests {
                 _ => panic!("unknown shared DATAGRAM suite"),
             };
 
-            let epoch_zero = derive_epoch_zero_v3(&session_prk, direction).unwrap();
-            let roots =
-                derive_next_epoch_v3(epoch_zero.rekey_root(), &h3, direction, epoch).unwrap();
+            let epoch_zero =
+                derive_epoch_zero_v3(WireProfile::TransportV5, &session_prk, direction).unwrap();
+            let roots = derive_next_epoch_v3(
+                WireProfile::TransportV5,
+                epoch_zero.rekey_root(),
+                &h3,
+                direction,
+                epoch,
+            )
+            .unwrap();
             assert_eq!(
                 roots.epoch_secret().as_slice(),
                 decode("epoch_secret_b64u").as_slice()
             );
             let root = expand_32(
                 roots.epoch_secret(),
-                &label_with(UNRELIABLE_ROOT_LABEL_V3, &[]),
+                &label_with(WireProfile::TransportV5, UNRELIABLE_ROOT_LABEL_V3, &[]),
             )
             .unwrap();
             assert_eq!(root.as_slice(), decode("unreliable_root_b64u").as_slice());
             let secret = expand_32(
                 &root,
                 &label_with(
+                    WireProfile::TransportV5,
                     UNRELIABLE_LABEL_V3,
                     &[&h3, &[direction as u8], &epoch.to_be_bytes()],
                 ),
             )
             .unwrap();
             assert_eq!(secret.as_slice(), decode("material_secret_b64u").as_slice());
-            let material = derive_unreliable_material_v3(&roots, &h3, direction, epoch).unwrap();
+            let material = derive_unreliable_material_v3(
+                WireProfile::TransportV5,
+                &roots,
+                &h3,
+                direction,
+                epoch,
+            )
+            .unwrap();
             assert_eq!(
                 material.key.as_slice(),
                 decode("record_key_b64u").as_slice()
@@ -1435,25 +1587,44 @@ mod unreliable_message_tests {
                 expires_at_unix_ms: vector["expires_at_unix_ms"].as_u64().unwrap(),
                 ciphertext_length: (plaintext.len() + AEAD_TAG_V3_SIZE) as u32,
             };
-            let raw_header = header.encode().unwrap();
+            let raw_header = header.encode(WireProfile::TransportV5).unwrap();
             assert_eq!(hex_lower(&raw_header), vector["header_hex"]);
             let aad = label_with(
+                WireProfile::TransportV5,
                 UNRELIABLE_AAD_LABEL_V3,
                 &[&h3, &[direction as u8], &raw_header],
             );
             assert_eq!(aad, decode("aad_b64u"));
-            let ciphertext =
-                seal_unreliable_v3(suite, &material, &h3, direction, header, &plaintext).unwrap();
+            let ciphertext = seal_unreliable_v3(
+                WireProfile::TransportV5,
+                suite,
+                &material,
+                &h3,
+                direction,
+                header,
+                &plaintext,
+            )
+            .unwrap();
             assert_eq!(ciphertext, decode("ciphertext_b64u"));
             let mut wire = raw_header.to_vec();
             wire.extend_from_slice(&ciphertext);
             let frozen_wire = decode("wire_b64u");
             assert_eq!(wire, frozen_wire);
             let (header_bytes, body) = frozen_wire.split_at(UNRELIABLE_HEADER_V3_SIZE);
-            let decoded = UnreliableHeaderV3::decode(header_bytes).unwrap();
+            let decoded =
+                UnreliableHeaderV3::decode(WireProfile::TransportV5, header_bytes).unwrap();
             assert_eq!(decoded, header);
             assert_eq!(
-                open_unreliable_v3(suite, &material, &h3, direction, decoded, body).unwrap(),
+                open_unreliable_v3(
+                    WireProfile::TransportV5,
+                    suite,
+                    &material,
+                    &h3,
+                    direction,
+                    decoded,
+                    body
+                )
+                .unwrap(),
                 plaintext
             );
         }
@@ -1504,8 +1675,18 @@ mod unreliable_message_tests {
             assert_eq!(v5.as_bytes(), expected.as_slice(), "{id} production label");
             assert_ne!(v2.as_bytes(), expected.as_slice(), "{id} v2 label leaked");
         }
-        let roots = derive_epoch_zero_v3(&[0x11; 32], DirectionV3::ClientToServer).unwrap();
-        let peer = derive_epoch_zero_v3(&[0x12; 32], DirectionV3::ClientToServer).unwrap();
+        let roots = derive_epoch_zero_v3(
+            WireProfile::TransportV5,
+            &[0x11; 32],
+            DirectionV3::ClientToServer,
+        )
+        .unwrap();
+        let peer = derive_epoch_zero_v3(
+            WireProfile::TransportV5,
+            &[0x12; 32],
+            DirectionV3::ClientToServer,
+        )
+        .unwrap();
         assert_ne!(roots.control_root(), peer.control_root());
         assert_ne!(roots.stream_root(), peer.stream_root());
         assert_ne!(roots.setup_root(), peer.setup_root());

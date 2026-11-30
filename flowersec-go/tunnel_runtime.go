@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/tls"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"io"
@@ -24,11 +25,14 @@ import (
 
 var ErrInvalidTunnelRuntime = errors.New("invalid Flowersec tunnel runtime")
 
+const WebSocketTunnelAuthPath = "/flowersec/tunnel-auth/v1"
+
 // TunnelRuntimeOptions configures an untrusted opaque relay. The runtime owns
 // admission, pairing, forwarding, capacity, and lease cleanup only.
 type TunnelRuntimeOptions struct {
-	AllowedOrigins []string
-	Listeners      []TunnelListener
+	AuthorizeAuthenticated func(context.Context, controlplane.AuthenticatedTunnelRequest) (controlplane.TunnelAuthorizationResponse, error)
+	AllowedOrigins         []string
+	Listeners              []TunnelListener
 	// IngressEndpoints maps each listener to the public URL authorized for it.
 	// A forwarder's public URL can differ from the local listening address.
 	IngressEndpoints  map[TunnelListener]string
@@ -40,6 +44,7 @@ type TunnelRuntimeOptions struct {
 }
 
 type TunnelRuntime struct {
+	profile     artifactv3.WireProfile
 	options     TunnelRuntimeOptions
 	resources   carrierws.ResourcePolicy
 	coordinator *tunnelv3.Coordinator
@@ -70,7 +75,7 @@ func NewTunnelRuntimeWithCapacity(options TunnelRuntimeOptions, capacity TunnelC
 }
 
 func newTunnelRuntime(options TunnelRuntimeOptions, config tunnelv3.Config) (*TunnelRuntime, error) {
-	if options.Authorize == nil || options.Release == nil || len(options.Listeners) == 0 || len(options.IngressEndpoints) != len(options.Listeners) {
+	if (options.Authorize == nil) == (options.AuthorizeAuthenticated == nil) || options.Release == nil || len(options.Listeners) == 0 || len(options.IngressEndpoints) != len(options.Listeners) {
 		return nil, ErrInvalidTunnelRuntime
 	}
 	if options.MaxInboundStreams == 0 {
@@ -83,6 +88,10 @@ func newTunnelRuntime(options TunnelRuntimeOptions, config tunnelv3.Config) (*Tu
 	listeners := make([]registeredAcceptorListener, 0, len(options.Listeners))
 	ingresses := make(map[registeredAcceptorListener]string, len(options.Listeners))
 	webSocket := false
+	profile := artifactv3.TransportV5
+	if options.AuthorizeAuthenticated != nil {
+		profile = artifactv3.TunnelAuthV1
+	}
 	for _, declared := range options.Listeners {
 		listener, ok := declared.(registeredAcceptorListener)
 		if !ok || listener.acceptorPath() != carrier.PathTunnel {
@@ -91,7 +100,13 @@ func newTunnelRuntime(options TunnelRuntimeOptions, config tunnelv3.Config) (*Tu
 		if _, duplicate := ingresses[listener]; duplicate {
 			return nil, ErrInvalidTunnelRuntime
 		}
-		endpoint, err := artifactv3.NormalizeTunnelEndpoint(artifactv3.Carrier(listener.acceptorCarrier()), options.IngressEndpoints[declared])
+		if listener.acceptorCarrier() != carrier.KindWebSocket {
+			native, ok := declared.(*tunnelListener)
+			if (ok && native.endpointAuthenticated) != (profile == artifactv3.TunnelAuthV1) {
+				return nil, ErrInvalidTunnelRuntime
+			}
+		}
+		endpoint, err := profile.NormalizeTunnelEndpoint(artifactv3.Carrier(listener.acceptorCarrier()), options.IngressEndpoints[declared])
 		if err != nil {
 			return nil, ErrInvalidTunnelRuntime
 		}
@@ -102,7 +117,7 @@ func newTunnelRuntime(options TunnelRuntimeOptions, config tunnelv3.Config) (*Tu
 	if webSocket && len(options.AllowedOrigins) == 0 {
 		return nil, ErrInvalidTunnelRuntime
 	}
-	runtime := &TunnelRuntime{options: options, resources: resources, listeners: listeners, ingresses: ingresses}
+	runtime := &TunnelRuntime{profile: profile, options: options, resources: resources, listeners: listeners, ingresses: ingresses}
 	if options.MaxPendingLegs != 0 {
 		config.MaxPendingLegs = options.MaxPendingLegs
 	}
@@ -148,10 +163,14 @@ func (runtime *TunnelRuntime) webSocketBoundaryFor(listener registeredAcceptorLi
 	handle := func(w http.ResponseWriter, r *http.Request, policy func(*http.Request) bool) {
 		runtime.handleWebSocket(w, r, endpoint, policy)
 	}
-	mux.HandleFunc(WebSocketTunnelPath, func(w http.ResponseWriter, r *http.Request) {
+	path := WebSocketTunnelPath
+	if runtime.profile == artifactv3.TunnelAuthV1 {
+		path = WebSocketTunnelAuthPath
+	}
+	mux.HandleFunc(path, func(w http.ResponseWriter, r *http.Request) {
 		handle(w, r, nil)
 	})
-	return &webSocketBoundary{handler: mux, enabled: true, tunnel: handle}
+	return &webSocketBoundary{handler: mux, enabled: true, tunnel: handle, tunnelPath: path}
 }
 
 func (runtime *TunnelRuntime) Serve(ctx context.Context) error {
@@ -229,9 +248,9 @@ func (runtime *TunnelRuntime) serveNative(ctx context.Context, native carrier.Se
 	if ok && observed.RemoteAddr() != nil {
 		remote = observed.RemoteAddr().String()
 	}
-	leg, err := tunnelv3.NewPendingNativeLeg(native, func(admissionCtx context.Context) (carrier.Stream, error) {
+	leg, err := tunnelv3.NewProfileNativeLeg(native, func(admissionCtx context.Context) (carrier.Stream, error) {
 		return acceptorNativeAdmissionStream(admissionCtx, native)
-	})
+	}, runtime.profile)
 	if err != nil {
 		_ = native.CloseWithError(carrier.ApplicationError{Code: 6, Reason: "admission failed"})
 		return err
@@ -267,11 +286,15 @@ func (runtime *TunnelRuntime) handleWebSocket(writer http.ResponseWriter, reques
 		http.Error(writer, "admission timed out", http.StatusRequestTimeout)
 		return
 	}
-	connection, err := (&gorillaws.Upgrader{Subprotocols: []string{carrierws.SubprotocolTunnel}, CheckOrigin: runtime.allowedOrigin, HandshakeTimeout: remaining}).Upgrade(writer, request, nil)
+	subprotocol := carrierws.SubprotocolTunnel
+	if runtime.profile == artifactv3.TunnelAuthV1 {
+		subprotocol = carrierws.SubprotocolTunnelAuth
+	}
+	connection, err := (&gorillaws.Upgrader{Subprotocols: []string{subprotocol}, CheckOrigin: runtime.allowedOrigin, HandshakeTimeout: remaining}).Upgrade(writer, request, nil)
 	if err != nil {
 		return
 	}
-	leg, err := tunnelv3.NewWebSocketPendingLeg(connection, runtime.resources)
+	leg, err := tunnelv3.NewProfileWebSocketLeg(connection, runtime.resources, runtime.profile)
 	if err != nil {
 		_ = connection.Close()
 		return
@@ -300,11 +323,28 @@ func (runtime *TunnelRuntime) authorize(ctx context.Context, decoded *artifactv3
 	if !ok || !transportsecurity.MatchesTunnelIngress(ctx, decoded, time.Now()) {
 		return tunnelv3.Authorization{}, ErrInvalidTunnelRuntime
 	}
-	request, err := runtimeAuthorizationRequest(decoded, transport.carrier, transport.remoteAddress)
-	if err != nil {
-		return tunnelv3.Authorization{}, err
+	var lookupKey string
+	var response controlplane.TunnelAuthorizationResponse
+	var err error
+	if runtime.profile == artifactv3.TunnelAuthV1 {
+		envelope, encodeErr := json.Marshal(map[string]string{"ftb1_base64url": base64.RawURLEncoding.EncodeToString(decoded.Raw), "carrier": transport.carrier, "remote_address": transport.remoteAddress})
+		if encodeErr != nil {
+			return tunnelv3.Authorization{}, encodeErr
+		}
+		request, parseErr := controlplane.ParseAuthenticatedTunnelRequest(envelope)
+		if parseErr != nil {
+			return tunnelv3.Authorization{}, parseErr
+		}
+		lookupKey = request.LookupKey()
+		response, err = runtime.options.AuthorizeAuthenticated(ctx, request)
+	} else {
+		request, parseErr := runtimeAuthorizationRequest(decoded, transport.carrier, transport.remoteAddress)
+		if parseErr != nil {
+			return tunnelv3.Authorization{}, parseErr
+		}
+		lookupKey = request.LookupKey()
+		response, err = runtime.options.Authorize(ctx, request)
 	}
-	response, err := runtime.options.Authorize(ctx, request)
 	if err != nil {
 		return tunnelv3.Authorization{}, err
 	}
@@ -342,7 +382,7 @@ func (runtime *TunnelRuntime) authorize(ctx context.Context, decoded *artifactv3
 		return tunnelv3.Authorization{}, ErrInvalidTunnelRuntime
 	}
 	lease := &tunnelRuntimeLease{release: func(ctx context.Context) { runtime.options.Release(ctx, wire.LeaseID) }}
-	if wire.Reason != "" || wire.CredentialID != request.LookupKey() || wire.ExpectedPeerEndpointInstanceID == "" || wire.ExpiresAt.IsZero() {
+	if wire.Reason != "" || wire.CredentialID != lookupKey || wire.ExpectedPeerEndpointInstanceID == "" || wire.ExpiresAt.IsZero() {
 		return tunnelv3.Authorization{Lease: lease}, ErrInvalidTunnelRuntime
 	}
 	return tunnelv3.Authorization{

@@ -24,6 +24,55 @@ extension TransportV3CarrierStream {
 }
 
 final class TransportV3SessionTests: XCTestCase {
+  func testEndpointHandshakeUsesApplicationIdentities() async throws {
+    let clientKey = EndpointIdentity.generate()
+    let serverKey = EndpointIdentity.generate()
+    for mode in [EndpointAuthMode.responder, .mutual] {
+      let client = try mode == .mutual ? TunnelAuth.mutualInitiator(clientKey, serverKey.publicKey()) : .initiator(serverKey.publicKey())
+      let server = try mode == .mutual ? TunnelAuth.mutualResponder(serverKey, clientKey.publicKey()) : .responder(serverKey)
+      var suites: [TransportCipherSuiteV3] = [.chacha20Poly1305, .aes256GCM]
+      if #available(macOS 26, iOS 26, *) { suites.append(.xWing) }
+      for suite in suites {
+        func config(_ auth: TunnelAuth) -> TransportV3SessionConfig {
+          let initiator = auth.role == .client
+          var config = TransportV3SessionConfig(role: auth.role, path: .tunnel, channelID: "work",
+            sessionContractHash: Data(repeating: 7, count: 32), suite: suite,
+            endpoint: (auth, "group", "relay"), maxInboundStreams: 8, idleTimeoutSeconds: 0,
+            localAdmissionBinding: Data(repeating: initiator ? 1 : 2, count: 32), peerAdmissionBinding: Data(repeating: 0, count: 32),
+            localEndpointInstanceID: initiator ? "left" : "right", expectedPeerEndpointInstanceID: initiator ? "right" : "left")
+          config.enableHybridKeyExchange = suite == .xWing
+          return config
+        }
+        let (left, right) = MemoryCarrierSession.pair()
+        let clientConfig = config(client), serverConfig = config(server)
+        async let sent = TransportV3Handshake.perform(carrier: left, config: clientConfig)
+        async let received = TransportV3Handshake.perform(carrier: right, config: serverConfig)
+        let (first, second) = try await (sent, received)
+        XCTAssertEqual(first.1.h3, second.1.h3)
+        XCTAssertEqual(first.1.sessionPRK, second.1.sessionPRK)
+        await first.0.close()
+        await second.0.close()
+
+        let (clientCarrier, serverCarrier) = MemoryCarrierSession.pair()
+        async let dial = TransportV3Session.establish(carrier: clientCarrier, config: clientConfig)
+        async let accept = TransportV3Session.establish(carrier: serverCarrier, config: serverConfig)
+        let (initiator, responder) = try await (dial, accept)
+        let outgoing = try await initiator.openStream(kind: "endpoint")
+        let incoming = try await responder.acceptStream().stream
+        try await initiator.rekey()
+        _ = try await outgoing.write(Data([1, 2, 3]))
+        let request = try await incoming.read(maxBytes: 3)
+        XCTAssertEqual(request, Data([1, 2, 3]))
+        try await responder.rekey()
+        _ = try await incoming.write(Data([4, 5, 6]))
+        let response = try await outgoing.read(maxBytes: 3)
+        XCTAssertEqual(response, Data([4, 5, 6]))
+        try await initiator.close()
+        try await responder.close()
+      }
+    }
+  }
+
   func testRotationBudgetTracksBothDirectionsIndependently() async throws {
     let (clientCarrier, serverCarrier) = MemoryCarrierSession.pair()
     let configs = try makeConfigs()

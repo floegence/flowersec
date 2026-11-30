@@ -1002,6 +1002,8 @@ public actor ConnectionController {
       switch failure.code {
       case .artifactInvalid: return .artifactInvalid
       case .hybridUnavailable: return .artifactInvalid
+      case .endpointAuthFailed: return .endpointAuthFailed
+      case .endpointAuthUnsupported: return .endpointAuthUnsupported
       case .expiredArtifact: return .expiredArtifact
       case .transportSecurityUnsupported: return .transportSecurityUnsupported
       case .transportSecurityFailed: return .transportSecurityFailed

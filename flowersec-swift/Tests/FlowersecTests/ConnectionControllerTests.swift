@@ -486,9 +486,10 @@ final class ConnectionControllerTests: XCTestCase {
   func testV3ControllerVectorsAndBackoffAreOwnedByTheDefaultController() throws {
     let root = try controllerVectorsV3()
     XCTAssertEqual(root["version"] as? Int, 5)
-    XCTAssertEqual(
-      root["public_errors"] as? [String],
-      ConnectErrorCode.allCases.map(\.rawValue))
+    let v5Errors = try XCTUnwrap(root["public_errors"] as? [String])
+    XCTAssertEqual(ConnectErrorCode.allCases.map(\.rawValue), ["endpoint_auth_failed", "endpoint_auth_unsupported"] + v5Errors)
+    XCTAssertEqual(ConnectError.endpointAuthFailed.retryDisposition, .terminal)
+    XCTAssertEqual(ConnectError.endpointAuthUnsupported.retryDisposition, .terminal)
     let defaults = try XCTUnwrap(root["defaults"] as? [String: Any])
     XCTAssertEqual(defaults["initial_backoff_ms"] as? Int, 250)
     XCTAssertEqual(defaults["maximum_backoff_ms"] as? Int, 30_000)

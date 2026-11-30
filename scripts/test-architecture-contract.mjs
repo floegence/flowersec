@@ -185,7 +185,9 @@ assert.match(nodeEntrypoint, /export \{ ProxyServer, ProxyServerError \}/u);
 assert.match(nodeEntrypoint, /export type \{ ProxyServerOptions \}/u);
 const nativeDeclaration = read("flowersec-node-native/index.d.ts");
 assert.match(nativeDeclaration, /readonly wireVersion: 5;/u);
-assert.deepEqual([...nativeDeclaration.matchAll(/^export\s+(?:declare\s+)?function\s+(\w+)\s*\(/gmu)].map((match) => match[1]).sort(),
+assert.match(nativeDeclaration, /readonly path: "authenticated_tunnel";\s+readonly wireVersion: 1;/u);
+const nativeExportNames = [...nativeDeclaration.matchAll(/^export\s+(?:declare\s+)?function\s+(\w+)\s*\(/gmu)].map(match => match[1]);
+assert.deepEqual([...new Set(nativeExportNames)].sort(),
   apiManifest.native_abi.runtime_exports, "native declaration and ABI manifest must expose the same functions");
 assert.doesNotMatch(nativeDeclaration, /RawQuicV2|RawQuicV3/u);
 

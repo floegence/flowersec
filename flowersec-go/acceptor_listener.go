@@ -39,7 +39,10 @@ type directListener struct{ registeredAcceptorListener }
 
 func (*directListener) directListener() {}
 
-type tunnelListener struct{ registeredAcceptorListener }
+type tunnelListener struct {
+	registeredAcceptorListener
+	endpointAuthenticated bool
+}
 
 func (*tunnelListener) tunnelListener() {}
 
@@ -148,7 +151,23 @@ func NewRawQUICTunnelListener(options RawQUICListenerOptions) (TunnelListener, e
 	return &tunnelListener{registeredAcceptorListener: listener}, nil
 }
 
+func NewAuthenticatedRawQUICTunnelListener(options RawQUICListenerOptions) (TunnelListener, error) {
+	listener, err := newProfileRawQUICListener(options, carrier.PathTunnel, rawquic.ALPNTunnelAuth)
+	if err != nil {
+		return nil, err
+	}
+	return &tunnelListener{registeredAcceptorListener: listener, endpointAuthenticated: true}, nil
+}
+
 func newRawQUICListener(options RawQUICListenerOptions, path carrier.Path) (registeredAcceptorListener, error) {
+	alpn := rawquic.ALPNDirect
+	if path == carrier.PathTunnel {
+		alpn = rawquic.ALPNTunnel
+	}
+	return newProfileRawQUICListener(options, path, alpn)
+}
+
+func newProfileRawQUICListener(options RawQUICListenerOptions, path carrier.Path, alpn string) (registeredAcceptorListener, error) {
 	if options.TLSConfig == nil || options.Address == "" {
 		return nil, ErrInvalidAcceptor
 	}
@@ -161,11 +180,7 @@ func newRawQUICListener(options RawQUICListenerOptions, path carrier.Path) (regi
 		return nil, ErrInvalidAcceptor
 	}
 	tlsConfig := options.TLSConfig.Clone()
-	if path == carrier.PathDirect {
-		tlsConfig.NextProtos = []string{rawquic.ALPNDirect}
-	} else {
-		tlsConfig.NextProtos = []string{rawquic.ALPNTunnel}
-	}
+	tlsConfig.NextProtos = []string{alpn}
 	listener, err := rawquic.Listen(options.Address, tlsConfig, limits)
 	if err != nil {
 		return nil, ErrInvalidAcceptor
@@ -174,6 +189,7 @@ func newRawQUICListener(options RawQUICListenerOptions, path carrier.Path) (regi
 }
 
 type webTransportAcceptorListener struct {
+	connectPath string
 	server      *carrierwt.Server
 	path        carrier.Path
 	checkOrigin func(*http.Request) bool
@@ -206,7 +222,7 @@ func (listener *webTransportAcceptorListener) serve(ctx context.Context, accept 
 	listener.mu.Unlock()
 	listener.server.SetHandler(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		deadline := time.Now().Add(inboundAdmissionTimeout)
-		if request.Method != http.MethodConnect || request.URL.Path != pathForAcceptorWebTransport(listener.path) || !listener.checkOrigin(request) {
+		if request.Method != http.MethodConnect || request.URL.Path != listener.connectPath || !listener.checkOrigin(request) {
 			http.Error(writer, "request rejected", http.StatusForbidden)
 			return
 		}
@@ -269,6 +285,18 @@ func NewWebTransportTunnelListener(options WebTransportListenerOptions) (TunnelL
 }
 
 func newWebTransportListener(options WebTransportListenerOptions, path carrier.Path) (registeredAcceptorListener, error) {
+	return newProfileWebTransportListener(options, path, pathForAcceptorWebTransport(path))
+}
+
+func NewAuthenticatedWebTransportTunnelListener(options WebTransportListenerOptions) (TunnelListener, error) {
+	listener, err := newProfileWebTransportListener(options, carrier.PathTunnel, carrierwt.PathTunnelAuth)
+	if err != nil {
+		return nil, err
+	}
+	return &tunnelListener{registeredAcceptorListener: listener, endpointAuthenticated: true}, nil
+}
+
+func newProfileWebTransportListener(options WebTransportListenerOptions, path carrier.Path, connectPath string) (registeredAcceptorListener, error) {
 	if options.TLSConfig == nil || options.Address == "" || options.CheckOrigin == nil {
 		return nil, ErrInvalidAcceptor
 	}
@@ -289,7 +317,7 @@ func newWebTransportListener(options WebTransportListenerOptions, path carrier.P
 		_ = server.Close()
 		return nil, ErrInvalidAcceptor
 	}
-	return &webTransportAcceptorListener{server: server, packet: packet, path: path, checkOrigin: options.CheckOrigin}, nil
+	return &webTransportAcceptorListener{server: server, packet: packet, path: path, connectPath: connectPath, checkOrigin: options.CheckOrigin}, nil
 }
 
 func pathForAcceptorWebTransport(path carrier.Path) string {

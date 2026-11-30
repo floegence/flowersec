@@ -233,7 +233,8 @@ struct SessionConnectorV3: Sendable {
   ) async throws -> any Session {
     try Task.checkCancellation()
     let artifact = claimed.artifact
-    guard artifact.value.v == 5, artifact.value.profile == TransportV3Contract.sessionProfile else {
+    let profile: ArtifactProfile = options.endpointPolicy == nil ? .transportV5 : .endpointAuth
+    guard artifact.value.v == profile.version, artifact.value.profile == profile.rawValue else {
       throw ConnectorBoundaryErrorV3.artifactInvalid
     }
     guard artifact.value.session.initExpireAtUnixSeconds > nowUnixSeconds() else {
@@ -370,7 +371,7 @@ struct SessionConnectorV3: Sendable {
         throw ConnectError.expiredArtifact
       }
       try await connection.writeAdmission(admission.frame)
-      let response = try AdmissionCodecV3.decodeFSA5(try await connection.readAdmission())
+      let response = try AdmissionCodecV3.decodeFSA5(try await connection.readAdmission(), profile: profile)
       switch response.status {
       case .success: break
       case .reject: throw ConnectorBoundaryErrorV3.admissionRejected
@@ -389,7 +390,7 @@ struct SessionConnectorV3: Sendable {
           role: role,
           admissionBinding: admission.admissionBinding, handlers: options.rpcHandlers,
           frameLimits: options.rpcFrameLimits, maxConcurrentRequests: options.maxConcurrentRPCRequests,
-          enableHybridKeyExchange: options.enableHybridKeyExchange
+          enableHybridKeyExchange: options.enableHybridKeyExchange, auth: options.endpointPolicy?.auth
         ), connectionLease: reservation
       )
       reservation = nil
@@ -403,6 +404,7 @@ struct SessionConnectorV3: Sendable {
       connectionBox.clear()
       await connection.close()
       try await reservation?.finish()
+      if error is EndpointAuthError { throw ConnectError.endpointAuthFailed }
       throw error
     }
   }
@@ -412,10 +414,11 @@ struct SessionConnectorV3: Sendable {
     path: PathKind,
     role: SessionRoleV3,
     admissionBinding: Data, handlers: RPCHandlers, frameLimits: RPCFrameLimits, maxConcurrentRequests: Int,
-    enableHybridKeyExchange: Bool = false
+    enableHybridKeyExchange: Bool = false, auth: TunnelAuth? = nil
   ) throws -> TransportV3SessionConfig {
     guard
       let suite = TransportCipherSuiteV3(rawValue: UInt16(artifact.session.defaultSuite)),
+      (auth == nil) == (artifact.session.e2eePSKBase64URL != nil),
       let maxInbound = UInt16(exactly: artifact.session.maxInboundStreams),
       let idleTimeout = UInt32(exactly: artifact.session.idleTimeoutSeconds)
     else { throw ConnectorBoundaryErrorV3.sessionFailed }
@@ -425,7 +428,8 @@ struct SessionConnectorV3: Sendable {
       channelID: artifact.session.channelID,
       sessionContractHash: try decode32(artifact.session.contractHashBase64URL),
       suite: suite,
-      psk: try decode32(artifact.session.e2eePSKBase64URL),
+      psk: try artifact.session.e2eePSKBase64URL.map(decode32),
+      endpoint: auth.map { ($0, artifact.path.rendezvousGroupID, artifact.path.listenerAudience) },
       maxInboundStreams: maxInbound,
       idleTimeoutSeconds: idleTimeout,
       localAdmissionBinding: admissionBinding,

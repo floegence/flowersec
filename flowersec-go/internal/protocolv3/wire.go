@@ -41,12 +41,16 @@ type SetupPreface struct {
 }
 
 func (p SetupPreface) MarshalBinary() ([]byte, error) {
+	return TransportV5.MarshalSetupPreface(p)
+}
+
+func (profile Profile) MarshalSetupPreface(p SetupPreface) ([]byte, error) {
 	if !validLogicalID(p.OpenerRole, p.LogicalStreamID) {
 		return nil, ErrInvalidSetupPreface
 	}
 	out := make([]byte, SetupPrefaceSize)
-	copy(out[0:4], "FSS5")
-	out[4] = 5
+	copy(out[0:4], profile.setup)
+	out[4] = profile.version
 	out[5] = byte(p.OpenerRole)
 	binary.BigEndian.PutUint64(out[8:16], p.LogicalStreamID)
 	binary.BigEndian.PutUint32(out[16:20], p.InitialEpoch)
@@ -55,7 +59,11 @@ func (p SetupPreface) MarshalBinary() ([]byte, error) {
 }
 
 func ParseSetupPreface(raw []byte) (SetupPreface, error) {
-	if len(raw) != SetupPrefaceSize || string(raw[0:4]) != "FSS5" || raw[4] != 5 ||
+	return TransportV5.ParseSetupPreface(raw)
+}
+
+func (profile Profile) ParseSetupPreface(raw []byte) (SetupPreface, error) {
+	if len(raw) != SetupPrefaceSize || string(raw[0:4]) != profile.setup || raw[4] != profile.version ||
 		raw[6] != 0 || raw[7] != 0 || binary.BigEndian.Uint32(raw[20:24]) != 0 {
 		return SetupPreface{}, ErrInvalidSetupPreface
 	}
@@ -91,6 +99,10 @@ type RecordHeader struct {
 }
 
 func (h RecordHeader) MarshalBinary() ([]byte, error) {
+	return TransportV5.MarshalRecordHeader(h)
+}
+
+func (profile Profile) MarshalRecordHeader(h RecordHeader) ([]byte, error) {
 	if h.CiphertextLength < AEADTagBytes {
 		return nil, ErrInvalidRecordHeader
 	}
@@ -98,8 +110,8 @@ func (h RecordHeader) MarshalBinary() ([]byte, error) {
 		return nil, ErrRecordTooLarge
 	}
 	out := make([]byte, RecordHeaderSize)
-	copy(out[0:4], "FSR5")
-	out[4] = 5
+	copy(out[0:4], profile.record)
+	out[4] = profile.version
 	out[5] = RecordHeaderSize
 	binary.BigEndian.PutUint32(out[8:12], h.Epoch)
 	binary.BigEndian.PutUint64(out[12:20], h.Sequence)
@@ -108,7 +120,11 @@ func (h RecordHeader) MarshalBinary() ([]byte, error) {
 }
 
 func ParseRecordHeader(raw []byte) (RecordHeader, error) {
-	if len(raw) != RecordHeaderSize || string(raw[0:4]) != "FSR5" || raw[4] != 5 ||
+	return TransportV5.ParseRecordHeader(raw)
+}
+
+func (profile Profile) ParseRecordHeader(raw []byte) (RecordHeader, error) {
+	if len(raw) != RecordHeaderSize || string(raw[0:4]) != profile.record || raw[4] != profile.version ||
 		raw[5] != RecordHeaderSize || raw[6] != 0 || raw[7] != 0 {
 		return RecordHeader{}, ErrInvalidRecordHeader
 	}

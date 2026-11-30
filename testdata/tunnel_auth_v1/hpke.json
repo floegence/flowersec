@@ -1,0 +1,20 @@
+[
+  {
+    "mode": "responder",
+    "sender_seed": "7268600d403fce431561aef583ee1613527cff655c1343f29812e66706df3234",
+    "recipient_private": "4612c550263fc8ad58375df3f557aac531d26850903e55a9f23f21d8534e8ac8",
+    "sender_private": "",
+    "enc": "37fda3567bdbd628e88668c3c8d7e97d1d1253b6d4ea6d44c150f741f1bf4431",
+    "exported": "3853fe2b4035195a573ffc53856e77058e15d9ea064de3e59f4961d0095250ee",
+    "profile_exported": "480f7fe2bd92ab441689fceb46c9a1c4aa0d413a150eb4488ebac278d1576639"
+  },
+  {
+    "mode": "mutual",
+    "sender_seed": "6e6d8f200ea2fb20c30b003a8b4f433d2f4ed4c2658d5bc8ce2fef718059c9f7",
+    "recipient_private": "fdea67cf831f1ca98d8e27b1f6abeb5b7745e9d35348b80fa407ff6958f9137e",
+    "sender_private": "dc4a146313cce60a278a5323d321f051c5707e9c45ba21a3479fecdf76fc69dd",
+    "enc": "23fb952571a14a25e3d678140cd0e5eb47a0961bb18afcf85896e5453c312e76",
+    "exported": "28c70088017d70c896a8420f04702c5a321d9cbf0279fba899b59e51bac72c85",
+    "profile_exported": "8a9d7432ad8d29cd363b64995f6587b3c32da68b6af623c1fab0c1a7afd393ea"
+  }
+]

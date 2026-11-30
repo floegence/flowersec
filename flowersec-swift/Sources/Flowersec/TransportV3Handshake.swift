@@ -102,7 +102,17 @@ struct TransportV3SessionConfig: Sendable {
   let channelID: String
   let sessionContractHash: Data
   let suite: TransportCipherSuiteV3
-  let psk: Data
+  let psk: Data?
+  let endpoint: (auth: TunnelAuth, group: String, audience: String)?
+  var wireProfile: ArtifactProfile { endpoint == nil ? .transportV5 : .endpointAuth }
+  var endpointBinding: EndpointAuthBinding? {
+    guard let endpoint else { return nil }
+    return EndpointAuthBinding(mode: endpoint.auth.mode, suite: suite.rawValue, channel: channelID,
+      group: endpoint.group, audience: endpoint.audience,
+      client: role == .client ? localEndpointInstanceID : expectedPeerEndpointInstanceID,
+      server: role == .server ? localEndpointInstanceID : expectedPeerEndpointInstanceID,
+      contract: sessionContractHash)
+  }
   let maxInboundStreams: UInt16
   let idleTimeoutSeconds: UInt32
   let localAdmissionBinding: Data
@@ -119,7 +129,8 @@ struct TransportV3SessionConfig: Sendable {
     channelID: String,
     sessionContractHash: Data,
     suite: TransportCipherSuiteV3,
-    psk: Data,
+    psk: Data? = nil,
+    endpoint: (auth: TunnelAuth, group: String, audience: String)? = nil,
     maxInboundStreams: UInt16,
     idleTimeoutSeconds: UInt32,
     localAdmissionBinding: Data,
@@ -135,6 +146,7 @@ struct TransportV3SessionConfig: Sendable {
     self.sessionContractHash = sessionContractHash
     self.suite = suite
     self.psk = psk
+    self.endpoint = endpoint
     self.maxInboundStreams = maxInboundStreams
     self.idleTimeoutSeconds = idleTimeoutSeconds
     self.localAdmissionBinding = localAdmissionBinding
@@ -310,6 +322,12 @@ enum TransportV3Handshake {
       throw error
     } catch {
       await control.reset(code: 6)
+      if config.endpoint != nil {
+        if error as? TransportV3SessionError == .handshakeFailed || error is DecodingError || error is EndpointAuthError || error is CryptoKitError {
+          throw EndpointAuthError.authenticationFailed
+        }
+        throw error
+      }
       throw TransportV3SessionError.handshakeFailed
     }
   }
@@ -321,7 +339,7 @@ enum TransportV3Handshake {
     guard
       validRegistryID(config.channelID, allowEmpty: false),
       config.sessionContractHash.count == 32,
-      config.psk.count == 32,
+      (config.endpoint == nil ? config.psk?.count == 32 : config.psk == nil && config.path == .tunnel && config.endpoint?.auth.role == config.role),
       (1...128).contains(config.maxInboundStreams),
       carrier.capabilities.reliableStreams,
       carrier.inboundBidirectionalStreamCapacity == config.maxInboundStreams + 2,
@@ -350,66 +368,70 @@ enum TransportV3Handshake {
     config: TransportV3SessionConfig
   ) async throws -> TransportV3HandshakeMaterial {
     let key = try EphemeralKey(suite: config.suite)
-    let fsc5 = controlPreface()
+    let profile = config.wireProfile
+    let setup = try config.endpointBinding.flatMap { binding in try config.endpoint?.auth.initiate(binding) }
+    guard let salt = setup?.1.withUnsafeBytes({ Data($0) }) ?? config.psk else { throw TransportV3SessionError.invalidConfiguration }
+    let fsc5 = controlPreface(profile)
     let clientInit = ClientInitWire(
       clientAdmissionBindingB64u: config.localAdmissionBinding.base64URLEncodedString(),
       clientEndpointInstanceID: config.localEndpointInstanceID,
       clientEphPubB64u: key.publicKey.base64URLEncodedString(),
       clientRole: 1,
       channelID: config.channelID,
+      hpkeEnc: setup?.0.base64URLEncodedString(),
       maxInboundStreams: config.maxInboundStreams,
       nonceCB64u: try Data.secureRandom(count: 32).base64URLEncodedString(),
-      profile: TransportV3Contract.sessionProfile,
+      profile: profile.rawValue,
       selectedFeatures: 0,
       sessionContractHashB64u: config.sessionContractHash.base64URLEncodedString(),
       suite: config.suite.rawValue
     )
-    let initRaw = try frame(type: 1, value: clientInit)
+    let initRaw = try frame(type: 1, value: clientInit, profile: profile)
     try await writeAll(fsc5, to: control)
     try await writeAll(initRaw, to: control)
 
-    let serverRaw = try await readFrame(from: control, expectedType: 2)
-    let h0 = hash(Data(TransportV3Contract.handshakeDomain.utf8), fsc5, lengthPrefixed(initRaw))
+    let serverRaw = try await readFrame(from: control, expectedType: 2, profile: profile)
+    let h0 = hash(Data(profile.handshakeDomain.utf8), fsc5, lengthPrefixed(initRaw))
     if serverRaw[5] == 4 {
       let wire = try decodeCanonical(UnavailableWire.self, frame: serverRaw, type: 4)
-      guard config.suite == .xWing, wire.reason == "hybrid_unavailable", wire.suite == 3,
+      guard let psk = config.psk, config.suite == .xWing, wire.reason == "hybrid_unavailable", wire.suite == 3,
         bindingMatches(wire.server_admission_binding_b64u, expected: config.peerAdmissionBinding, path: config.path),
         endpointMatches(wire.server_endpoint_instance_id, expected: config.expectedPeerEndpointInstanceID, path: config.path),
         let encodedTag = wire.tag_b64u, let tag = canonicalBase64(encodedTag, count: 32),
-        try timingSafeEqual(tag, unavailableTag(wire, config.psk, h0))
+        try timingSafeEqual(tag, unavailableTag(wire, psk, h0))
       else { throw TransportV3SessionError.handshakeFailed }
       try await control.closeWrite()
       throw ConnectError.hybridUnavailable
     }
-    let server = try decodeCanonical(ServerFinishedWire.self, frame: serverRaw, type: 2)
+    let server = try decodeCanonical(ServerFinishedWire.self, frame: serverRaw, type: 2, profile: profile)
     try validateServer(server, config: config)
     let serverPublic = try decodePublicKey(server.serverEphPubB64u, suite: config.suite)
     let shared = try key.sharedSecret(peer: serverPublic)
-    let handshakePRK = FlowersecHKDF.extractSHA256(salt: config.psk, inputKeyMaterial: shared)
-    let serverCoreRaw = try frame(type: 2, value: server.core)
+    let handshakePRK = FlowersecHKDF.extractSHA256(salt: salt, inputKeyMaterial: shared)
+    let serverCoreRaw = try frame(type: 2, value: server.core, profile: profile)
     let h1 = hash(h0, lengthPrefixed(serverCoreRaw))
     guard
       let serverConfirm = canonicalBase64(server.serverConfirmB64u, count: 32),
       timingSafeEqual(
         serverConfirm,
-        confirm(label: TransportV3Contract.serverFinishedLabel, prk: handshakePRK, transcript: h1))
+        confirm(label: profile.serverFinishedLabel, prk: handshakePRK, transcript: h1))
     else { throw TransportV3SessionError.handshakeFailed }
 
     let handshakeID = try requireCanonicalBase64(server.handshakeID, range: 16...32)
     let clientCoreRaw = try frame(
       type: 3,
-      value: ClientFinishedCoreWire(handshakeID: handshakeID.base64URLEncodedString())
+      value: ClientFinishedCoreWire(handshakeID: handshakeID.base64URLEncodedString()), profile: profile
     )
     let h2 = hash(h1, lengthPrefixed(serverRaw), lengthPrefixed(clientCoreRaw))
     let finished = ClientFinishedWire(
       clientConfirmB64u: confirm(
-        label: TransportV3Contract.clientFinishedLabel,
+        label: profile.clientFinishedLabel,
         prk: handshakePRK,
         transcript: h2
       ).base64URLEncodedString(),
       handshakeID: handshakeID.base64URLEncodedString()
     )
-    let finishedRaw = try frame(type: 3, value: finished)
+    let finishedRaw = try frame(type: 3, value: finished, profile: profile)
     try await writeAll(finishedRaw, to: control)
     let h3 = hash(h2, lengthPrefixed(finishedRaw))
     return TransportV3HandshakeMaterial(
@@ -422,13 +444,20 @@ enum TransportV3Handshake {
     control: any TransportV3CarrierStream,
     config: TransportV3SessionConfig
   ) async throws -> TransportV3HandshakeMaterial {
+    let profile = config.wireProfile
     let fsc5 = try await readExact(controlPrefaceBytes, from: control)
-    try requireControlPreface(fsc5)
-    let clientRaw = try await readFrame(from: control, expectedType: 1)
-    let client = try decodeCanonical(ClientInitWire.self, frame: clientRaw, type: 1)
+    guard fsc5 == controlPreface(profile) else { throw TransportV3SessionError.handshakeFailed }
+    let clientRaw = try await readFrame(from: control, expectedType: 1, profile: profile)
+    let client = try decodeCanonical(ClientInitWire.self, frame: clientRaw, type: 1, profile: profile)
     try validateClient(client, config: config)
 
-    let h0 = hash(Data(TransportV3Contract.handshakeDomain.utf8), fsc5, lengthPrefixed(clientRaw))
+    let salt: Data
+    if let endpoint = config.endpoint, let binding = config.endpointBinding, let enc = client.hpkeEnc.flatMap({ canonicalBase64($0, count: 32) }) {
+      salt = try endpoint.auth.respond(binding, enc: enc).withUnsafeBytes { Data($0) }
+    } else if let psk = config.psk, client.hpkeEnc == nil {
+      salt = psk
+    } else { throw TransportV3SessionError.handshakeFailed }
+    let h0 = hash(Data(profile.handshakeDomain.utf8), fsc5, lengthPrefixed(clientRaw))
     let publicShare: Data
     let shared: Data
     if config.suite == .xWing {
@@ -439,7 +468,8 @@ enum TransportV3Handshake {
         shared = result.sharedSecret.withUnsafeBytes { Data($0) }
       } else {
         var rejection = UnavailableWire(reason: "hybrid_unavailable", server_admission_binding_b64u: config.localAdmissionBinding.base64URLEncodedString(), server_endpoint_instance_id: config.localEndpointInstanceID, suite: 3)
-        rejection.tag_b64u = try unavailableTag(rejection, config.psk, h0).base64URLEncodedString()
+        guard let psk = config.psk else { throw TransportV3SessionError.invalidConfiguration }
+        rejection.tag_b64u = try unavailableTag(rejection, psk, h0).base64URLEncodedString()
         try await writeAll(frame(type: 4, value: rejection), to: control)
         try await control.closeWrite()
         guard try await control.read(maxBytes: 1) == nil else { throw TransportV3SessionError.handshakeFailed }
@@ -450,7 +480,7 @@ enum TransportV3Handshake {
       publicShare = key.publicKey
       shared = try key.sharedSecret(peer: decodePublicKey(client.clientEphPubB64u, suite: config.suite))
     }
-    let handshakePRK = FlowersecHKDF.extractSHA256(salt: config.psk, inputKeyMaterial: shared)
+    let handshakePRK = FlowersecHKDF.extractSHA256(salt: salt, inputKeyMaterial: shared)
     let core = ServerFinishedCoreWire(
       handshakeID: try Data.secureRandom(count: 16).base64URLEncodedString(),
       maxInboundStreams: config.maxInboundStreams,
@@ -461,38 +491,38 @@ enum TransportV3Handshake {
       serverEphPubB64u: publicShare.base64URLEncodedString(),
       sessionContractHashB64u: config.sessionContractHash.base64URLEncodedString()
     )
-    let coreRaw = try frame(type: 2, value: core)
+    let coreRaw = try frame(type: 2, value: core, profile: profile)
     let h1 = hash(h0, lengthPrefixed(coreRaw))
     let server = ServerFinishedWire(
       core: core,
       serverConfirmB64u: confirm(
-        label: TransportV3Contract.serverFinishedLabel,
+        label: profile.serverFinishedLabel,
         prk: handshakePRK,
         transcript: h1
       ).base64URLEncodedString()
     )
-    let serverRaw = try frame(type: 2, value: server)
+    let serverRaw = try frame(type: 2, value: server, profile: profile)
     try await writeAll(serverRaw, to: control)
 
-    let clientFinishedRaw = try await readFrame(from: control, expectedType: 3)
+    let clientFinishedRaw = try await readFrame(from: control, expectedType: 3, profile: profile)
     let clientFinished = try decodeCanonical(
       ClientFinishedWire.self,
       frame: clientFinishedRaw,
-      type: 3
+      type: 3, profile: profile
     )
     guard clientFinished.handshakeID == core.handshakeID else {
       throw TransportV3SessionError.handshakeFailed
     }
     let clientCoreRaw = try frame(
       type: 3,
-      value: ClientFinishedCoreWire(handshakeID: core.handshakeID)
+      value: ClientFinishedCoreWire(handshakeID: core.handshakeID), profile: profile
     )
     let h2 = hash(h1, lengthPrefixed(serverRaw), lengthPrefixed(clientCoreRaw))
     guard
       let clientConfirm = canonicalBase64(clientFinished.clientConfirmB64u, count: 32),
       timingSafeEqual(
         clientConfirm,
-        confirm(label: TransportV3Contract.clientFinishedLabel, prk: handshakePRK, transcript: h2))
+        confirm(label: profile.clientFinishedLabel, prk: handshakePRK, transcript: h2))
     else { throw TransportV3SessionError.handshakeFailed }
     let h3 = hash(h2, lengthPrefixed(clientFinishedRaw))
     return TransportV3HandshakeMaterial(
@@ -506,7 +536,8 @@ enum TransportV3Handshake {
     config: TransportV3SessionConfig
   ) throws {
     guard
-      message.profile == TransportV3Contract.sessionProfile,
+      message.profile == config.wireProfile.rawValue,
+      (message.hpkeEnc != nil) == (config.endpoint != nil),
       message.channelID == config.channelID,
       message.clientRole == 1,
       message.suite == config.suite.rawValue,
@@ -553,10 +584,10 @@ enum TransportV3Handshake {
     else { throw TransportV3SessionError.handshakeFailed }
   }
 
-  static func controlPreface() -> Data {
+  static func controlPreface(_ profile: ArtifactProfile = .transportV5) -> Data {
     var data = Data(repeating: 0, count: controlPrefaceBytes)
-    data.replaceSubrange(0..<4, with: Data("FSC5".utf8))
-    data[4] = 5
+    data.replaceSubrange(0..<4, with: Data((profile == .endpointAuth ? "FTC1" : "FSC5").utf8))
+    data[4] = profile.version
     data[5] = 1
     return data
   }
@@ -592,13 +623,13 @@ enum TransportV3Handshake {
 
   static func readFrame(
     from stream: any TransportV3CarrierStream,
-    expectedType: UInt8
+    expectedType: UInt8, profile: ArtifactProfile = .transportV5
   ) async throws -> Data {
     let header = try await readExact(frameHeaderBytes, from: stream)
     guard
-      Data(header[0..<4]) == Data("FSH5".utf8),
-      header[4] == 5,
-      header[5] == expectedType || (expectedType == 2 && header[5] == 4),
+      Data(header[0..<4]) == Data(profile.handshakeMagic.utf8),
+      header[4] == profile.version,
+      header[5] == expectedType || (profile == .transportV5 && expectedType == 2 && header[5] == 4),
       header[6] == 0,
       header[7] == 0
     else { throw TransportV3SessionError.handshakeFailed }
@@ -611,15 +642,15 @@ enum TransportV3Handshake {
     return raw
   }
 
-  private static func frame<Value: Encodable>(type: UInt8, value: Value) throws -> Data {
+  static func frame<Value: Encodable>(type: UInt8, value: Value, profile: ArtifactProfile = .transportV5) throws -> Data {
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
     let payload = try encoder.encode(value)
     guard !payload.isEmpty, payload.count <= maxPayloadBytes else {
       throw TransportV3SessionError.handshakeFailed
     }
-    var raw = Data("FSH5".utf8)
-    raw.append(5)
+    var raw = Data(profile.handshakeMagic.utf8)
+    raw.append(profile.version)
     raw.append(type)
     raw.append(contentsOf: [0, 0])
     raw.appendUInt32BE(UInt32(payload.count))
@@ -627,14 +658,14 @@ enum TransportV3Handshake {
     return raw
   }
 
-  private static func decodeCanonical<Value: Codable>(
+  static func decodeCanonical<Value: Codable>(
     _ type: Value.Type,
     frame raw: Data,
-    type frameType: UInt8
+    type frameType: UInt8, profile: ArtifactProfile = .transportV5
   ) throws -> Value {
     guard raw.count >= frameHeaderBytes else { throw TransportV3SessionError.handshakeFailed }
     let value = try JSONDecoder().decode(Value.self, from: Data(raw[frameHeaderBytes...]))
-    guard try frame(type: frameType, value: value) == raw else {
+    guard try frame(type: frameType, value: value, profile: profile) == raw else {
       throw TransportV3SessionError.handshakeFailed
     }
     return value
@@ -657,7 +688,7 @@ enum TransportV3Handshake {
     return Data(HMAC<SHA256>.authenticationCode(for: h0 + lengthPrefixed(try encoder.encode(core)), using: SymmetricKey(data: key)))
   }
 
-  private static func confirm(label: String, prk: Data, transcript: Data) -> Data {
+  static func confirm(label: String, prk: Data, transcript: Data) -> Data {
     var info = Data(label.utf8)
     info.append(transcript)
     let key = FlowersecHKDF.expandSHA256(
@@ -668,13 +699,13 @@ enum TransportV3Handshake {
     return Data(HMAC<SHA256>.authenticationCode(for: transcript, using: SymmetricKey(data: key)))
   }
 
-  private static func hash(_ parts: Data...) -> Data {
+  static func hash(_ parts: Data...) -> Data {
     var hasher = SHA256()
     for part in parts { hasher.update(data: part) }
     return Data(hasher.finalize())
   }
 
-  private static func lengthPrefixed(_ data: Data) -> Data {
+  static func lengthPrefixed(_ data: Data) -> Data {
     var result = Data()
     result.appendUInt32BE(UInt32(data.count))
     result.append(data)
@@ -832,12 +863,13 @@ private enum EphemeralKey {
   }
 }
 
-private struct ClientInitWire: Codable {
+struct ClientInitWire: Codable {
   let clientAdmissionBindingB64u: String
   let clientEndpointInstanceID: String
   let clientEphPubB64u: String
   let clientRole: UInt8
   let channelID: String
+  let hpkeEnc: String?
   let maxInboundStreams: UInt16
   let nonceCB64u: String
   let profile: String
@@ -851,6 +883,7 @@ private struct ClientInitWire: Codable {
     case clientEphPubB64u = "client_eph_pub_b64u"
     case clientRole = "client_role"
     case channelID = "channel_id"
+    case hpkeEnc = "hpke_enc_b64u"
     case maxInboundStreams = "max_inbound_streams"
     case nonceCB64u = "nonce_c_b64u"
     case profile
@@ -860,7 +893,7 @@ private struct ClientInitWire: Codable {
   }
 }
 
-private struct ServerFinishedCoreWire: Codable {
+struct ServerFinishedCoreWire: Codable {
   let handshakeID: String
   let maxInboundStreams: UInt16
   let nonceSB64u: String
@@ -882,7 +915,7 @@ private struct ServerFinishedCoreWire: Codable {
   }
 }
 
-private struct ServerFinishedWire: Codable {
+struct ServerFinishedWire: Codable {
   let handshakeID: String
   let maxInboundStreams: UInt16
   let nonceSB64u: String
@@ -931,12 +964,12 @@ private struct ServerFinishedWire: Codable {
   }
 }
 
-private struct ClientFinishedCoreWire: Codable {
+struct ClientFinishedCoreWire: Codable {
   let handshakeID: String
   enum CodingKeys: String, CodingKey { case handshakeID = "handshake_id" }
 }
 
-private struct ClientFinishedWire: Codable {
+struct ClientFinishedWire: Codable {
   let clientConfirmB64u: String
   let handshakeID: String
 

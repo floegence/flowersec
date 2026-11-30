@@ -173,11 +173,15 @@ func (issuer *Issuer) IssueDirect(options DirectIssueOptions) (IssuedArtifact, e
 // IssueTunnelPair creates complementary artifacts with independent one-time
 // credentials and one shared encrypted session contract.
 func (issuer *Issuer) IssueTunnelPair(options TunnelIssueOptions) (IssuedTunnelPair, error) {
+	return issuer.issueTunnelPair(options, artifactv3.TransportV5, "", 0)
+}
+
+func (issuer *Issuer) issueTunnelPair(options TunnelIssueOptions, profile artifactv3.WireProfile, mode TunnelAuthMode, suite uint16) (IssuedTunnelPair, error) {
 	issuanceNow, err := issuer.issuanceTime()
 	if err != nil {
 		return IssuedTunnelPair{}, err
 	}
-	contract, err := issuer.session(options.Session, issuanceNow)
+	contract, err := issuer.profileSession(options.Session, issuanceNow, profile, mode, suite)
 	if err != nil {
 		return IssuedTunnelPair{}, err
 	}
@@ -193,7 +197,7 @@ func (issuer *Issuer) IssueTunnelPair(options TunnelIssueOptions) (IssuedTunnelP
 		if len(set.endpoints) == 0 {
 			return IssuedTunnelPair{}, ErrInvalidControlPlaneInput
 		}
-		candidates[i], err = set.candidates(artifactv3.PathTunnel, issuanceNow)
+		candidates[i], err = set.profileCandidates(profile, artifactv3.PathTunnel, issuanceNow)
 		if err != nil {
 			return IssuedTunnelPair{}, err
 		}
@@ -218,7 +222,7 @@ func (issuer *Issuer) IssueTunnelPair(options TunnelIssueOptions) (IssuedTunnelP
 	}
 	build := func(role uint8, local, peer, credential string, metadata ArtifactMetadata) (IssuedArtifact, error) {
 		artifact := artifactv3.Artifact{
-			Version: 5, Profile: artifactv3.Profile, Session: contract,
+			Version: int(profile), Profile: profile.Name(), Session: contract,
 			Path: artifactv3.ArtifactPath{
 				Kind: artifactv3.PathTunnel, RendezvousGroupID: options.RendezvousGroupID,
 				ListenerAudience: options.ListenerAudience, Role: role,
@@ -226,7 +230,7 @@ func (issuer *Issuer) IssueTunnelPair(options TunnelIssueOptions) (IssuedTunnelP
 				Token: credential, Candidates: candidates[role-1],
 			},
 		}
-		return issuedArtifact(artifact, metadata, "", scope, options.AllowReplacement)
+		return issueProfileArtifact(profile, artifact, metadata, "", scope, options.AllowReplacement)
 	}
 	first, err := build(1, options.FirstEndpointID, options.SecondEndpointID, firstCredential, options.FirstMetadata)
 	if err != nil {
@@ -251,6 +255,10 @@ func (issuer *Issuer) issuanceTime() (time.Time, error) {
 }
 
 func (issuer *Issuer) session(options SessionOptions, now time.Time) (artifactv3.SessionContract, error) {
+	return issuer.profileSession(options, now, artifactv3.TransportV5, "", 0)
+}
+
+func (issuer *Issuer) profileSession(options SessionOptions, now time.Time, profile artifactv3.WireProfile, mode TunnelAuthMode, suite uint16) (artifactv3.SessionContract, error) {
 	if issuer == nil || issuer.random == nil || now.IsZero() {
 		return artifactv3.SessionContract{}, ErrIssuanceFailed
 	}
@@ -282,21 +290,25 @@ func (issuer *Issuer) session(options SessionOptions, now time.Time) (artifactv3
 	if maxInbound == 0 {
 		maxInbound = defaultMaxInbound
 	}
-	var psk [32]byte
-	if _, err := io.ReadFull(issuer.random, psk[:]); err != nil {
-		return artifactv3.SessionContract{}, ErrIssuanceFailed
-	}
 	contract := artifactv3.SessionContract{
 		ChannelID: options.ChannelID, InitExpireAtUnixSeconds: expiresUnix,
 		IdleTimeoutSeconds: uint32(idle / time.Second), EstablishTimeoutSeconds: 30,
 		RekeyPrepareTimeoutSeconds: 10, RekeyCompletionTimeoutSeconds: 30,
-		MaxInboundStreams: maxInbound, E2EEPSK: psk,
-		AllowedSuites: []uint16{1, 2}, DefaultSuite: 1,
+		MaxInboundStreams: maxInbound,
+		AllowedSuites:     []uint16{1, 2}, DefaultSuite: 1,
 	}
-	if options.HybridKeyExchange {
-		contract.AllowedSuites, contract.DefaultSuite = []uint16{3}, 3
+	if profile == artifactv3.TunnelAuthV1 {
+		contract.AuthMode = string(mode)
+		contract.AllowedSuites, contract.DefaultSuite = []uint16{suite}, suite
+	} else {
+		if _, err := io.ReadFull(issuer.random, contract.E2EEPSK[:]); err != nil {
+			return artifactv3.SessionContract{}, ErrIssuanceFailed
+		}
+		if options.HybridKeyExchange {
+			contract.AllowedSuites, contract.DefaultSuite = []uint16{3}, 3
+		}
 	}
-	hash, _, err := artifactv3.ComputeSessionContractHash(contract)
+	hash, _, err := profile.ComputeSessionContractHash(contract)
 	if err != nil {
 		return artifactv3.SessionContract{}, ErrInvalidControlPlaneInput
 	}
@@ -325,15 +337,19 @@ func applyMetadata(artifact *artifactv3.Artifact, metadata ArtifactMetadata) {
 		keys = append(keys, key)
 	}
 	slices.Sort(keys)
-	artifact.Correlation = artifactv3.CorrelationContext{Version: 5, Tags: make([]artifactv3.CorrelationTag, 0, len(keys))}
+	artifact.Correlation = artifactv3.CorrelationContext{Version: artifact.Version, Tags: make([]artifactv3.CorrelationTag, 0, len(keys))}
 	for _, key := range keys {
 		artifact.Correlation.Tags = append(artifact.Correlation.Tags, artifactv3.CorrelationTag{Key: key, Value: metadata.CorrelationTags[key]})
 	}
 }
 
 func issuedArtifact(artifact artifactv3.Artifact, metadata ArtifactMetadata, directUpstream, authorityScope string, allowReplacement bool) (IssuedArtifact, error) {
+	return issueProfileArtifact(artifactv3.TransportV5, artifact, metadata, directUpstream, authorityScope, allowReplacement)
+}
+
+func issueProfileArtifact(profile artifactv3.WireProfile, artifact artifactv3.Artifact, metadata ArtifactMetadata, directUpstream, authorityScope string, allowReplacement bool) (IssuedArtifact, error) {
 	applyMetadata(&artifact, metadata)
-	encoded, err := artifactv3.MarshalArtifactJSON(artifact)
+	encoded, err := profile.MarshalArtifactJSON(artifact)
 	if err != nil {
 		return IssuedArtifact{}, ErrInvalidControlPlaneInput
 	}

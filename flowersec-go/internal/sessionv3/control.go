@@ -119,7 +119,7 @@ func (s *engineSession) commitControlPriorityLocked(typ protocolv3.InnerType, pa
 	if !ok {
 		return ErrSessionProtocol
 	}
-	material, err := protocolv3.DeriveControlMaterial(roots.ControlRoot, s.h3, s.sendDir, epoch)
+	material, err := s.profile.DeriveControlMaterial(roots.ControlRoot, s.h3, s.sendDir, epoch)
 	if err != nil {
 		return err
 	}
@@ -127,11 +127,11 @@ func (s *engineSession) commitControlPriorityLocked(typ protocolv3.InnerType, pa
 		Epoch: epoch, Sequence: sequence,
 		CiphertextLength: uint32(len(inner) + protocolv3.AEADTagBytes),
 	}
-	ciphertext, err := protocolv3.SealRecord(s.config.Suite, material.RecordKey, material.NoncePrefix, s.h3, 0, s.sendDir, header, inner)
+	ciphertext, err := s.profile.SealRecord(s.config.Suite, material.RecordKey, material.NoncePrefix, s.h3, 0, s.sendDir, header, inner)
 	if err != nil {
 		return err
 	}
-	rawHeader, err := header.MarshalBinary()
+	rawHeader, err := s.profile.MarshalRecordHeader(header)
 	if err != nil {
 		return err
 	}
@@ -328,7 +328,7 @@ func (s *engineSession) readControl() (protocolv3.InnerType, []byte, error) {
 	if _, err := io.ReadFull(s.control, rawHeader); err != nil {
 		return 0, nil, err
 	}
-	header, err := protocolv3.ParseRecordHeader(rawHeader)
+	header, err := s.profile.ParseRecordHeader(rawHeader)
 	if err != nil {
 		return 0, nil, err
 	}
@@ -359,12 +359,12 @@ func (s *engineSession) readControl() (protocolv3.InnerType, []byte, error) {
 		s.cryptoMu.Unlock()
 		return 0, nil, protocolv3.ErrFutureControlEpoch
 	}
-	material, err := protocolv3.DeriveControlMaterial(roots.ControlRoot, s.h3, s.recvDir, header.Epoch)
+	material, err := s.profile.DeriveControlMaterial(roots.ControlRoot, s.h3, s.recvDir, header.Epoch)
 	if err != nil {
 		s.cryptoMu.Unlock()
 		return 0, nil, err
 	}
-	plaintext, err := protocolv3.OpenRecord(s.config.Suite, material.RecordKey, material.NoncePrefix, s.h3, 0, s.recvDir, header, ciphertext)
+	plaintext, err := s.profile.OpenRecord(s.config.Suite, material.RecordKey, material.NoncePrefix, s.h3, 0, s.recvDir, header, ciphertext)
 	if err != nil {
 		s.cryptoMu.Unlock()
 		return 0, nil, err
@@ -650,11 +650,11 @@ func (s *engineSession) Rekey(ctx context.Context) error {
 		}
 	}
 	nextEpoch := currentEpoch + 1
-	nextSecret, err := protocolv3.DeriveNextEpoch(currentRoots.RekeyRoot, s.h3, s.sendDir, nextEpoch)
+	nextSecret, err := s.profile.DeriveNextEpoch(currentRoots.RekeyRoot, s.h3, s.sendDir, nextEpoch)
 	if err != nil {
 		return err
 	}
-	nextRoots, err := protocolv3.DeriveEpochRoots(nextSecret)
+	nextRoots, err := s.profile.DeriveEpochRoots(nextSecret)
 	if err != nil {
 		return err
 	}
@@ -807,11 +807,11 @@ func (s *engineSession) handleSessionUpdate(payload []byte) error {
 	if currentEpoch == math.MaxUint32 || nextEpoch != currentEpoch+1 {
 		return ErrSessionProtocol
 	}
-	nextSecret, err := protocolv3.DeriveNextEpoch(currentRoots.RekeyRoot, s.h3, s.recvDir, nextEpoch)
+	nextSecret, err := s.profile.DeriveNextEpoch(currentRoots.RekeyRoot, s.h3, s.recvDir, nextEpoch)
 	if err != nil {
 		return err
 	}
-	nextRoots, err := protocolv3.DeriveEpochRoots(nextSecret)
+	nextRoots, err := s.profile.DeriveEpochRoots(nextSecret)
 	if err != nil {
 		return err
 	}

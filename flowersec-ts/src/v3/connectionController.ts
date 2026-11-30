@@ -1,6 +1,7 @@
 import {
   canonicalizeCandidatesV3,
-  validateArtifactV3,
+  validatedCandidates,
+  type ConnectionArtifact,
   type ArtifactV3,
   type CanonicalArtifactCandidateV3,
 } from "./artifact.js";
@@ -63,7 +64,7 @@ export type ManagedSessionV3 = Readonly<{
 
 export type LeaseAttemptContextV3 = Readonly<{
   kind: "primary" | "replacement";
-  artifact: ArtifactV3;
+  artifact: ConnectionArtifact;
   candidates: readonly CanonicalArtifactCandidateV3[];
   claim: ClaimedArtifactLeaseV3;
   signal: AbortSignal;
@@ -347,11 +348,11 @@ export class ConnectionControllerV3<Session extends ManagedSessionV3 = ManagedSe
   }
 
   async #run(): Promise<void> {
-    let fallback: { from: ArtifactV3; deadline: number } | undefined;
+    let fallback: { from: ConnectionArtifact; deadline: number } | undefined;
     let next: "primary" | "replacement" = "primary";
     let pendingDisposition: RetryDispositionV3 | undefined;
     let replacementContext: Readonly<{
-      artifact: ArtifactV3;
+      artifact: ConnectionArtifact;
       candidates: readonly CanonicalArtifactCandidateV3[];
       failures: readonly CandidateFailureV3[];
       triggerKeys: ReadonlySet<string>;
@@ -432,10 +433,9 @@ export class ConnectionControllerV3<Session extends ManagedSessionV3 = ManagedSe
       const artifact = claimedArtifactV3(claim);
       let allCandidates: readonly CanonicalArtifactCandidateV3[];
       try {
-        validateArtifactV3(artifact);
+        allCandidates = validatedCandidates(artifact).candidates;
         if (fallback && (performance.now() >= deadline || !validClassicReplacement(fallback.from, artifact))) throw new TypeError("invalid fallback grant");
-        this.#rotation?.accept(artifact);
-        allCandidates = canonicalizeCandidatesV3(artifact.path.kind, artifact.path.candidates).candidates;
+        if (this.#rotation && artifact.v === 5) this.#rotation.accept(artifact);
       } catch {
         await retireArtifactLeaseV3(claim);
         this.#cycle.recordFailedAcquisitionOrLease();
@@ -720,7 +720,7 @@ export class ConnectionControllerV3<Session extends ManagedSessionV3 = ManagedSe
     }
   }
 
-  #assertArtifactFresh(artifact: ArtifactV3): void {
+  #assertArtifactFresh(artifact: ConnectionArtifact): void {
     if (isExpired(artifact, this.#nowUnixSeconds)) {
       throw new ConnectErrorV3("expired_artifact", { kind: "retryable" });
     }
@@ -896,6 +896,8 @@ const LEASE_ATTEMPT_RESULT_KINDS_V3 = new Set([
 ]);
 const CONNECT_ERROR_CODES_V3 = new Set([
   "hybrid_unavailable",
+  "endpoint_auth_failed",
+  "endpoint_auth_unsupported",
   "tunnel_ingress_mismatch",
   "artifact_invalid",
   "expired_artifact",
@@ -957,7 +959,8 @@ function normalizeLeaseAttemptResultV3<Session extends ManagedSessionV3>(
   }
 }
 
-function validClassicReplacement(previous: ArtifactV3, next: ArtifactV3): boolean {
+function validClassicReplacement(previous: ConnectionArtifact, next: ConnectionArtifact): boolean {
+  if (previous.v !== 5 || next.v !== 5) return false;
   const before = previous.path, after = next.path;
   if (previous.session.default_suite !== 3 || next.session.default_suite === 3 ||
       previous.session.channel_id !== next.session.channel_id || previous.session.e2ee_psk_b64u === next.session.e2ee_psk_b64u ||
@@ -1063,7 +1066,7 @@ function replacementTerminal(context: Readonly<{ failures: readonly CandidateFai
     : value;
 }
 
-function isExpired(artifact: ArtifactV3, nowUnixSeconds: () => number): boolean {
+function isExpired(artifact: ConnectionArtifact, nowUnixSeconds: () => number): boolean {
   let expiry: unknown;
   try {
     if (artifact === null || typeof artifact !== "object") return false;

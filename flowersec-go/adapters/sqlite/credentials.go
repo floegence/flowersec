@@ -24,9 +24,28 @@ func (store *Store) spend(ctx context.Context, key string) error {
 	return store.writeOne(ctx, "INSERT INTO client_spends (credential) VALUES (?)", key)
 }
 
+func (store *Store) TunnelAuthLease(artifact flowersec.TunnelAuthArtifact) (flowersec.TunnelAuthLease, error) {
+	key := artifact.LookupKey()
+	if store == nil || store.db == nil || key == "" {
+		return flowersec.TunnelAuthLease{}, errors.New("sqlite: missing store or credential")
+	}
+	return flowersec.NewTunnelAuthLease(artifact, func(ctx context.Context) error { return store.spend(ctx, key) })
+}
+
 // Publish persists the issuer's authorization record before the host distributes
 // that credential. A previously published, consumed or revoked key is never reset.
 func (store *Store) Publish(ctx context.Context, record controlplane.AuthorizationRecord) error {
+	return store.publish(ctx, record)
+}
+
+func (store *Store) PublishAuthenticatedTunnel(ctx context.Context, record controlplane.AuthenticatedTunnelRecord) error {
+	return store.publish(ctx, record)
+}
+
+func (store *Store) publish(ctx context.Context, record interface {
+	LookupKey() string
+	Encode() ([]byte, error)
+}) error {
 	data, err := record.Encode()
 	if err != nil {
 		return err
@@ -42,16 +61,20 @@ func (store *Store) Revoke(ctx context.Context, credential string) error {
 
 // AuthorizeDirect verifies the exact request and commits the admission before allow.
 func (store *Store) AuthorizeDirect(ctx context.Context, req controlplane.RuntimeAuthorizationRequest) (controlplane.AuthorizationResponse, error) {
-	return authorize(ctx, store, req, controlplane.AuthorizeRuntime)
+	return authorize(ctx, store, req, controlplane.ParseAuthorizationRecord, controlplane.AuthorizeRuntime)
 }
 
 // AuthorizeTunnel performs the same admission for a single leg; only the public
 // pairing and lease decision is delivered to the relay.
 func (store *Store) AuthorizeTunnel(ctx context.Context, req controlplane.RuntimeAuthorizationRequest) (controlplane.TunnelAuthorizationResponse, error) {
-	return authorize(ctx, store, req, controlplane.AuthorizeTunnelRuntime)
+	return authorize(ctx, store, req, controlplane.ParseAuthorizationRecord, controlplane.AuthorizeTunnelRuntime)
 }
 
-func authorize[Decision interface{ Allowed() bool }](ctx context.Context, store *Store, req controlplane.RuntimeAuthorizationRequest, verify func(controlplane.RuntimeAuthorizationRequest, controlplane.AuthorizationRecord, string) (Decision, error)) (Decision, error) {
+func (store *Store) AuthorizeAuthenticatedTunnel(ctx context.Context, req controlplane.AuthenticatedTunnelRequest) (controlplane.TunnelAuthorizationResponse, error) {
+	return authorize(ctx, store, req, controlplane.ParseAuthenticatedTunnelRecord, controlplane.AuthorizeAuthenticatedTunnelRuntime)
+}
+
+func authorize[Request interface{ LookupKey() string }, Record any, Decision interface{ Allowed() bool }](ctx context.Context, store *Store, req Request, parse func([]byte) (Record, error), verify func(Request, Record, string) (Decision, error)) (Decision, error) {
 	var zero Decision
 	if store == nil || store.db == nil || ctx == nil || req.LookupKey() == "" {
 		return zero, errors.New("sqlite: missing store, context or credential")
@@ -61,7 +84,7 @@ func authorize[Decision interface{ Allowed() bool }](ctx context.Context, store 
 	if err := store.db.QueryRowContext(ctx, "SELECT record FROM admissions WHERE credential=? AND record IS NOT NULL AND lease IS NULL", key).Scan(&data); err != nil {
 		return zero, err
 	}
-	record, err := controlplane.ParseAuthorizationRecord(data)
+	record, err := parse(data)
 	if err != nil {
 		return zero, err
 	}

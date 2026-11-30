@@ -1,5 +1,30 @@
 # Flowersec 8 Public API Contract
 
+## Application-authenticated tunnels
+
+`flowersec-tunnel-auth/1` lets an application pin its peer independently of the tunnel issuer. The application supplies the local identity and trusted peer key to the SDK. An admitted relay forwards the three handshake messages. The endpoints derive and confirm fresh session keys before exposing the ordinary `Session` interface. The application owns key distribution, any QR or link presentation, user sign-in, and RPC authorization. A responder-only connection authenticates the responder and leaves the initiator anonymous to the responder. Mutual mode authenticates both configured keys. Possession of an admission token alone proves neither identity.
+
+| Endpoint | Application-selected inputs | Admission client carriers |
+| --- | --- | --- |
+| Go and Rust | Initiator or responder, responder-only or mutual, suite 1, 2 or 3 | WSS, raw QUIC, WebTransport |
+| TypeScript on Node | Same inputs | WSS, native raw QUIC, opt-in native WebTransport |
+| TypeScript in browsers | Same inputs | WSS, runtime-supported WebTransport |
+| Swift on Apple | Same inputs, suite 3 requires macOS 26 or iOS 26 | WSS |
+
+**Issuing a pair.** Call `controlplane.Issuer`'s `IssueAuthenticatedTunnelPair` with `controlplane.AuthenticatedTunnelIssueOptions` and `controlplane.AuthenticatedTunnelSessionOptions`. Select the `controlplane.TunnelAuthMode` with `controlplane.TunnelAuthResponder` or `controlplane.TunnelAuthMutual`. `controlplane.IssuedAuthenticatedTunnelPair` contains one `controlplane.IssuedAuthenticatedTunnelArtifact` per leg. Deliver its `ArtifactJSON` to that endpoint over a private channel and persist its `controlplane.AuthenticatedTunnelRecord` against its namespaced lookup key. The tokens are independent single-use bearer credentials. Store and consume them atomically. The relay uses `controlplane.ParseAuthenticatedTunnelRequest`, `controlplane.ParseAuthenticatedTunnelRecord` and `controlplane.AuthorizeAuthenticatedTunnelRuntime` for its authenticated authorization callback.
+
+Use the parsed `controlplane.AuthenticatedTunnelRequest`'s `LookupKey()` to find the corresponding record before authorizing the leg.
+
+**Selecting the relay.** Configure the WSS ingress at `flowersec.WebSocketTunnelAuthPath` with subprotocol `flowersec.tunnel-auth.v1`. `flowersec.NewAuthenticatedRawQUICTunnelListener` selects ALPN `flowersec-tunnel-auth/1`. `flowersec.NewAuthenticatedWebTransportTunnelListener` serves `/flowersec/webtransport/tunnel-auth/v1`. The two legs may select different carriers. Route by the selected profile throughout admission, pairing, handshake and records.
+
+**Configuring endpoints.** Obtain a `flowersec.EndpointIdentity` with `flowersec.GenerateEndpointIdentity` or `flowersec.ImportEndpointPrivate`. Import a trusted `flowersec.EndpointPublicKey` with `flowersec.ImportEndpointPublic`. Construct `flowersec.TunnelAuth` using `flowersec.NewTunnelAuthInitiator`, `flowersec.NewTunnelAuthResponder`, `flowersec.NewTunnelAuthMutualInitiator` or `flowersec.NewTunnelAuthMutualResponder`. Load the peer key through the application's independent trust source. If the same service can substitute both the ticket and the trusted key, it can substitute an endpoint.
+
+**Connecting.** `flowersec.ParseTunnelAuthArtifact` returns a `flowersec.TunnelAuthArtifact`. Wrap it in a `flowersec.TunnelAuthLease` using `flowersec.NewTunnelAuthLease` or `flowersec.NewTunnelAuthLeaseWithRetirement` and the application's durable spend callback. Pass the lease, auth, and `flowersec.TunnelAuthOptions` to `flowersec.ConnectAuthenticatedTunnel`. Pin the expected channel or audience when reusing an identity across environments. Select one suite for the entire attempt. For reconnects pass a `flowersec.TunnelAuthArtifactSource` and `flowersec.TunnelAuthControllerOptions` to `flowersec.NewAuthenticatedTunnelController`. Keep identity and policy fixed while refreshing the tickets. Authentication failure (`flowersec.ConnectEndpointAuthFailed`) and a missing required crypto capability (`flowersec.ConnectEndpointAuthUnsupported`) are terminal.
+
+Relay TLS authenticates the ingress. The end-to-end guarantee relies on RFC 9180 Base or Auth with X25519 and a separate fresh X25519, P-256 or X-Wing exchange. The relay and issuer observe routing, timing and sizes. Either can interrupt a connection. Compromise of a static recipient key affects future impersonation resistance, including sender impersonation to that recipient in HPKE Auth. Historical confidentiality depends on the ephemeral exchange. Suite 3 gives hybrid key establishment with classical identity authentication.
+
+## PSK-based v5 key exchange
+
 The initiator chooses classic (default), hybrid required, or hybrid preferred
 for each connection. Request a dedicated hybrid grant from the issuer for
 either hybrid mode. In Go, set `controlplane.SessionOptions.HybridKeyExchange`

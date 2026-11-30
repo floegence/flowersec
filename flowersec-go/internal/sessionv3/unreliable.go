@@ -80,15 +80,15 @@ func (channel *unreliableChannel) Send(ctx context.Context, payload []byte, opti
 		Epoch: epoch, Sequence: sequence, ExpiresAtUnixMS: expiresAtMS,
 		CiphertextLength: uint32(len(payload) + protocolv3.AEADTagBytes),
 	}
-	material, err := protocolv3.DeriveUnreliableMaterial(roots.EpochSecret, channel.session.h3, channel.session.sendDir, epoch)
+	material, err := channel.session.profile.DeriveUnreliableMaterial(roots.EpochSecret, channel.session.h3, channel.session.sendDir, epoch)
 	if err != nil {
 		return "", err
 	}
-	ciphertext, err := protocolv3.SealUnreliable(channel.session.config.Suite, material, channel.session.h3, channel.session.sendDir, header, payload)
+	ciphertext, err := channel.session.profile.SealUnreliable(channel.session.config.Suite, material, channel.session.h3, channel.session.sendDir, header, payload)
 	if err != nil {
 		return "", err
 	}
-	rawHeader, err := header.MarshalBinary()
+	rawHeader, err := channel.session.profile.MarshalUnreliableHeader(header)
 	if err != nil {
 		return "", err
 	}
@@ -157,7 +157,7 @@ func (channel *unreliableChannel) open(wire []byte, now time.Time) ([]byte, bool
 	if len(wire) < protocolv3.UnreliableHeaderSize || len(wire) > protocolv3.MaxUnreliableWireBytes {
 		return nil, false
 	}
-	header, err := protocolv3.ParseUnreliableHeader(wire[:protocolv3.UnreliableHeaderSize])
+	header, err := channel.session.profile.ParseUnreliableHeader(wire[:protocolv3.UnreliableHeaderSize])
 	if err != nil || len(wire) != protocolv3.UnreliableHeaderSize+int(header.CiphertextLength) ||
 		header.ExpiresAtUnixMS <= uint64(now.UnixMilli()) {
 		return nil, false
@@ -166,11 +166,11 @@ func (channel *unreliableChannel) open(wire []byte, now time.Time) ([]byte, bool
 	if !ok {
 		return nil, false
 	}
-	material, err := protocolv3.DeriveUnreliableMaterial(roots.EpochSecret, channel.session.h3, channel.session.recvDir, header.Epoch)
+	material, err := channel.session.profile.DeriveUnreliableMaterial(roots.EpochSecret, channel.session.h3, channel.session.recvDir, header.Epoch)
 	if err != nil {
 		return nil, false
 	}
-	plaintext, err := protocolv3.OpenUnreliable(channel.session.config.Suite, material, channel.session.h3, channel.session.recvDir, header, wire[protocolv3.UnreliableHeaderSize:])
+	plaintext, err := channel.session.profile.OpenUnreliable(channel.session.config.Suite, material, channel.session.h3, channel.session.recvDir, header, wire[protocolv3.UnreliableHeaderSize:])
 	if err != nil || !channel.acceptSequence(header.Epoch, header.Sequence) {
 		return nil, false
 	}

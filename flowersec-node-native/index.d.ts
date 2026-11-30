@@ -62,8 +62,15 @@ export interface RawQuicListener {
   abort(): void;
 }
 
+type AuthenticatedOptions<T> = Omit<T, "path"> & { readonly path: "authenticated_tunnel" };
+type AuthenticatedSession<T> = Omit<T, "path" | "wireVersion"> & {
+  readonly path: "authenticated_tunnel";
+  readonly wireVersion: 1;
+};
+
 export function contractVersion(): number;
 export function connectRawQuic(options: RawQuicConnectOptions): NativeOperation<RawQuicSession>;
+export function connectRawQuic(options: AuthenticatedOptions<RawQuicConnectOptions>): NativeOperation<AuthenticatedSession<RawQuicSession>>;
 export function bindRawQuic(options: RawQuicBindOptions): Promise<RawQuicListener>;
 
 export type WebTransportConnectOptions = Omit<RawQuicConnectOptions, "host" | "port" | "serverName"> & Readonly<{ url: string; origin: string }>;
@@ -76,4 +83,5 @@ export interface WebTransportListener extends Omit<RawQuicListener, "accept"> {
   accept(): NativeOperation<WebTransportSession>;
 }
 export function connectWebTransport(options: WebTransportConnectOptions): NativeOperation<WebTransportSession>;
+export function connectWebTransport(options: AuthenticatedOptions<WebTransportConnectOptions>): NativeOperation<AuthenticatedSession<WebTransportSession>>;
 export function bindWebTransport(options: WebTransportBindOptions): Promise<WebTransportListener>;

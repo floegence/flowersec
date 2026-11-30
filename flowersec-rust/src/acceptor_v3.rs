@@ -780,7 +780,7 @@ fn session_config(
         channel_id: plan.session.channel_id.clone(),
         session_contract_hash: plan.session.session_contract_hash,
         suite: plan.session.suite,
-        psk: plan.session.psk,
+        authentication: plan.session.authentication.clone(),
         max_inbound_streams: plan.session.max_inbound_streams,
         idle_timeout: plan.session.idle_timeout,
         local_admission_binding: admission_binding,

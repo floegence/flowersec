@@ -38,9 +38,7 @@ func commitCapacityFile(_ bytes: Data, at url: URL) throws {
 
 func syncDirectory(at directoryURL: URL) throws {
   let directory = directoryURL.withUnsafeFileSystemRepresentation {
-    path -> UnsafeMutablePointer<DIR>? in
-    guard let path else { return nil }
-    return opendir(path)
+    path in path.flatMap { opendir($0) }
   }
   guard let directory else {
     throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
@@ -130,6 +128,10 @@ func readAll(from stream: any ByteStream, maximum: Int) async throws -> Data {
 
 private enum FlowersecSwiftClientExample {
   static func main() async throws {
+    if CommandLine.arguments.dropFirst().elementsEqual(["authenticated-tunnel"]) {
+      try await runAuthenticatedTunnel()
+      return
+    }
     let env = ProcessInfo.processInfo.environment
     #if os(macOS)
       if let role = env["FLOWERSEC_CAPACITY_ROLE"] { try await runCapacityRole(role, env); return }

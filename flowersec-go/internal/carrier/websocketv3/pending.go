@@ -78,10 +78,17 @@ type PendingServer struct {
 // NewPendingServer validates one TLS 1.3 tunnel WebSocket and starts its single
 // reader pump. initialMessageLimit bounds the pre-Yamux binary message.
 func NewPendingServer(conn *gorillaws.Conn, resources ResourcePolicy, initialMessageLimit int) (*PendingServer, error) {
+	return NewPendingTunnelServer(conn, resources, initialMessageLimit, SubprotocolTunnel)
+}
+
+func NewPendingTunnelServer(conn *gorillaws.Conn, resources ResourcePolicy, initialMessageLimit int, subprotocol string) (*PendingServer, error) {
+	if subprotocol != SubprotocolTunnel && subprotocol != SubprotocolTunnelAuth {
+		return nil, ErrInvalidSubprotocol
+	}
 	if initialMessageLimit < 1 {
 		return nil, ErrInvalidInitialMessage
 	}
-	if err := ValidateReady(conn, SubprotocolTunnel); err != nil {
+	if err := ValidateReady(conn, subprotocol); err != nil {
 		return nil, err
 	}
 	normalized, err := yamuxLimitsFromResourcePolicy(resources)
@@ -210,7 +217,7 @@ func (server *PendingServer) Activate(ctx context.Context, role Role) (*Session,
 	server.activationStarted = true
 	server.stateMu.Unlock()
 
-	session, err := newSessionWithByteConn(server.raw, server.byteConn, role, SubprotocolTunnel, server.limits, func() error {
+	session, err := newSessionWithByteConn(server.raw, server.byteConn, role, server.raw.Subprotocol(), server.limits, func() error {
 		return server.closePipes(io.ErrClosedPipe)
 	})
 	if err != nil {

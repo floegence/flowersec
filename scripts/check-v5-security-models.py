@@ -31,6 +31,8 @@ ACTIVE = {
     "confidential_payload": "all-traces",
 }
 ROUTED = {**ADMISSION, "routed_tunnel_requires_both_admissions": "all-traces"}
+ENDPOINT = {"reachable": "exists-trace", "authenticates_responder": "all-traces",
+            "client_session_secret": "all-traces", "past_session_secret": "all-traces"}
 
 
 def run(command, directory, expected=0):
@@ -127,6 +129,9 @@ def main():
         check_tlc(directory, jar, "Profile", "none", "NoLoopback", "NoLoopback")
         check_tamarin(directory, "Handshake.spthy", ROUTED)
         check_tamarin(directory, "Handshake.spthy", ACTIVE, "-DACTIVE_RELAY")
+        check_tamarin(directory, "TunnelEndpoint.spthy", ENDPOINT)
+        check_tamarin(directory, "TunnelEndpoint.spthy", {**ENDPOINT, "authenticates_initiator": "all-traces",
+                      "server_session_secret": "all-traces"}, "-DMUTUAL")
         check_tamarin(directory, "KeyExposure.spthy", {"past_session_secret": "all-traces",
                       "opposite_direction_secret": "all-traces", "exposure_boundary": "exists-trace"})
         check_tamarin(directory, "Enrollment.spthy", {"descriptor_reachable": "exists-trace",

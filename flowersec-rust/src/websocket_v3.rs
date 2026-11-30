@@ -8,6 +8,7 @@ pub(crate) use websocket_transport::WebSocketError;
 
 pub(crate) const SUBPROTOCOL_DIRECT_V3: &str = "flowersec.direct.v5";
 pub(crate) const SUBPROTOCOL_TUNNEL_V3: &str = "flowersec.tunnel.v5";
+pub(crate) const SUBPROTOCOL_ENDPOINT_AUTH: &str = "flowersec.tunnel-auth.v1";
 pub(crate) const DIRECT_PATH_V3: &str = "/flowersec/v5/direct";
 pub(crate) const TUNNEL_PATH_V3: &str = "/flowersec/v5/tunnel";
 
@@ -108,6 +109,7 @@ pub(crate) async fn dial(
     let expected_path = match subprotocol {
         SUBPROTOCOL_DIRECT_V3 => DIRECT_PATH_V3,
         SUBPROTOCOL_TUNNEL_V3 => TUNNEL_PATH_V3,
+        SUBPROTOCOL_ENDPOINT_AUTH => "/flowersec/tunnel-auth/v1",
         _ => return Err(WebSocketError::InvalidConfiguration),
     };
     websocket_transport::dial_strict_tls(

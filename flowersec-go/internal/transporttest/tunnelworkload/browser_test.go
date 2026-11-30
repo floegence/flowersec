@@ -13,6 +13,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -224,8 +226,14 @@ func TestBrowserServerDialUsesConfiguredClientNamespace(t *testing.T) {
 }
 
 func TestBrowserServerRawQUICDialUsesConfiguredClientNamespace(t *testing.T) {
-	endpoint := &Endpoint{serverDialNamespace: "missing-browser-client-netns"}
+	endpoint := &Endpoint{serverDialNamespace: "fs-missing-ns"}
 	_, err := endpoint.dialRawQUIC(context.Background(), "127.0.0.1:1", nil, quicbase.DefaultLimits())
+	if runtime.GOOS == "linux" {
+		if !errors.Is(err, os.ErrNotExist) || !strings.Contains(err.Error(), "open target network namespace") {
+			t.Fatalf("raw QUIC server dial error = %v, want missing target namespace", err)
+		}
+		return
+	}
 	if err == nil || !strings.Contains(err.Error(), "network namespaces require Linux") {
 		t.Fatalf("raw QUIC server dial error = %v, want namespace setup failure", err)
 	}

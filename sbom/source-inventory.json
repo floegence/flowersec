@@ -4127,6 +4127,108 @@
         },
         {
           "ecosystem": "npm",
+          "name": "@hpke/common",
+          "version": "1.13.0",
+          "declaredLicense": "MIT",
+          "concludedLicense": "MIT",
+          "source": "https://registry.npmjs.org/@hpke/common/-/common-1.13.0.tgz",
+          "purl": "pkg:npm/%40hpke/common@1.13.0",
+          "sourceOfferRequired": false,
+          "review": {
+            "decision": "approved",
+            "declaredExpression": "MIT",
+            "concludedExpression": "MIT",
+            "reviewer": "flowersec-security-license-review",
+            "reviewedAt": "2026-08-07",
+            "policyRevision": "source-license-policy-v3",
+            "sourceEvidenceKind": "npm-lock-integrity",
+            "sourceEvidenceValue": "sha512-PqaJR89RWJQmt/WOGuBLrcrtXtEMbWu91XIbxDjKDTDgKvqvhlxOzQ9BAf9a0Q+yqqbTtQ0pK6KUyVi2WMehbA==",
+            "sourceEvidenceSha256": "142b248374688f97747caf4009130ce214082d4dba3a035bcb07395b1f386d84",
+            "expressionEvidenceSha256": "ec01a3cccb4c89971f47fc1525d989dbf873dbe3fe59dd2afebd178cc07e2a41",
+            "copyright": {
+              "requirement": "retain-upstream-copyright-and-license-notices",
+              "fulfillment": "source-dependency-metadata-recorded-in-generated-notice-distribution-obligations-evaluated-separately"
+            },
+            "notice": {
+              "required": true,
+              "fulfillment": "component-entry-in-generated-third-party-notice"
+            },
+            "sourceOffer": {
+              "required": false,
+              "fulfillment": "not-required-by-concluded-license"
+            }
+          }
+        },
+        {
+          "ecosystem": "npm",
+          "name": "@hpke/core",
+          "version": "1.10.1",
+          "declaredLicense": "MIT",
+          "concludedLicense": "MIT",
+          "source": "https://registry.npmjs.org/@hpke/core/-/core-1.10.1.tgz",
+          "purl": "pkg:npm/%40hpke/core@1.10.1",
+          "sourceOfferRequired": false,
+          "review": {
+            "decision": "approved",
+            "declaredExpression": "MIT",
+            "concludedExpression": "MIT",
+            "reviewer": "flowersec-security-license-review",
+            "reviewedAt": "2026-08-07",
+            "policyRevision": "source-license-policy-v3",
+            "sourceEvidenceKind": "npm-lock-integrity",
+            "sourceEvidenceValue": "sha512-VZOk0rHC4vPsbW/fIRz7Q2IviSl0+9dRhP9yi/PmkKVKjj4vZDs1ufkN47twBFLZmiw37YFtTqBrxKAI7dlOrg==",
+            "sourceEvidenceSha256": "2ece065aae4918db97214f48f4f6e81e34bac4eb7b2d1d4621c7e1b932ad7fbf",
+            "expressionEvidenceSha256": "a1f42c34cd43b2749144344240acfeb7a52bbd4b44d17a309dcbf4edff019347",
+            "copyright": {
+              "requirement": "retain-upstream-copyright-and-license-notices",
+              "fulfillment": "source-dependency-metadata-recorded-in-generated-notice-distribution-obligations-evaluated-separately"
+            },
+            "notice": {
+              "required": true,
+              "fulfillment": "component-entry-in-generated-third-party-notice"
+            },
+            "sourceOffer": {
+              "required": false,
+              "fulfillment": "not-required-by-concluded-license"
+            }
+          }
+        },
+        {
+          "ecosystem": "npm",
+          "name": "@hpke/dhkem-x25519",
+          "version": "1.8.1",
+          "declaredLicense": "MIT",
+          "concludedLicense": "MIT",
+          "source": "https://registry.npmjs.org/@hpke/dhkem-x25519/-/dhkem-x25519-1.8.1.tgz",
+          "purl": "pkg:npm/%40hpke/dhkem-x25519@1.8.1",
+          "sourceOfferRequired": false,
+          "review": {
+            "decision": "approved",
+            "declaredExpression": "MIT",
+            "concludedExpression": "MIT",
+            "reviewer": "flowersec-security-license-review",
+            "reviewedAt": "2026-08-07",
+            "policyRevision": "source-license-policy-v3",
+            "sourceEvidenceKind": "npm-lock-integrity",
+            "sourceEvidenceValue": "sha512-bAshBoHmVKJY8MQdl09E8dRsfPUfWwniqCOCAOAN6IlUZzpZFI/QG6hAXqIQpu/XNDPSl0tXYBocq4423whXpg==",
+            "sourceEvidenceSha256": "c3ef6513b56749e5e5d5359bbd153fdc54652e7a1545fcc548ce5c936c7bcf14",
+            "expressionEvidenceSha256": "14edee97bccced1848447529bcca47bf7c65a630b842d2f916c901fcca69baf9",
+            "copyright": {
+              "requirement": "retain-upstream-copyright-and-license-notices",
+              "fulfillment": "source-dependency-metadata-recorded-in-generated-notice-distribution-obligations-evaluated-separately"
+            },
+            "notice": {
+              "required": true,
+              "fulfillment": "component-entry-in-generated-third-party-notice"
+            },
+            "sourceOffer": {
+              "required": false,
+              "fulfillment": "not-required-by-concluded-license"
+            }
+          }
+        },
+        {
+          "ecosystem": "npm",
           "name": "@humanfs/core",
           "version": "0.19.2",
           "declaredLicense": "Apache-2.0",
@@ -11770,6 +11872,16 @@
         },
         {
           "from": "pkg:npm/%40floegence/flowersec-core@8.1.0",
+          "to": "pkg:npm/%40hpke/core@1.10.1",
+          "kind": "runtime"
+        },
+        {
+          "from": "pkg:npm/%40floegence/flowersec-core@8.1.0",
+          "to": "pkg:npm/%40hpke/dhkem-x25519@1.8.1",
+          "kind": "runtime"
+        },
+        {
+          "from": "pkg:npm/%40floegence/flowersec-core@8.1.0",
           "to": "pkg:npm/%40noble/ciphers@2.4.0",
           "kind": "runtime"
         },
@@ -11892,6 +12004,16 @@
           "from": "pkg:npm/%40floegence/flowersec-node-native@8.1.0",
           "to": "pkg:npm/%40floegence/flowersec-node-native-linux-x64-gnu@8.1.0",
           "kind": "optional"
+        },
+        {
+          "from": "pkg:npm/%40hpke/core@1.10.1",
+          "to": "pkg:npm/%40hpke/common@1.13.0",
+          "kind": "runtime"
+        },
+        {
+          "from": "pkg:npm/%40hpke/dhkem-x25519@1.8.1",
+          "to": "pkg:npm/%40hpke/common@1.13.0",
+          "kind": "runtime"
         },
         {
           "from": "pkg:npm/%40humanfs/core@0.19.2",
@@ -16035,6 +16157,40 @@
             "sourceEvidenceValue": "6303bc9732ae41b04cb554b844a762b4115a61bfaa81e3e83050991eeb56863f",
             "sourceEvidenceSha256": "494da393bd72799923815b9263a8c5dcd7ea7855baab4eb57086c112185b8f6f",
             "expressionEvidenceSha256": "d92612df8cc69eea52c80dee80403bcbfa2c0727509dd196d0034cc311ec9142",
+            "copyright": {
+              "requirement": "retain-upstream-copyright-and-license-notices",
+              "fulfillment": "source-dependency-metadata-recorded-in-generated-notice-distribution-obligations-evaluated-separately"
+            },
+            "notice": {
+              "required": true,
+              "fulfillment": "component-entry-in-generated-third-party-notice"
+            },
+            "sourceOffer": {
+              "required": false,
+              "fulfillment": "not-required-by-concluded-license"
+            }
+          }
+        },
+        {
+          "ecosystem": "cargo",
+          "name": "hpke",
+          "version": "0.15.2",
+          "declaredLicense": "MIT OR Apache-2.0",
+          "concludedLicense": "MIT",
+          "source": "https://github.com/rozbb/rust-hpke",
+          "purl": "pkg:cargo/hpke@0.15.2",
+          "sourceOfferRequired": false,
+          "review": {
+            "decision": "approved",
+            "declaredExpression": "MIT OR Apache-2.0",
+            "concludedExpression": "MIT",
+            "reviewer": "flowersec-security-license-review",
+            "reviewedAt": "2026-08-07",
+            "policyRevision": "source-license-policy-v3",
+            "sourceEvidenceKind": "cargo-lock-checksum",
+            "sourceEvidenceValue": "34d620bb85b79e01a3447fa82ac496a7b8e1c4e63d961c18593f0a80f2f4741b",
+            "sourceEvidenceSha256": "177aa1fd188a8c9130731f14a972e2d1b00bb32586fb869ddf9505ae5915508b",
+            "expressionEvidenceSha256": "153e7618a506fdb8907ae7ac9112cc71d5806a32b1d260002e264dc1e4559a38",
             "copyright": {
               "requirement": "retain-upstream-copyright-and-license-notices",
               "fulfillment": "source-dependency-metadata-recorded-in-generated-notice-distribution-obligations-evaluated-separately"
@@ -23031,6 +23187,11 @@
         },
         {
           "from": "pkg:cargo/flowersec@8.1.0",
+          "to": "pkg:cargo/hpke@0.15.2",
+          "kind": "runtime"
+        },
+        {
+          "from": "pkg:cargo/flowersec@8.1.0",
           "to": "pkg:cargo/http-body-util@0.1.5",
           "kind": "runtime"
         },
@@ -23417,6 +23578,61 @@
         {
           "from": "pkg:cargo/hmac@0.13.0",
           "to": "pkg:cargo/digest@0.11.3",
+          "kind": "runtime"
+        },
+        {
+          "from": "pkg:cargo/hpke@0.15.2",
+          "to": "pkg:cargo/aead@0.6.1",
+          "kind": "runtime"
+        },
+        {
+          "from": "pkg:cargo/hpke@0.15.2",
+          "to": "pkg:cargo/aes-gcm@0.11.1",
+          "kind": "runtime"
+        },
+        {
+          "from": "pkg:cargo/hpke@0.15.2",
+          "to": "pkg:cargo/curve25519-dalek@5.0.0",
+          "kind": "runtime"
+        },
+        {
+          "from": "pkg:cargo/hpke@0.15.2",
+          "to": "pkg:cargo/getrandom@0.4.3",
+          "kind": "runtime"
+        },
+        {
+          "from": "pkg:cargo/hpke@0.15.2",
+          "to": "pkg:cargo/hkdf@0.13.0",
+          "kind": "runtime"
+        },
+        {
+          "from": "pkg:cargo/hpke@0.15.2",
+          "to": "pkg:cargo/hybrid-array@0.4.14",
+          "kind": "runtime"
+        },
+        {
+          "from": "pkg:cargo/hpke@0.15.2",
+          "to": "pkg:cargo/rand_core@0.10.1",
+          "kind": "runtime"
+        },
+        {
+          "from": "pkg:cargo/hpke@0.15.2",
+          "to": "pkg:cargo/sha2@0.11.1",
+          "kind": "runtime"
+        },
+        {
+          "from": "pkg:cargo/hpke@0.15.2",
+          "to": "pkg:cargo/subtle@2.6.1",
+          "kind": "runtime"
+        },
+        {
+          "from": "pkg:cargo/hpke@0.15.2",
+          "to": "pkg:cargo/x25519-dalek@3.0.0",
+          "kind": "runtime"
+        },
+        {
+          "from": "pkg:cargo/hpke@0.15.2",
+          "to": "pkg:cargo/zeroize@1.9.2",
           "kind": "runtime"
         },
         {
@@ -46308,6 +46524,40 @@
         },
         {
           "ecosystem": "cargo",
+          "name": "hpke",
+          "version": "0.15.2",
+          "declaredLicense": "MIT OR Apache-2.0",
+          "concludedLicense": "MIT",
+          "source": "https://github.com/rozbb/rust-hpke",
+          "purl": "pkg:cargo/hpke@0.15.2",
+          "sourceOfferRequired": false,
+          "review": {
+            "decision": "approved",
+            "declaredExpression": "MIT OR Apache-2.0",
+            "concludedExpression": "MIT",
+            "reviewer": "flowersec-security-license-review",
+            "reviewedAt": "2026-08-07",
+            "policyRevision": "source-license-policy-v3",
+            "sourceEvidenceKind": "cargo-lock-checksum",
+            "sourceEvidenceValue": "34d620bb85b79e01a3447fa82ac496a7b8e1c4e63d961c18593f0a80f2f4741b",
+            "sourceEvidenceSha256": "177aa1fd188a8c9130731f14a972e2d1b00bb32586fb869ddf9505ae5915508b",
+            "expressionEvidenceSha256": "153e7618a506fdb8907ae7ac9112cc71d5806a32b1d260002e264dc1e4559a38",
+            "copyright": {
+              "requirement": "retain-upstream-copyright-and-license-notices",
+              "fulfillment": "source-dependency-metadata-recorded-in-generated-notice-distribution-obligations-evaluated-separately"
+            },
+            "notice": {
+              "required": true,
+              "fulfillment": "component-entry-in-generated-third-party-notice"
+            },
+            "sourceOffer": {
+              "required": false,
+              "fulfillment": "not-required-by-concluded-license"
+            }
+          }
+        },
+        {
+          "ecosystem": "cargo",
           "name": "http",
           "version": "1.5.0",
           "declaredLicense": "MIT OR Apache-2.0",
@@ -52582,6 +52832,11 @@
         },
         {
           "from": "pkg:cargo/flowersec-fuzz@0.0.0",
+          "to": "pkg:cargo/hpke@0.15.2",
+          "kind": "runtime"
+        },
+        {
+          "from": "pkg:cargo/flowersec-fuzz@0.0.0",
           "to": "pkg:cargo/http-body-util@0.1.5",
           "kind": "runtime"
         },
@@ -52953,6 +53208,61 @@
         {
           "from": "pkg:cargo/hmac@0.13.0",
           "to": "pkg:cargo/digest@0.11.3",
+          "kind": "runtime"
+        },
+        {
+          "from": "pkg:cargo/hpke@0.15.2",
+          "to": "pkg:cargo/aead@0.6.1",
+          "kind": "runtime"
+        },
+        {
+          "from": "pkg:cargo/hpke@0.15.2",
+          "to": "pkg:cargo/aes-gcm@0.11.1",
+          "kind": "runtime"
+        },
+        {
+          "from": "pkg:cargo/hpke@0.15.2",
+          "to": "pkg:cargo/curve25519-dalek@5.0.0",
+          "kind": "runtime"
+        },
+        {
+          "from": "pkg:cargo/hpke@0.15.2",
+          "to": "pkg:cargo/getrandom@0.4.3",
+          "kind": "runtime"
+        },
+        {
+          "from": "pkg:cargo/hpke@0.15.2",
+          "to": "pkg:cargo/hkdf@0.13.0",
+          "kind": "runtime"
+        },
+        {
+          "from": "pkg:cargo/hpke@0.15.2",
+          "to": "pkg:cargo/hybrid-array@0.4.14",
+          "kind": "runtime"
+        },
+        {
+          "from": "pkg:cargo/hpke@0.15.2",
+          "to": "pkg:cargo/rand_core@0.10.1",
+          "kind": "runtime"
+        },
+        {
+          "from": "pkg:cargo/hpke@0.15.2",
+          "to": "pkg:cargo/sha2@0.11.1",
+          "kind": "runtime"
+        },
+        {
+          "from": "pkg:cargo/hpke@0.15.2",
+          "to": "pkg:cargo/subtle@2.6.1",
+          "kind": "runtime"
+        },
+        {
+          "from": "pkg:cargo/hpke@0.15.2",
+          "to": "pkg:cargo/x25519-dalek@3.0.0",
+          "kind": "runtime"
+        },
+        {
+          "from": "pkg:cargo/hpke@0.15.2",
+          "to": "pkg:cargo/zeroize@1.9.2",
           "kind": "runtime"
         },
         {
@@ -56953,6 +57263,40 @@
             "sourceEvidenceValue": "6303bc9732ae41b04cb554b844a762b4115a61bfaa81e3e83050991eeb56863f",
             "sourceEvidenceSha256": "494da393bd72799923815b9263a8c5dcd7ea7855baab4eb57086c112185b8f6f",
             "expressionEvidenceSha256": "d92612df8cc69eea52c80dee80403bcbfa2c0727509dd196d0034cc311ec9142",
+            "copyright": {
+              "requirement": "retain-upstream-copyright-and-license-notices",
+              "fulfillment": "source-dependency-metadata-recorded-in-generated-notice-distribution-obligations-evaluated-separately"
+            },
+            "notice": {
+              "required": true,
+              "fulfillment": "component-entry-in-generated-third-party-notice"
+            },
+            "sourceOffer": {
+              "required": false,
+              "fulfillment": "not-required-by-concluded-license"
+            }
+          }
+        },
+        {
+          "ecosystem": "cargo",
+          "name": "hpke",
+          "version": "0.15.2",
+          "declaredLicense": "MIT OR Apache-2.0",
+          "concludedLicense": "MIT",
+          "source": "https://github.com/rozbb/rust-hpke",
+          "purl": "pkg:cargo/hpke@0.15.2",
+          "sourceOfferRequired": false,
+          "review": {
+            "decision": "approved",
+            "declaredExpression": "MIT OR Apache-2.0",
+            "concludedExpression": "MIT",
+            "reviewer": "flowersec-security-license-review",
+            "reviewedAt": "2026-08-07",
+            "policyRevision": "source-license-policy-v3",
+            "sourceEvidenceKind": "cargo-lock-checksum",
+            "sourceEvidenceValue": "34d620bb85b79e01a3447fa82ac496a7b8e1c4e63d961c18593f0a80f2f4741b",
+            "sourceEvidenceSha256": "177aa1fd188a8c9130731f14a972e2d1b00bb32586fb869ddf9505ae5915508b",
+            "expressionEvidenceSha256": "153e7618a506fdb8907ae7ac9112cc71d5806a32b1d260002e264dc1e4559a38",
             "copyright": {
               "requirement": "retain-upstream-copyright-and-license-notices",
               "fulfillment": "source-dependency-metadata-recorded-in-generated-notice-distribution-obligations-evaluated-separately"
@@ -63165,6 +63509,11 @@
         },
         {
           "from": "pkg:cargo/flowersec-rust-client-example@0.1.0",
+          "to": "pkg:cargo/hpke@0.15.2",
+          "kind": "runtime"
+        },
+        {
+          "from": "pkg:cargo/flowersec-rust-client-example@0.1.0",
           "to": "pkg:cargo/http-body-util@0.1.5",
           "kind": "runtime"
         },
@@ -63531,6 +63880,61 @@
         {
           "from": "pkg:cargo/hmac@0.13.0",
           "to": "pkg:cargo/digest@0.11.3",
+          "kind": "runtime"
+        },
+        {
+          "from": "pkg:cargo/hpke@0.15.2",
+          "to": "pkg:cargo/aead@0.6.1",
+          "kind": "runtime"
+        },
+        {
+          "from": "pkg:cargo/hpke@0.15.2",
+          "to": "pkg:cargo/aes-gcm@0.11.1",
+          "kind": "runtime"
+        },
+        {
+          "from": "pkg:cargo/hpke@0.15.2",
+          "to": "pkg:cargo/curve25519-dalek@5.0.0",
+          "kind": "runtime"
+        },
+        {
+          "from": "pkg:cargo/hpke@0.15.2",
+          "to": "pkg:cargo/getrandom@0.4.3",
+          "kind": "runtime"
+        },
+        {
+          "from": "pkg:cargo/hpke@0.15.2",
+          "to": "pkg:cargo/hkdf@0.13.0",
+          "kind": "runtime"
+        },
+        {
+          "from": "pkg:cargo/hpke@0.15.2",
+          "to": "pkg:cargo/hybrid-array@0.4.14",
+          "kind": "runtime"
+        },
+        {
+          "from": "pkg:cargo/hpke@0.15.2",
+          "to": "pkg:cargo/rand_core@0.10.1",
+          "kind": "runtime"
+        },
+        {
+          "from": "pkg:cargo/hpke@0.15.2",
+          "to": "pkg:cargo/sha2@0.11.1",
+          "kind": "runtime"
+        },
+        {
+          "from": "pkg:cargo/hpke@0.15.2",
+          "to": "pkg:cargo/subtle@2.6.1",
+          "kind": "runtime"
+        },
+        {
+          "from": "pkg:cargo/hpke@0.15.2",
+          "to": "pkg:cargo/x25519-dalek@3.0.0",
+          "kind": "runtime"
+        },
+        {
+          "from": "pkg:cargo/hpke@0.15.2",
+          "to": "pkg:cargo/zeroize@1.9.2",
           "kind": "runtime"
         },
         {
@@ -69039,6 +69443,40 @@
         "sourceEvidenceValue": "6303bc9732ae41b04cb554b844a762b4115a61bfaa81e3e83050991eeb56863f",
         "sourceEvidenceSha256": "494da393bd72799923815b9263a8c5dcd7ea7855baab4eb57086c112185b8f6f",
         "expressionEvidenceSha256": "d92612df8cc69eea52c80dee80403bcbfa2c0727509dd196d0034cc311ec9142",
+        "copyright": {
+          "requirement": "retain-upstream-copyright-and-license-notices",
+          "fulfillment": "source-dependency-metadata-recorded-in-generated-notice-distribution-obligations-evaluated-separately"
+        },
+        "notice": {
+          "required": true,
+          "fulfillment": "component-entry-in-generated-third-party-notice"
+        },
+        "sourceOffer": {
+          "required": false,
+          "fulfillment": "not-required-by-concluded-license"
+        }
+      }
+    },
+    {
+      "ecosystem": "cargo",
+      "name": "hpke",
+      "version": "0.15.2",
+      "declaredLicense": "MIT OR Apache-2.0",
+      "concludedLicense": "MIT",
+      "source": "https://github.com/rozbb/rust-hpke",
+      "purl": "pkg:cargo/hpke@0.15.2",
+      "sourceOfferRequired": false,
+      "review": {
+        "decision": "approved",
+        "declaredExpression": "MIT OR Apache-2.0",
+        "concludedExpression": "MIT",
+        "reviewer": "flowersec-security-license-review",
+        "reviewedAt": "2026-08-07",
+        "policyRevision": "source-license-policy-v3",
+        "sourceEvidenceKind": "cargo-lock-checksum",
+        "sourceEvidenceValue": "34d620bb85b79e01a3447fa82ac496a7b8e1c4e63d961c18593f0a80f2f4741b",
+        "sourceEvidenceSha256": "177aa1fd188a8c9130731f14a972e2d1b00bb32586fb869ddf9505ae5915508b",
+        "expressionEvidenceSha256": "153e7618a506fdb8907ae7ac9112cc71d5806a32b1d260002e264dc1e4559a38",
         "copyright": {
           "requirement": "retain-upstream-copyright-and-license-notices",
           "fulfillment": "source-dependency-metadata-recorded-in-generated-notice-distribution-obligations-evaluated-separately"
@@ -79303,6 +79741,108 @@
     },
     {
       "ecosystem": "npm",
+      "name": "@hpke/common",
+      "version": "1.13.0",
+      "declaredLicense": "MIT",
+      "concludedLicense": "MIT",
+      "source": "https://registry.npmjs.org/@hpke/common/-/common-1.13.0.tgz",
+      "purl": "pkg:npm/%40hpke/common@1.13.0",
+      "sourceOfferRequired": false,
+      "review": {
+        "decision": "approved",
+        "declaredExpression": "MIT",
+        "concludedExpression": "MIT",
+        "reviewer": "flowersec-security-license-review",
+        "reviewedAt": "2026-08-07",
+        "policyRevision": "source-license-policy-v3",
+        "sourceEvidenceKind": "npm-lock-integrity",
+        "sourceEvidenceValue": "sha512-PqaJR89RWJQmt/WOGuBLrcrtXtEMbWu91XIbxDjKDTDgKvqvhlxOzQ9BAf9a0Q+yqqbTtQ0pK6KUyVi2WMehbA==",
+        "sourceEvidenceSha256": "142b248374688f97747caf4009130ce214082d4dba3a035bcb07395b1f386d84",
+        "expressionEvidenceSha256": "ec01a3cccb4c89971f47fc1525d989dbf873dbe3fe59dd2afebd178cc07e2a41",
+        "copyright": {
+          "requirement": "retain-upstream-copyright-and-license-notices",
+          "fulfillment": "source-dependency-metadata-recorded-in-generated-notice-distribution-obligations-evaluated-separately"
+        },
+        "notice": {
+          "required": true,
+          "fulfillment": "component-entry-in-generated-third-party-notice"
+        },
+        "sourceOffer": {
+          "required": false,
+          "fulfillment": "not-required-by-concluded-license"
+        }
+      }
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@hpke/core",
+      "version": "1.10.1",
+      "declaredLicense": "MIT",
+      "concludedLicense": "MIT",
+      "source": "https://registry.npmjs.org/@hpke/core/-/core-1.10.1.tgz",
+      "purl": "pkg:npm/%40hpke/core@1.10.1",
+      "sourceOfferRequired": false,
+      "review": {
+        "decision": "approved",
+        "declaredExpression": "MIT",
+        "concludedExpression": "MIT",
+        "reviewer": "flowersec-security-license-review",
+        "reviewedAt": "2026-08-07",
+        "policyRevision": "source-license-policy-v3",
+        "sourceEvidenceKind": "npm-lock-integrity",
+        "sourceEvidenceValue": "sha512-VZOk0rHC4vPsbW/fIRz7Q2IviSl0+9dRhP9yi/PmkKVKjj4vZDs1ufkN47twBFLZmiw37YFtTqBrxKAI7dlOrg==",
+        "sourceEvidenceSha256": "2ece065aae4918db97214f48f4f6e81e34bac4eb7b2d1d4621c7e1b932ad7fbf",
+        "expressionEvidenceSha256": "a1f42c34cd43b2749144344240acfeb7a52bbd4b44d17a309dcbf4edff019347",
+        "copyright": {
+          "requirement": "retain-upstream-copyright-and-license-notices",
+          "fulfillment": "source-dependency-metadata-recorded-in-generated-notice-distribution-obligations-evaluated-separately"
+        },
+        "notice": {
+          "required": true,
+          "fulfillment": "component-entry-in-generated-third-party-notice"
+        },
+        "sourceOffer": {
+          "required": false,
+          "fulfillment": "not-required-by-concluded-license"
+        }
+      }
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@hpke/dhkem-x25519",
+      "version": "1.8.1",
+      "declaredLicense": "MIT",
+      "concludedLicense": "MIT",
+      "source": "https://registry.npmjs.org/@hpke/dhkem-x25519/-/dhkem-x25519-1.8.1.tgz",
+      "purl": "pkg:npm/%40hpke/dhkem-x25519@1.8.1",
+      "sourceOfferRequired": false,
+      "review": {
+        "decision": "approved",
+        "declaredExpression": "MIT",
+        "concludedExpression": "MIT",
+        "reviewer": "flowersec-security-license-review",
+        "reviewedAt": "2026-08-07",
+        "policyRevision": "source-license-policy-v3",
+        "sourceEvidenceKind": "npm-lock-integrity",
+        "sourceEvidenceValue": "sha512-bAshBoHmVKJY8MQdl09E8dRsfPUfWwniqCOCAOAN6IlUZzpZFI/QG6hAXqIQpu/XNDPSl0tXYBocq4423whXpg==",
+        "sourceEvidenceSha256": "c3ef6513b56749e5e5d5359bbd153fdc54652e7a1545fcc548ce5c936c7bcf14",
+        "expressionEvidenceSha256": "14edee97bccced1848447529bcca47bf7c65a630b842d2f916c901fcca69baf9",
+        "copyright": {
+          "requirement": "retain-upstream-copyright-and-license-notices",
+          "fulfillment": "source-dependency-metadata-recorded-in-generated-notice-distribution-obligations-evaluated-separately"
+        },
+        "notice": {
+          "required": true,
+          "fulfillment": "component-entry-in-generated-third-party-notice"
+        },
+        "sourceOffer": {
+          "required": false,
+          "fulfillment": "not-required-by-concluded-license"
+        }
+      }
+    },
+    {
+      "ecosystem": "npm",
       "name": "@humanfs/core",
       "version": "0.19.2",
       "declaredLicense": "Apache-2.0",
@@ -88068,6 +88608,61 @@
       "kind": "runtime"
     },
     {
+      "from": "pkg:cargo/hpke@0.15.2",
+      "to": "pkg:cargo/aead@0.6.1",
+      "kind": "runtime"
+    },
+    {
+      "from": "pkg:cargo/hpke@0.15.2",
+      "to": "pkg:cargo/aes-gcm@0.11.1",
+      "kind": "runtime"
+    },
+    {
+      "from": "pkg:cargo/hpke@0.15.2",
+      "to": "pkg:cargo/curve25519-dalek@5.0.0",
+      "kind": "runtime"
+    },
+    {
+      "from": "pkg:cargo/hpke@0.15.2",
+      "to": "pkg:cargo/getrandom@0.4.3",
+      "kind": "runtime"
+    },
+    {
+      "from": "pkg:cargo/hpke@0.15.2",
+      "to": "pkg:cargo/hkdf@0.13.0",
+      "kind": "runtime"
+    },
+    {
+      "from": "pkg:cargo/hpke@0.15.2",
+      "to": "pkg:cargo/hybrid-array@0.4.14",
+      "kind": "runtime"
+    },
+    {
+      "from": "pkg:cargo/hpke@0.15.2",
+      "to": "pkg:cargo/rand_core@0.10.1",
+      "kind": "runtime"
+    },
+    {
+      "from": "pkg:cargo/hpke@0.15.2",
+      "to": "pkg:cargo/sha2@0.11.1",
+      "kind": "runtime"
+    },
+    {
+      "from": "pkg:cargo/hpke@0.15.2",
+      "to": "pkg:cargo/subtle@2.6.1",
+      "kind": "runtime"
+    },
+    {
+      "from": "pkg:cargo/hpke@0.15.2",
+      "to": "pkg:cargo/x25519-dalek@3.0.0",
+      "kind": "runtime"
+    },
+    {
+      "from": "pkg:cargo/hpke@0.15.2",
+      "to": "pkg:cargo/zeroize@1.9.2",
+      "kind": "runtime"
+    },
+    {
       "from": "pkg:cargo/http-body-util@0.1.5",
       "to": "pkg:cargo/bytes@1.12.1",
       "kind": "runtime"
@@ -90944,6 +91539,11 @@
     },
     {
       "from": "pkg:generic/flowersec-source@8.1.0",
+      "to": "pkg:cargo/hpke@0.15.2",
+      "kind": "runtime"
+    },
+    {
+      "from": "pkg:generic/flowersec-source@8.1.0",
       "to": "pkg:cargo/http-body-util@0.1.5",
       "kind": "runtime"
     },
@@ -91311,6 +91911,16 @@
       "from": "pkg:generic/flowersec-source@8.1.0",
       "to": "pkg:npm/%40floegence/flowersec-node-native@8.1.0",
       "kind": "optional"
+    },
+    {
+      "from": "pkg:generic/flowersec-source@8.1.0",
+      "to": "pkg:npm/%40hpke/core@1.10.1",
+      "kind": "runtime"
+    },
+    {
+      "from": "pkg:generic/flowersec-source@8.1.0",
+      "to": "pkg:npm/%40hpke/dhkem-x25519@1.8.1",
+      "kind": "runtime"
     },
     {
       "from": "pkg:generic/flowersec-source@8.1.0",
@@ -91786,6 +92396,16 @@
       "from": "pkg:npm/%40floegence/flowersec-node-native@8.1.0",
       "to": "pkg:npm/%40floegence/flowersec-node-native-linux-x64-gnu@8.1.0",
       "kind": "optional"
+    },
+    {
+      "from": "pkg:npm/%40hpke/core@1.10.1",
+      "to": "pkg:npm/%40hpke/common@1.13.0",
+      "kind": "runtime"
+    },
+    {
+      "from": "pkg:npm/%40hpke/dhkem-x25519@1.8.1",
+      "to": "pkg:npm/%40hpke/common@1.13.0",
+      "kind": "runtime"
     },
     {
       "from": "pkg:npm/%40humanfs/core@0.19.2",

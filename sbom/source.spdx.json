@@ -3,7 +3,7 @@
   "dataLicense": "CC0-1.0",
   "SPDXID": "SPDXRef-DOCUMENT",
   "name": "flowersec-source",
-  "documentNamespace": "https://github.com/floegence/flowersec/sbom/flowersec-source/72a5d3308dd9f6391bc920b59c4af6f3c63656b8d54cbae272b2fb7933d859ce",
+  "documentNamespace": "https://github.com/floegence/flowersec/sbom/flowersec-source/758c98af9354f658a8f2be91c278680285d62f8a2c67eb59edb8814e2af18b98",
   "creationInfo": {
     "created": "2026-11-30T09:38:36Z",
     "creators": [
@@ -20,7 +20,7 @@
       "licenseConcluded": "NOASSERTION",
       "licenseDeclared": "NOASSERTION",
       "copyrightText": "NOASSERTION",
-      "comment": "Flowersec source inventory SHA-256: 72a5d3308dd9f6391bc920b59c4af6f3c63656b8d54cbae272b2fb7933d859ce",
+      "comment": "Flowersec source inventory SHA-256: 758c98af9354f658a8f2be91c278680285d62f8a2c67eb59edb8814e2af18b98",
       "externalRefs": [
         {
           "referenceCategory": "PACKAGE-MANAGER",
@@ -1522,6 +1522,23 @@
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
           "referenceLocator": "pkg:cargo/hmac@0.13.0"
+        }
+      ]
+    },
+    {
+      "name": "hpke",
+      "SPDXID": "SPDXRef-Package-696adc5a366cbce422f5",
+      "versionInfo": "0.15.2",
+      "downloadLocation": "https://github.com/rozbb/rust-hpke",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT OR Apache-2.0",
+      "copyrightText": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:cargo/hpke@0.15.2"
         }
       ]
     },
@@ -6639,6 +6656,57 @@
       ]
     },
     {
+      "name": "@hpke/common",
+      "SPDXID": "SPDXRef-Package-c3a5340ef5cbfb43f293",
+      "versionInfo": "1.13.0",
+      "downloadLocation": "https://registry.npmjs.org/@hpke/common/-/common-1.13.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40hpke/common@1.13.0"
+        }
+      ]
+    },
+    {
+      "name": "@hpke/core",
+      "SPDXID": "SPDXRef-Package-5d2c1784e6a41432e668",
+      "versionInfo": "1.10.1",
+      "downloadLocation": "https://registry.npmjs.org/@hpke/core/-/core-1.10.1.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40hpke/core@1.10.1"
+        }
+      ]
+    },
+    {
+      "name": "@hpke/dhkem-x25519",
+      "SPDXID": "SPDXRef-Package-39827e1b93d850d34d31",
+      "versionInfo": "1.8.1",
+      "downloadLocation": "https://registry.npmjs.org/@hpke/dhkem-x25519/-/dhkem-x25519-1.8.1.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40hpke/dhkem-x25519@1.8.1"
+        }
+      ]
+    },
+    {
       "name": "@humanfs/core",
       "SPDXID": "SPDXRef-Package-8c71c5db07bba5cfa2de",
       "versionInfo": "0.19.2",
@@ -11522,6 +11590,61 @@
       "relatedSpdxElement": "SPDXRef-Package-6bde4ebc8b171fc20ccb"
     },
     {
+      "spdxElementId": "SPDXRef-Package-696adc5a366cbce422f5",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Package-55021521053834733ab4"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-696adc5a366cbce422f5",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Package-172fc24f211e6e5c7e61"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-696adc5a366cbce422f5",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Package-a7fa626f26fe25a19d63"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-696adc5a366cbce422f5",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Package-d7aad8adbed9e2ec2450"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-696adc5a366cbce422f5",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Package-9961acf34a6d4e97eb5a"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-696adc5a366cbce422f5",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Package-1aa220a2766b11514d66"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-696adc5a366cbce422f5",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Package-767129199b27c8b9dbe7"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-696adc5a366cbce422f5",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Package-1eead6eebcd8293a6baa"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-696adc5a366cbce422f5",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Package-b3a98207b2be89152ab6"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-696adc5a366cbce422f5",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Package-38d47068e006dfd23ad0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-696adc5a366cbce422f5",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Package-c1473cf565e7547b7b7e"
+    },
+    {
       "spdxElementId": "SPDXRef-Package-cb8383d1875ba4cfde7a",
       "relationshipType": "DEPENDS_ON",
       "relatedSpdxElement": "SPDXRef-Package-5ac7d44baa6f29b43c53"
@@ -14394,6 +14517,11 @@
     {
       "spdxElementId": "SPDXRef-Package-d8c8dd2444682ecdcd6d",
       "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Package-696adc5a366cbce422f5"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-d8c8dd2444682ecdcd6d",
+      "relationshipType": "DEPENDS_ON",
       "relatedSpdxElement": "SPDXRef-Package-cb8383d1875ba4cfde7a"
     },
     {
@@ -14720,6 +14848,16 @@
       "spdxElementId": "SPDXRef-Package-d8c8dd2444682ecdcd6d",
       "relationshipType": "DEPENDS_ON",
       "relatedSpdxElement": "SPDXRef-Package-17993bc5d4b29ae81658"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-d8c8dd2444682ecdcd6d",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Package-5d2c1784e6a41432e668"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-d8c8dd2444682ecdcd6d",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Package-39827e1b93d850d34d31"
     },
     {
       "spdxElementId": "SPDXRef-Package-d8c8dd2444682ecdcd6d",
@@ -15195,6 +15333,16 @@
       "spdxElementId": "SPDXRef-Package-17993bc5d4b29ae81658",
       "relationshipType": "DEPENDS_ON",
       "relatedSpdxElement": "SPDXRef-Package-662afd8fac71f87ef7ce"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-5d2c1784e6a41432e668",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Package-c3a5340ef5cbfb43f293"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-39827e1b93d850d34d31",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Package-c3a5340ef5cbfb43f293"
     },
     {
       "spdxElementId": "SPDXRef-Package-8c71c5db07bba5cfa2de",

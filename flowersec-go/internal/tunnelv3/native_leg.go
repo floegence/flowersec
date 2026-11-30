@@ -19,6 +19,7 @@ var (
 // NativeStreamLeg admits a raw QUIC or WebTransport session on its dedicated
 // stream. It rejects additional streams while waiting for the peer leg.
 type NativeStreamLeg struct {
+	profile       artifactv3.WireProfile
 	session       carrier.Session
 	activated     carrier.Session
 	admission     carrier.Stream
@@ -35,15 +36,19 @@ func NewNativeStreamLeg(session carrier.Session, admission carrier.Stream) (*Nat
 	if !nativeTunnelSession(session) || admission == nil {
 		return nil, ErrInvalidNativeLeg
 	}
-	return &NativeStreamLeg{session: session, activated: session, admission: admission}, nil
+	return &NativeStreamLeg{session: session, activated: session, admission: admission, profile: artifactv3.TransportV5}, nil
 }
 
 // NewPendingNativeLeg opens the stream only after the coordinator admits work.
 func NewPendingNativeLeg(session carrier.Session, open func(context.Context) (carrier.Stream, error)) (*NativeStreamLeg, error) {
+	return NewProfileNativeLeg(session, open, artifactv3.TransportV5)
+}
+
+func NewProfileNativeLeg(session carrier.Session, open func(context.Context) (carrier.Stream, error), profile artifactv3.WireProfile) (*NativeStreamLeg, error) {
 	if !nativeTunnelSession(session) || open == nil {
 		return nil, ErrInvalidNativeLeg
 	}
-	return &NativeStreamLeg{session: session, activated: session, openAdmission: open}, nil
+	return &NativeStreamLeg{session: session, activated: session, openAdmission: open, profile: profile}, nil
 }
 
 func nativeTunnelSession(session carrier.Session) bool {
@@ -74,7 +79,7 @@ func (leg *NativeStreamLeg) ReceiveAdmission(ctx context.Context) (*artifactv3.D
 		leg.admission = stream
 		leg.mu.Unlock()
 	}
-	decoded, err := admissionv3.Receive(ctx, stream)
+	decoded, err := admissionv3.ReceiveProfile(ctx, stream, leg.profile)
 	if err != nil {
 		return nil, err
 	}
@@ -93,7 +98,7 @@ func (leg *NativeStreamLeg) SendAdmission(ctx context.Context, response artifact
 	}
 	leg.responded = true
 	leg.mu.Unlock()
-	return admissionv3.Respond(ctx, leg.admission, response, reasons)
+	return admissionv3.RespondProfile(ctx, leg.admission, response, reasons, leg.profile)
 }
 
 func (leg *NativeStreamLeg) Activate(_ context.Context, role uint8) (carrier.Session, error) {

@@ -41,15 +41,19 @@ type tunnelRequestWire struct {
 }
 
 func BuildRequest(artifact Artifact, chosenCandidateID string) (Request, error) {
-	if err := validateArtifact(artifact); err != nil {
+	return TransportV5.BuildRequest(artifact, chosenCandidateID)
+}
+
+func (profile WireProfile) BuildRequest(artifact Artifact, chosenCandidateID string) (Request, error) {
+	if _, err := profile.validateArtifactWithCandidates(artifact); err != nil {
 		return Request{}, err
 	}
-	candidates, _, candidateHash, err := CanonicalizeCandidates(artifact.Path.Kind, artifact.Path.Candidates)
+	candidates, _, candidateHash, err := profile.CanonicalizeCandidates(artifact.Path.Kind, artifact.Path.Candidates)
 	if err != nil {
 		return Request{}, err
 	}
 	request := requestFromValidatedArtifact(artifact, candidates, candidateHash, chosenCandidateID)
-	if err := validateRequest(request); err != nil {
+	if err := profile.validateRequest(request); err != nil {
 		return Request{}, err
 	}
 	return request, nil
@@ -78,21 +82,25 @@ func requestFromValidatedArtifact(artifact Artifact, candidates []CanonicalCandi
 }
 
 func MarshalArtifactRequest(artifact Artifact, chosenCandidateID string) ([]byte, error) {
-	request, err := BuildRequest(artifact, chosenCandidateID)
+	return TransportV5.MarshalArtifactRequest(artifact, chosenCandidateID)
+}
+
+func (profile WireProfile) MarshalArtifactRequest(artifact Artifact, chosenCandidateID string) ([]byte, error) {
+	request, err := profile.BuildRequest(artifact, chosenCandidateID)
 	if err != nil {
 		return nil, err
 	}
-	return marshalValidatedRequest(request)
+	return profile.marshalValidatedRequest(request)
 }
 
 func MarshalRequest(request Request) ([]byte, error) {
-	if err := validateRequest(request); err != nil {
+	if err := TransportV5.validateRequest(request); err != nil {
 		return nil, err
 	}
-	return marshalValidatedRequest(request)
+	return TransportV5.marshalValidatedRequest(request)
 }
 
-func marshalValidatedRequest(request Request) ([]byte, error) {
+func (profile WireProfile) marshalValidatedRequest(request Request) ([]byte, error) {
 	payload, err := marshalRequestPayload(request)
 	if err != nil {
 		return nil, err
@@ -101,8 +109,8 @@ func marshalValidatedRequest(request Request) ([]byte, error) {
 		return nil, ErrFSB3PayloadTooLarge
 	}
 	out := make([]byte, FSB3HeaderSize+len(payload))
-	copy(out[0:4], "FSB5")
-	out[4] = 5
+	copy(out[0:4], profile.admissionMagic(false))
+	out[4] = byte(profile)
 	out[5] = pathKindCode(request.PathKind)
 	binary.BigEndian.PutUint32(out[8:12], uint32(len(payload)))
 	copy(out[12:], payload)
@@ -110,16 +118,20 @@ func marshalValidatedRequest(request Request) ([]byte, error) {
 }
 
 func ReadRequest(reader io.Reader) (*DecodedRequest, error) {
+	return TransportV5.ReadRequest(reader)
+}
+
+func (profile WireProfile) ReadRequest(reader io.Reader) (*DecodedRequest, error) {
 	var header [FSB3HeaderSize]byte
 	if _, err := io.ReadFull(reader, header[:]); err != nil {
 		return nil, fmt.Errorf("%w: header: %v", ErrInvalidFSB3, err)
 	}
-	if string(header[0:4]) != "FSB5" || header[4] != 5 || header[6] != 0 || header[7] != 0 {
+	if string(header[0:4]) != profile.admissionMagic(false) || header[4] != byte(profile) || header[6] != 0 || header[7] != 0 {
 		return nil, ErrInvalidFSB3
 	}
 	kind, err := pathKindFromCode(header[5])
-	if err != nil {
-		return nil, err
+	if err != nil || !profile.accepts(kind) {
+		return nil, ErrInvalidFSB3
 	}
 	payloadLength := binary.BigEndian.Uint32(header[8:12])
 	if payloadLength > MaxCanonicalFSB3Payload {
@@ -136,7 +148,7 @@ func ReadRequest(reader io.Reader) (*DecodedRequest, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := validateRequest(request); err != nil {
+	if err := profile.validateRequest(request); err != nil {
 		return nil, err
 	}
 	canonical, err := marshalRequestPayload(request)
@@ -149,12 +161,16 @@ func ReadRequest(reader io.Reader) (*DecodedRequest, error) {
 	raw := make([]byte, FSB3HeaderSize+len(payload))
 	copy(raw, header[:])
 	copy(raw[FSB3HeaderSize:], payload)
-	return &DecodedRequest{Request: request, Raw: raw, LocalAdmissionBinding: AdmissionBinding(raw)}, nil
+	return &DecodedRequest{Request: request, Raw: raw, LocalAdmissionBinding: profile.AdmissionBinding(raw)}, nil
 }
 
 func ParseRequest(raw []byte) (*DecodedRequest, error) {
+	return TransportV5.ParseRequest(raw)
+}
+
+func (profile WireProfile) ParseRequest(raw []byte) (*DecodedRequest, error) {
 	reader := bytes.NewReader(raw)
-	request, err := ReadRequest(reader)
+	request, err := profile.ReadRequest(reader)
 	if err != nil {
 		return nil, err
 	}
@@ -165,8 +181,13 @@ func ParseRequest(raw []byte) (*DecodedRequest, error) {
 }
 
 func AdmissionBinding(rawFSB3 []byte) [32]byte {
-	preimage := make([]byte, 0, len(AdmissionBindingLabelV3)+len(rawFSB3))
-	preimage = append(preimage, AdmissionBindingLabelV3...)
+	return TransportV5.AdmissionBinding(rawFSB3)
+}
+
+func (profile WireProfile) AdmissionBinding(rawFSB3 []byte) [32]byte {
+	label := profile.domain("admission")
+	preimage := make([]byte, 0, len(label)+len(rawFSB3))
+	preimage = append(preimage, label...)
 	preimage = append(preimage, rawFSB3...)
 	return sha256.Sum256(preimage)
 }
@@ -209,8 +230,8 @@ func AcceptorAdmissionsHash(rawFrames [][]byte) ([32]byte, error) {
 	return result, nil
 }
 
-func validateRequest(request Request) error {
-	if request.PathKind != PathDirect && request.PathKind != PathTunnel || request.Profile != Profile {
+func (profile WireProfile) validateRequest(request Request) error {
+	if !profile.accepts(request.PathKind) || request.Profile != profile.Name() {
 		return fmt.Errorf("%w: path/profile", ErrInvalidFSB3)
 	}
 	if !validRegistryID(request.ChannelID, 128) || !validRegistryID(request.RendezvousGroupID, 128) || !validRegistryID(request.ListenerAudience, 128) {
@@ -223,7 +244,7 @@ func validateRequest(request Request) error {
 			NormalizedURL: candidate.NormalizedURL, TLS: CloneTLSPolicy(candidate.TLS), WireProfile: candidate.WireProfile,
 		})
 	}
-	canonicalCandidates, _, candidateHash, err := CanonicalizeCandidates(request.PathKind, source)
+	canonicalCandidates, _, candidateHash, err := profile.CanonicalizeCandidates(request.PathKind, source)
 	if err != nil {
 		return fmt.Errorf("%w: %v", ErrInvalidFSB3, err)
 	}
@@ -326,12 +347,16 @@ func decodeRequestHashes(sessionValue, candidateValue string) ([32]byte, [32]byt
 }
 
 func MarshalResponse(response AdmissionResponse, reasons ReasonRegistry) ([]byte, error) {
+	return TransportV5.MarshalResponse(response, reasons)
+}
+
+func (profile WireProfile) MarshalResponse(response AdmissionResponse, reasons ReasonRegistry) ([]byte, error) {
 	if err := validateResponse(response, reasons); err != nil {
 		return nil, err
 	}
 	out := make([]byte, FSA3HeaderSize+len(response.Reason))
-	copy(out[0:4], "FSA5")
-	out[4] = 5
+	copy(out[0:4], profile.admissionMagic(true))
+	out[4] = byte(profile)
 	out[5] = byte(response.Status)
 	binary.BigEndian.PutUint16(out[6:8], uint16(len(response.Reason)))
 	copy(out[8:], response.Reason)
@@ -339,21 +364,25 @@ func MarshalResponse(response AdmissionResponse, reasons ReasonRegistry) ([]byte
 }
 
 func ReadResponse(reader io.Reader, reasons ReasonRegistry) (AdmissionResponse, error) {
-	return readResponse(reader, reasons, true)
+	return TransportV5.readResponse(reader, reasons, true)
 }
 
 // ReadClientResponse validates a bounded FSA3 response without making
 // deployment-owned rejection reasons part of client runtime configuration.
 func ReadClientResponse(reader io.Reader) (AdmissionResponse, error) {
-	return readResponse(reader, nil, false)
+	return TransportV5.ReadClientResponse(reader)
 }
 
-func readResponse(reader io.Reader, reasons ReasonRegistry, requireRegisteredReason bool) (AdmissionResponse, error) {
+func (profile WireProfile) ReadClientResponse(reader io.Reader) (AdmissionResponse, error) {
+	return profile.readResponse(reader, nil, false)
+}
+
+func (profile WireProfile) readResponse(reader io.Reader, reasons ReasonRegistry, requireRegisteredReason bool) (AdmissionResponse, error) {
 	var header [FSA3HeaderSize]byte
 	if _, err := io.ReadFull(reader, header[:]); err != nil {
 		return AdmissionResponse{}, fmt.Errorf("%w: header: %v", ErrInvalidFSA3, err)
 	}
-	if string(header[0:4]) != "FSA5" || header[4] != 5 {
+	if string(header[0:4]) != profile.admissionMagic(true) || header[4] != byte(profile) {
 		return AdmissionResponse{}, ErrInvalidFSA3
 	}
 	reasonLength := binary.BigEndian.Uint16(header[6:8])
@@ -385,8 +414,12 @@ func ParseResponse(raw []byte, reasons ReasonRegistry) (AdmissionResponse, error
 
 // ParseClientResponse validates one exact client-facing FSA3 message.
 func ParseClientResponse(raw []byte) (AdmissionResponse, error) {
+	return TransportV5.ParseClientResponse(raw)
+}
+
+func (profile WireProfile) ParseClientResponse(raw []byte) (AdmissionResponse, error) {
 	reader := bytes.NewReader(raw)
-	response, err := ReadClientResponse(reader)
+	response, err := profile.ReadClientResponse(reader)
 	if err != nil {
 		return AdmissionResponse{}, err
 	}

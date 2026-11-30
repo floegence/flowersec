@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:0bde437a-5542-567a-8c27-a2f7231ef792",
+  "serialNumber": "urn:uuid:d307ea2b-991c-5490-808f-4eb80f353100",
   "version": 1,
   "metadata": {
     "component": {
@@ -14,7 +14,7 @@
     "properties": [
       {
         "name": "flowersec:source-inventory-sha256",
-        "value": "72a5d3308dd9f6391bc920b59c4af6f3c63656b8d54cbae272b2fb7933d859ce"
+        "value": "758c98af9354f658a8f2be91c278680285d62f8a2c67eb59edb8814e2af18b98"
       }
     ]
   },

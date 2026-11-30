@@ -61,12 +61,13 @@ import Foundation
       options: ConnectorOptions,
       activePinHashes: [Data]?
     ) async throws -> any PreparedCarrierConnectionV3 {
+      let endpointAuth = options.endpointPolicy != nil
       guard candidate.carrier == RuntimeCarrierV3.webSocket.rawValue,
         let url = URL(string: candidate.normalizedURL),
         url.absoluteString == candidate.normalizedURL,
         url.scheme == "wss",
         url.path
-          == (path == .direct
+          == (endpointAuth ? "/flowersec/tunnel-auth/v1" : path == .direct
             ? TransportV3Contract.directWebSocketPath
             : TransportV3Contract.tunnelWebSocketPath),
         url.query == nil, url.fragment == nil, url.user == nil, url.password == nil,
@@ -84,7 +85,7 @@ import Foundation
         return try await prepareHTTPDirect(url: binding.url, options: options, role: role)
       }
       let subprotocol =
-        path == .direct
+        endpointAuth ? "flowersec.tunnel-auth.v1" : path == .direct
         ? TransportV3Contract.directWebSocketSubprotocol
         : TransportV3Contract.tunnelWebSocketSubprotocol
       var headers = [ProxyHeader(name: "Sec-WebSocket-Protocol", value: subprotocol)]

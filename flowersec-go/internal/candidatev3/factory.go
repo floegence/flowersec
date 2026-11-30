@@ -280,7 +280,7 @@ func carrierPath(candidate artifactv3.Candidate) (carrier.Path, bool) {
 	switch candidate.WireProfile {
 	case "flowersec-direct/5":
 		return carrier.PathDirect, true
-	case "flowersec-tunnel/5":
+	case "flowersec-tunnel/5", artifactv3.TunnelAuthProfile:
 		return carrier.PathTunnel, true
 	default:
 		return "", false

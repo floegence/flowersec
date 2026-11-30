@@ -29,12 +29,16 @@ type UnreliableHeader struct {
 }
 
 func (header UnreliableHeader) MarshalBinary() ([]byte, error) {
+	return TransportV5.MarshalUnreliableHeader(header)
+}
+
+func (profile Profile) MarshalUnreliableHeader(header UnreliableHeader) ([]byte, error) {
 	if header.ExpiresAtUnixMS == 0 || header.CiphertextLength < AEADTagBytes+1 || header.CiphertextLength > MaxUnreliableCiphertextBytes {
 		return nil, ErrInvalidUnreliableHeader
 	}
 	out := make([]byte, UnreliableHeaderSize)
-	copy(out[0:4], "FSD5")
-	out[4] = 5
+	copy(out[0:4], profile.datagram)
+	out[4] = profile.version
 	binary.BigEndian.PutUint16(out[6:8], UnreliableHeaderSize)
 	binary.BigEndian.PutUint32(out[8:12], header.Epoch)
 	binary.BigEndian.PutUint64(out[12:20], header.Sequence)
@@ -44,7 +48,11 @@ func (header UnreliableHeader) MarshalBinary() ([]byte, error) {
 }
 
 func ParseUnreliableHeader(raw []byte) (UnreliableHeader, error) {
-	if len(raw) != UnreliableHeaderSize || string(raw[0:4]) != "FSD5" || raw[4] != 5 || raw[5] != 0 ||
+	return TransportV5.ParseUnreliableHeader(raw)
+}
+
+func (profile Profile) ParseUnreliableHeader(raw []byte) (UnreliableHeader, error) {
+	if len(raw) != UnreliableHeaderSize || string(raw[0:4]) != profile.datagram || raw[4] != profile.version || raw[5] != 0 ||
 		binary.BigEndian.Uint16(raw[6:8]) != UnreliableHeaderSize {
 		return UnreliableHeader{}, ErrInvalidUnreliableHeader
 	}
@@ -54,7 +62,7 @@ func ParseUnreliableHeader(raw []byte) (UnreliableHeader, error) {
 		ExpiresAtUnixMS:  binary.BigEndian.Uint64(raw[20:28]),
 		CiphertextLength: binary.BigEndian.Uint32(raw[28:32]),
 	}
-	if _, err := header.MarshalBinary(); err != nil {
+	if _, err := profile.MarshalUnreliableHeader(header); err != nil {
 		return UnreliableHeader{}, err
 	}
 	return header, nil
@@ -68,36 +76,48 @@ type UnreliableMaterial struct {
 }
 
 func DeriveUnreliableMaterial(epochSecret, h3 [32]byte, direction Direction, epoch uint32) (UnreliableMaterial, error) {
+	return TransportV5.DeriveUnreliableMaterial(epochSecret, h3, direction, epoch)
+}
+
+func (profile Profile) DeriveUnreliableMaterial(epochSecret, h3 [32]byte, direction Direction, epoch uint32) (UnreliableMaterial, error) {
 	if err := direction.validate(); err != nil {
 		return UnreliableMaterial{}, err
 	}
-	root := expand32(epochSecret, labelWith("flowersec v5 unreliable root"))
+	root := expand32(epochSecret, labelWith(profile.keyPrefix+"unreliable root"))
 	var epochBytes [4]byte
 	binary.BigEndian.PutUint32(epochBytes[:], epoch)
-	secret := expand32(root, labelWith("flowersec v5 unreliable", h3[:], []byte{byte(direction)}, epochBytes[:]))
-	key, nonceBytes := recordKeyAndNonce(secret, "flowersec v5 unreliable key", "flowersec v5 unreliable nonce")
+	secret := expand32(root, labelWith(profile.keyPrefix+"unreliable", h3[:], []byte{byte(direction)}, epochBytes[:]))
+	key, nonceBytes := recordKeyAndNonce(secret, profile.keyPrefix+"unreliable key", profile.keyPrefix+"unreliable nonce")
 	return UnreliableMaterial{Root: root, Secret: secret, RecordKey: key, NoncePrefix: nonceBytes}, nil
 }
 
 func SealUnreliable(suite Suite, material UnreliableMaterial, h3 [32]byte, direction Direction, header UnreliableHeader, plaintext []byte) ([]byte, error) {
+	return TransportV5.SealUnreliable(suite, material, h3, direction, header, plaintext)
+}
+
+func (profile Profile) SealUnreliable(suite Suite, material UnreliableMaterial, h3 [32]byte, direction Direction, header UnreliableHeader, plaintext []byte) ([]byte, error) {
 	if len(plaintext) == 0 || len(plaintext) > MaxUnreliableMessageBytes || len(plaintext)+AEADTagBytes != int(header.CiphertextLength) {
 		return nil, ErrUnreliableTooLarge
 	}
-	return sealOpenUnreliable(true, suite, material, h3, direction, header, plaintext)
+	return profile.sealOpenUnreliable(true, suite, material, h3, direction, header, plaintext)
 }
 
 func OpenUnreliable(suite Suite, material UnreliableMaterial, h3 [32]byte, direction Direction, header UnreliableHeader, ciphertext []byte) ([]byte, error) {
+	return TransportV5.OpenUnreliable(suite, material, h3, direction, header, ciphertext)
+}
+
+func (profile Profile) OpenUnreliable(suite Suite, material UnreliableMaterial, h3 [32]byte, direction Direction, header UnreliableHeader, ciphertext []byte) ([]byte, error) {
 	if len(ciphertext) != int(header.CiphertextLength) {
 		return nil, ErrInvalidUnreliableHeader
 	}
-	return sealOpenUnreliable(false, suite, material, h3, direction, header, ciphertext)
+	return profile.sealOpenUnreliable(false, suite, material, h3, direction, header, ciphertext)
 }
 
-func sealOpenUnreliable(seal bool, suite Suite, material UnreliableMaterial, h3 [32]byte, direction Direction, header UnreliableHeader, payload []byte) ([]byte, error) {
+func (profile Profile) sealOpenUnreliable(seal bool, suite Suite, material UnreliableMaterial, h3 [32]byte, direction Direction, header UnreliableHeader, payload []byte) ([]byte, error) {
 	if err := direction.validate(); err != nil {
 		return nil, err
 	}
-	rawHeader, err := header.MarshalBinary()
+	rawHeader, err := profile.MarshalUnreliableHeader(header)
 	if err != nil {
 		return nil, err
 	}
@@ -106,7 +126,7 @@ func sealOpenUnreliable(seal bool, suite Suite, material UnreliableMaterial, h3 
 		return nil, err
 	}
 	nonce := recordNonce(material.NoncePrefix, header.Sequence)
-	aad := labelWith("flowersec-v5-unreliable", h3[:], []byte{byte(direction)}, rawHeader)
+	aad := labelWith(profile.hashPrefix+"unreliable", h3[:], []byte{byte(direction)}, rawHeader)
 	if seal {
 		return aead.Seal(nil, nonce[:], payload, aad), nil
 	}

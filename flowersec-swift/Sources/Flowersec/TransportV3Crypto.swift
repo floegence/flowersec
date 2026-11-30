@@ -176,6 +176,7 @@ struct UnreliableHeaderV3: Equatable, Sendable {
 }
 
 struct SetupPrefaceV3: Equatable, Sendable {
+  let profile: ArtifactProfile
   let openerRole: StreamOpenerRoleV3
   let logicalStreamID: UInt64
   let initialEpoch: UInt32
@@ -184,7 +185,7 @@ struct SetupPrefaceV3: Equatable, Sendable {
   init(
     openerRole: StreamOpenerRoleV3,
     logicalStreamID: UInt64,
-    initialEpoch: UInt32
+    initialEpoch: UInt32, profile: ArtifactProfile = .transportV5
   ) throws {
     guard Self.validLogicalStreamID(role: openerRole, id: logicalStreamID) else {
       throw TransportV3CryptoError.invalidSetupPreface
@@ -193,7 +194,7 @@ struct SetupPrefaceV3: Equatable, Sendable {
       openerRole: openerRole,
       logicalStreamID: logicalStreamID,
       initialEpoch: initialEpoch,
-      setupMAC: Data(repeating: 0, count: TransportV3Crypto.setupMACBytes)
+      setupMAC: Data(repeating: 0, count: TransportV3Crypto.setupMACBytes), profile: profile
     )
   }
 
@@ -205,7 +206,7 @@ struct SetupPrefaceV3: Equatable, Sendable {
       openerRole: openerRole,
       logicalStreamID: logicalStreamID,
       initialEpoch: initialEpoch,
-      setupMAC: setupMAC
+      setupMAC: setupMAC, profile: profile
     )
   }
 
@@ -219,8 +220,8 @@ struct SetupPrefaceV3: Equatable, Sendable {
 
     var output = Data()
     output.reserveCapacity(TransportV3Crypto.setupPrefaceBytes)
-    output.append(Data("FSS5".utf8))
-    output.append(TransportV3Crypto.protocolVersion)
+    output.append(Data((profile == .endpointAuth ? "FTS1" : "FSS5").utf8))
+    output.append(profile.version)
     output.append(openerRole.rawValue)
     output.append(contentsOf: [0, 0])
     output.appendUInt64BE(logicalStreamID)
@@ -230,11 +231,11 @@ struct SetupPrefaceV3: Equatable, Sendable {
     return output
   }
 
-  init(encoded: Data) throws {
+  init(encoded: Data, profile: ArtifactProfile = .transportV5) throws {
     guard
       encoded.count == TransportV3Crypto.setupPrefaceBytes,
-      Data(encoded[0..<4]) == Data("FSS5".utf8),
-      encoded[4] == TransportV3Crypto.protocolVersion,
+      Data(encoded[0..<4]) == Data((profile == .endpointAuth ? "FTS1" : "FSS5").utf8),
+      encoded[4] == profile.version,
       encoded[6] == 0,
       encoded[7] == 0,
       encoded.readUInt32BE(at: 20) == 0,
@@ -250,7 +251,7 @@ struct SetupPrefaceV3: Equatable, Sendable {
       openerRole: role,
       logicalStreamID: logicalStreamID,
       initialEpoch: encoded.readUInt32BE(at: 16),
-      setupMAC: Data(encoded[24..<56])
+      setupMAC: Data(encoded[24..<56]), profile: profile
     )
   }
 
@@ -258,8 +259,9 @@ struct SetupPrefaceV3: Equatable, Sendable {
     openerRole: StreamOpenerRoleV3,
     logicalStreamID: UInt64,
     initialEpoch: UInt32,
-    setupMAC: Data
+    setupMAC: Data, profile: ArtifactProfile
   ) {
+    self.profile = profile
     self.openerRole = openerRole
     self.logicalStreamID = logicalStreamID
     self.initialEpoch = initialEpoch
@@ -278,11 +280,13 @@ struct SetupPrefaceV3: Equatable, Sendable {
 }
 
 struct RecordHeaderV3: Equatable, Sendable {
+  let profile: ArtifactProfile
   let epoch: UInt32
   let sequence: UInt64
   let ciphertextLength: UInt32
 
-  init(epoch: UInt32, sequence: UInt64, ciphertextLength: UInt32) {
+  init(epoch: UInt32, sequence: UInt64, ciphertextLength: UInt32, profile: ArtifactProfile = .transportV5) {
+    self.profile = profile
     self.epoch = epoch
     self.sequence = sequence
     self.ciphertextLength = ciphertextLength
@@ -298,8 +302,8 @@ struct RecordHeaderV3: Equatable, Sendable {
 
     var output = Data()
     output.reserveCapacity(TransportV3Crypto.recordHeaderBytes)
-    output.append(Data("FSR5".utf8))
-    output.append(TransportV3Crypto.protocolVersion)
+    output.append(Data((profile == .endpointAuth ? "FTR1" : "FSR5").utf8))
+    output.append(profile.version)
     output.append(UInt8(TransportV3Crypto.recordHeaderBytes))
     output.append(contentsOf: [0, 0])
     output.appendUInt32BE(epoch)
@@ -308,11 +312,11 @@ struct RecordHeaderV3: Equatable, Sendable {
     return output
   }
 
-  init(encoded: Data) throws {
+  init(encoded: Data, profile: ArtifactProfile = .transportV5) throws {
     guard
       encoded.count == TransportV3Crypto.recordHeaderBytes,
-      Data(encoded[0..<4]) == Data("FSR5".utf8),
-      encoded[4] == TransportV3Crypto.protocolVersion,
+      Data(encoded[0..<4]) == Data((profile == .endpointAuth ? "FTR1" : "FSR5").utf8),
+      encoded[4] == profile.version,
       encoded[5] == UInt8(TransportV3Crypto.recordHeaderBytes),
       encoded[6] == 0,
       encoded[7] == 0
@@ -322,7 +326,7 @@ struct RecordHeaderV3: Equatable, Sendable {
     self.init(
       epoch: encoded.readUInt32BE(at: 8),
       sequence: encoded.readUInt64BE(at: 12),
-      ciphertextLength: encoded.readUInt32BE(at: 20)
+      ciphertextLength: encoded.readUInt32BE(at: 20), profile: profile
     )
     _ = try self.encoded()
   }
@@ -344,7 +348,7 @@ enum TransportV3Crypto {
 
   static func deriveEpochZero(
     sessionPRK: Data,
-    direction: TransportDirectionV3
+    direction: TransportDirectionV3, profile: ArtifactProfile = .transportV5
   ) throws -> EpochRootsV3 {
     guard sessionPRK.count == 32 else {
       throw TransportV3CryptoError.invalidKeyMaterial
@@ -352,42 +356,11 @@ enum TransportV3Crypto {
 
     var epochSecret = expand(
       pseudoRandomKey: sessionPRK,
-      info: labelWith(TransportV3Contract.epochZeroLabel, Data([direction.rawValue])),
+      info: labelWith(profile.label(TransportV3Contract.epochZeroLabel), Data([direction.rawValue])),
       outputByteCount: 32
     )
-    var controlRoot = expand(
-      pseudoRandomKey: epochSecret,
-      info: labelWith(TransportV3Contract.controlRootLabel),
-      outputByteCount: 32
-    )
-    var streamRoot = expand(
-      pseudoRandomKey: epochSecret,
-      info: labelWith(TransportV3Contract.streamRootLabel),
-      outputByteCount: 32
-    )
-    var setupRoot = expand(
-      pseudoRandomKey: epochSecret,
-      info: labelWith(TransportV3Contract.setupRootLabel),
-      outputByteCount: 32
-    )
-    var rekeyRoot = expand(
-      pseudoRandomKey: epochSecret,
-      info: labelWith(TransportV3Contract.rekeyRootLabel),
-      outputByteCount: 32
-    )
-    let roots = EpochRootsV3(
-      epochSecret: epochSecret,
-      controlRoot: controlRoot,
-      streamRoot: streamRoot,
-      setupRoot: setupRoot,
-      rekeyRoot: rekeyRoot
-    )
-    zeroize(&epochSecret)
-    zeroize(&controlRoot)
-    zeroize(&streamRoot)
-    zeroize(&setupRoot)
-    zeroize(&rekeyRoot)
-    return roots
+    defer { zeroize(&epochSecret) }
+    return try deriveEpochRoots(epochSecret: epochSecret, profile: profile)
   }
 
   static func deriveStreamMaterial(
@@ -395,7 +368,7 @@ enum TransportV3Crypto {
     h3: Data,
     logicalStreamID: UInt64,
     direction: TransportDirectionV3,
-    epoch: UInt32
+    epoch: UInt32, profile: ArtifactProfile = .transportV5
   ) throws -> RecordMaterialV3 {
     guard streamRoot.count == 32, h3.count == 32 else {
       throw TransportV3CryptoError.invalidKeyMaterial
@@ -404,47 +377,15 @@ enum TransportV3Crypto {
       throw TransportV3CryptoError.invalidSetupPreface
     }
 
-    var streamID = Data()
-    streamID.appendUInt64BE(logicalStreamID)
-    var epochBytes = Data()
-    epochBytes.appendUInt32BE(epoch)
-    var secret = expand(
-      pseudoRandomKey: streamRoot,
-      info: labelWith(
-        TransportV3Contract.streamLabel,
-        h3,
-        streamID,
-        Data([direction.rawValue]),
-        epochBytes
-      ),
-      outputByteCount: 32
-    )
-    var recordKey = expand(
-      pseudoRandomKey: secret,
-      info: labelWith(TransportV3Contract.recordKeyLabel),
-      outputByteCount: 32
-    )
-    var noncePrefix = expand(
-      pseudoRandomKey: secret,
-      info: labelWith(TransportV3Contract.nonceLabel),
-      outputByteCount: 4
-    )
-    let material = RecordMaterialV3(
-      secret: secret,
-      recordKey: recordKey,
-      noncePrefix: noncePrefix
-    )
-    zeroize(&secret)
-    zeroize(&recordKey)
-    zeroize(&noncePrefix)
-    return material
+    return try deriveRecordMaterial(root: streamRoot, label: TransportV3Contract.streamLabel, h3: h3,
+      logicalStreamID: logicalStreamID, direction: direction, epoch: epoch, profile: profile)
   }
 
   static func deriveControlMaterial(
     controlRoot: Data,
     h3: Data,
     direction: TransportDirectionV3,
-    epoch: UInt32
+    epoch: UInt32, profile: ArtifactProfile = .transportV5
   ) throws -> RecordMaterialV3 {
     try deriveRecordMaterial(
       root: controlRoot,
@@ -452,7 +393,7 @@ enum TransportV3Crypto {
       h3: h3,
       logicalStreamID: 0,
       direction: direction,
-      epoch: epoch
+      epoch: epoch, profile: profile
     )
   }
 
@@ -460,7 +401,7 @@ enum TransportV3Crypto {
     rekeyRoot: Data,
     h3: Data,
     direction: TransportDirectionV3,
-    nextEpoch: UInt32
+    nextEpoch: UInt32, profile: ArtifactProfile = .transportV5
   ) throws -> Data {
     guard rekeyRoot.count == 32, h3.count == 32, nextEpoch != 0 else {
       throw TransportV3CryptoError.invalidKeyMaterial
@@ -470,7 +411,7 @@ enum TransportV3Crypto {
     return expand(
       pseudoRandomKey: rekeyRoot,
       info: labelWith(
-        TransportV3Contract.nextEpochLabel,
+        profile.label(TransportV3Contract.nextEpochLabel),
         h3,
         Data([direction.rawValue]),
         epoch
@@ -479,7 +420,7 @@ enum TransportV3Crypto {
     )
   }
 
-  static func deriveEpochRoots(epochSecret: Data) throws -> EpochRootsV3 {
+  static func deriveEpochRoots(epochSecret: Data, profile: ArtifactProfile = .transportV5) throws -> EpochRootsV3 {
     guard epochSecret.count == 32 else {
       throw TransportV3CryptoError.invalidKeyMaterial
     }
@@ -487,22 +428,22 @@ enum TransportV3Crypto {
       epochSecret: epochSecret,
       controlRoot: expand(
         pseudoRandomKey: epochSecret,
-        info: labelWith(TransportV3Contract.controlRootLabel),
+        info: labelWith(profile.label(TransportV3Contract.controlRootLabel)),
         outputByteCount: 32
       ),
       streamRoot: expand(
         pseudoRandomKey: epochSecret,
-        info: labelWith(TransportV3Contract.streamRootLabel),
+        info: labelWith(profile.label(TransportV3Contract.streamRootLabel)),
         outputByteCount: 32
       ),
       setupRoot: expand(
         pseudoRandomKey: epochSecret,
-        info: labelWith(TransportV3Contract.setupRootLabel),
+        info: labelWith(profile.label(TransportV3Contract.setupRootLabel)),
         outputByteCount: 32
       ),
       rekeyRoot: expand(
         pseudoRandomKey: epochSecret,
-        info: labelWith(TransportV3Contract.rekeyRootLabel),
+        info: labelWith(profile.label(TransportV3Contract.rekeyRootLabel)),
         outputByteCount: 32
       )
     )
@@ -623,7 +564,7 @@ enum TransportV3Crypto {
     var streamID = Data()
     streamID.appendUInt64BE(logicalStreamID)
     return try labelWith(
-      TransportV3Contract.recordDomain,
+      header.profile.label(TransportV3Contract.recordDomain),
       h3,
       streamID,
       Data([direction.rawValue]),
@@ -825,7 +766,7 @@ enum TransportV3Crypto {
   }
 
   private static func setupMACMessage(h3: Data, preface: SetupPrefaceV3) throws -> Data {
-    var message = labelWith(TransportV3Contract.setupDomain)
+    var message = labelWith(preface.profile.label(TransportV3Contract.setupDomain))
     message.append(h3)
     message.append(try preface.encoded().prefix(24))
     return message
@@ -843,7 +784,7 @@ enum TransportV3Crypto {
     h3: Data,
     logicalStreamID: UInt64,
     direction: TransportDirectionV3,
-    epoch: UInt32
+    epoch: UInt32, profile: ArtifactProfile
   ) throws -> RecordMaterialV3 {
     guard root.count == 32, h3.count == 32 else {
       throw TransportV3CryptoError.invalidKeyMaterial
@@ -852,21 +793,22 @@ enum TransportV3Crypto {
     streamID.appendUInt64BE(logicalStreamID)
     var epochBytes = Data()
     epochBytes.appendUInt32BE(epoch)
-    let secret = expand(
+    var secret = expand(
       pseudoRandomKey: root,
-      info: labelWith(label, h3, streamID, Data([direction.rawValue]), epochBytes),
+      info: labelWith(profile.label(label), h3, streamID, Data([direction.rawValue]), epochBytes),
       outputByteCount: 32
     )
+    defer { zeroize(&secret) }
     return RecordMaterialV3(
       secret: secret,
       recordKey: expand(
         pseudoRandomKey: secret,
-        info: labelWith(TransportV3Contract.recordKeyLabel),
+        info: labelWith(profile.label(TransportV3Contract.recordKeyLabel)),
         outputByteCount: 32
       ),
       noncePrefix: expand(
         pseudoRandomKey: secret,
-        info: labelWith(TransportV3Contract.nonceLabel),
+        info: labelWith(profile.label(TransportV3Contract.nonceLabel)),
         outputByteCount: 4
       )
     )

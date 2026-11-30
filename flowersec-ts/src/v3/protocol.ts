@@ -5,11 +5,13 @@ import { hmac } from "@noble/hashes/hmac.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 
 import { unicode151Assigned } from "../generated/unicode151.js";
-import { FLOWERSEC_V3_CRYPTO_LABELS } from "./transportConstants.js";
+import { matchesFramePrefix, transportV5, tunnelAuthV1, writeFramePrefix, type WireProfile } from "./wireProfile.js";
 
 const encoder = new TextEncoder();
-const recordMagic = encoder.encode("FSR5");
-const recordAADLabel = encoder.encode(FLOWERSEC_V3_CRYPTO_LABELS["record-aad"]);
+const recordAADLabels = {
+  [transportV5.name]: encoder.encode(transportV5.labels["record-aad"]),
+  [tunnelAuthV1.name]: encoder.encode(tunnelAuthV1.labels["record-aad"]),
+};
 const MAX_UINT32 = 0xffffffff;
 const MAX_UINT64 = (1n << 64n) - 1n;
 const SETUP_PREFACE_BYTES = 56;
@@ -118,24 +120,25 @@ export type StreamKeyUpdateACKV3 = Readonly<{
 export function deriveEpochZero(
   sessionPRK: Uint8Array,
   direction: DirectionV3,
+  profile: WireProfile = transportV5,
 ): EpochRootsV3 {
   assertBytes("session PRK", sessionPRK, 32);
   assertDirection(direction);
   const epochSecret = expand32(
     sessionPRK,
-    labelWith(FLOWERSEC_V3_CRYPTO_LABELS["epoch-zero"], byte(direction)),
+    labelWith(profile.labels["epoch-zero"], byte(direction)),
   );
-  return deriveEpochRoots(epochSecret);
+  return deriveEpochRoots(epochSecret, profile);
 }
 
-export function deriveEpochRoots(epochSecret: Uint8Array): EpochRootsV3 {
+export function deriveEpochRoots(epochSecret: Uint8Array, profile: WireProfile = transportV5): EpochRootsV3 {
   assertBytes("epoch secret", epochSecret, 32);
   return {
     epochSecret: epochSecret.slice(),
-    controlRoot: expand32(epochSecret, labelWith(FLOWERSEC_V3_CRYPTO_LABELS["control-root"])),
-    streamRoot: expand32(epochSecret, labelWith(FLOWERSEC_V3_CRYPTO_LABELS["stream-root"])),
-    setupRoot: expand32(epochSecret, labelWith(FLOWERSEC_V3_CRYPTO_LABELS["setup-root"])),
-    rekeyRoot: expand32(epochSecret, labelWith(FLOWERSEC_V3_CRYPTO_LABELS["rekey-root"])),
+    controlRoot: expand32(epochSecret, labelWith(profile.labels["control-root"])),
+    streamRoot: expand32(epochSecret, labelWith(profile.labels["stream-root"])),
+    setupRoot: expand32(epochSecret, labelWith(profile.labels["setup-root"])),
+    rekeyRoot: expand32(epochSecret, labelWith(profile.labels["rekey-root"])),
   };
 }
 
@@ -144,6 +147,7 @@ export function deriveNextEpoch(
   h3: Uint8Array,
   direction: DirectionV3,
   nextEpoch: number,
+  profile: WireProfile = transportV5,
 ): Uint8Array {
   assertBytes("rekey root", rekeyRoot, 32);
   assertBytes("H3", h3, 32);
@@ -151,7 +155,7 @@ export function deriveNextEpoch(
   assertU32("next epoch", nextEpoch);
   return expand32(
     rekeyRoot,
-    labelWith(FLOWERSEC_V3_CRYPTO_LABELS["next-epoch"], h3, byte(direction), u32be(nextEpoch)),
+    labelWith(profile.labels["next-epoch"], h3, byte(direction), u32be(nextEpoch)),
   );
 }
 
@@ -161,6 +165,7 @@ export function deriveStreamMaterial(
   logicalStreamID: bigint,
   direction: DirectionV3,
   epoch: number,
+  profile: WireProfile = transportV5,
 ): RecordMaterialV3 {
   assertBytes("stream root", streamRoot, 32);
   assertBytes("H3", h3, 32);
@@ -170,7 +175,7 @@ export function deriveStreamMaterial(
   const secret = expand32(
     streamRoot,
     labelWith(
-      FLOWERSEC_V3_CRYPTO_LABELS.stream,
+      profile.labels.stream,
       h3,
       u64be(logicalStreamID),
       byte(direction),
@@ -179,8 +184,8 @@ export function deriveStreamMaterial(
   );
   return {
     secret,
-    recordKey: expand32(secret, labelWith(FLOWERSEC_V3_CRYPTO_LABELS["record-key"])),
-    noncePrefix: expand(sha256, secret, labelWith(FLOWERSEC_V3_CRYPTO_LABELS.nonce), 4),
+    recordKey: expand32(secret, labelWith(profile.labels["record-key"])),
+    noncePrefix: expand(sha256, secret, labelWith(profile.labels.nonce), 4),
   };
 }
 
@@ -189,6 +194,7 @@ export function deriveControlMaterial(
   h3: Uint8Array,
   direction: DirectionV3,
   epoch: number,
+  profile: WireProfile = transportV5,
 ): RecordMaterialV3 {
   assertBytes("control root", controlRoot, 32);
   assertBytes("H3", h3, 32);
@@ -197,7 +203,7 @@ export function deriveControlMaterial(
   const secret = expand32(
     controlRoot,
     labelWith(
-      FLOWERSEC_V3_CRYPTO_LABELS.control,
+      profile.labels.control,
       h3,
       u64be(0n),
       byte(direction),
@@ -206,8 +212,8 @@ export function deriveControlMaterial(
   );
   return {
     secret,
-    recordKey: expand32(secret, labelWith(FLOWERSEC_V3_CRYPTO_LABELS["record-key"])),
-    noncePrefix: expand(sha256, secret, labelWith(FLOWERSEC_V3_CRYPTO_LABELS.nonce), 4),
+    recordKey: expand32(secret, labelWith(profile.labels["record-key"])),
+    noncePrefix: expand(sha256, secret, labelWith(profile.labels.nonce), 4),
   };
 }
 
@@ -215,18 +221,19 @@ export function computeSetupMAC(
   setupRoot: Uint8Array,
   h3: Uint8Array,
   preface: SetupPrefaceV3,
+  profile: WireProfile = transportV5,
 ): Uint8Array {
   assertBytes("setup root", setupRoot, 32);
   assertBytes("H3", h3, 32);
-  const raw = encodeSetupPreface(preface);
+  const raw = encodeSetupPreface(preface, profile);
   return hmac(
     sha256,
     setupRoot,
-    exactLabelWith(FLOWERSEC_V3_CRYPTO_LABELS["setup-mac"], h3, raw.subarray(0, 24)),
+    exactLabelWith(profile.labels["setup-mac"], h3, raw.subarray(0, 24)),
   );
 }
 
-export function encodeSetupPreface(preface: SetupPrefaceV3): Uint8Array {
+export function encodeSetupPreface(preface: SetupPrefaceV3, profile: WireProfile = transportV5): Uint8Array {
   assertLogicalStreamID(preface.logicalStreamID);
   if (
     (preface.openerRole !== 1 && preface.openerRole !== 2) ||
@@ -238,8 +245,7 @@ export function encodeSetupPreface(preface: SetupPrefaceV3): Uint8Array {
   assertU32("initial send epoch", preface.initialSendEpoch);
   assertBytes("setup MAC", preface.setupMAC, 32);
   const out = new Uint8Array(SETUP_PREFACE_BYTES);
-  out.set(encoder.encode("FSS5"), 0);
-  out[4] = 5;
+  writeFramePrefix(out, 0x53, profile);
   out[5] = preface.openerRole;
   out.set(u64be(preface.logicalStreamID), 8);
   out.set(u32be(preface.initialSendEpoch), 16);
@@ -247,11 +253,10 @@ export function encodeSetupPreface(preface: SetupPrefaceV3): Uint8Array {
   return out;
 }
 
-export function decodeSetupPrefaceV3(raw: Uint8Array): SetupPrefaceV3 {
+export function decodeSetupPrefaceV3(raw: Uint8Array, profile: WireProfile = transportV5): SetupPrefaceV3 {
   if (
     raw.length !== SETUP_PREFACE_BYTES ||
-    raw[0] !== 0x46 || raw[1] !== 0x53 || raw[2] !== 0x53 || raw[3] !== 0x35 ||
-    raw[4] !== 5 || raw[6] !== 0 || raw[7] !== 0 || readU32be(raw, 20) !== 0
+    !matchesFramePrefix(raw, 0x53, profile) || raw[6] !== 0 || raw[7] !== 0 || readU32be(raw, 20) !== 0
   ) {
     throw new ProtocolV3Error("invalid FSS3 setup preface");
   }
@@ -277,13 +282,14 @@ export function verifySetupMAC(
   setupRoot: Uint8Array,
   h3: Uint8Array,
   preface: SetupPrefaceV3,
+  profile: WireProfile = transportV5,
 ): boolean {
-  const want = computeSetupMAC(setupRoot, h3, { ...preface, setupMAC: new Uint8Array(32) });
+  const want = computeSetupMAC(setupRoot, h3, { ...preface, setupMAC: new Uint8Array(32) }, profile);
   return bytesEqual(want, preface.setupMAC);
 }
 
-export function computeFSS3HashV3(raw: Uint8Array): Uint8Array {
-  decodeSetupPrefaceV3(raw);
+export function computeFSS3HashV3(raw: Uint8Array, profile: WireProfile = transportV5): Uint8Array {
+  decodeSetupPrefaceV3(raw, profile);
   return computeValidatedFSS3HashV3Internal(raw);
 }
 
@@ -292,31 +298,26 @@ export function computeValidatedFSS3HashV3Internal(raw: Uint8Array): Uint8Array 
   return sha256(raw);
 }
 
-export function encodeRecordHeader(header: RecordHeaderV3): Uint8Array {
+export function encodeRecordHeader(header: RecordHeaderV3, profile: WireProfile = transportV5): Uint8Array {
   const out = new Uint8Array(RECORD_HEADER_BYTES);
-  writeRecordHeader(out, header);
+  writeRecordHeader(out, header, profile);
   return out;
 }
 
-function writeRecordHeader(out: Uint8Array, header: RecordHeaderV3): void {
+function writeRecordHeader(out: Uint8Array, header: RecordHeaderV3, profile: WireProfile): void {
   validateRecordHeader(header);
   const fields = new DataView(out.buffer, out.byteOffset, out.byteLength);
-  out.set(recordMagic, 0);
-  out[4] = 5;
+  writeFramePrefix(out, 0x52, profile);
   out[5] = RECORD_HEADER_BYTES;
   fields.setUint32(8, header.epoch, false);
   fields.setBigUint64(12, header.sequence, false);
   fields.setUint32(20, header.ciphertextLength, false);
 }
 
-export function decodeRecordHeader(raw: Uint8Array): RecordHeaderV3 {
+export function decodeRecordHeader(raw: Uint8Array, profile: WireProfile = transportV5): RecordHeaderV3 {
   if (
     raw.length !== RECORD_HEADER_BYTES ||
-    raw[0] !== 0x46 ||
-    raw[1] !== 0x53 ||
-    raw[2] !== 0x52 ||
-    raw[3] !== 0x35 ||
-    raw[4] !== 5 ||
+    !matchesFramePrefix(raw, 0x52, profile) ||
     raw[5] !== RECORD_HEADER_BYTES ||
     raw[6] !== 0 ||
     raw[7] !== 0
@@ -448,15 +449,15 @@ export function decodeOpenPayload(raw: Uint8Array): OpenPayloadV3 {
   };
 }
 
-export function computeOpenHashV3(rawOpenPayload: Uint8Array): Uint8Array {
+export function computeOpenHashV3(rawOpenPayload: Uint8Array, profile: WireProfile = transportV5): Uint8Array {
   decodeOpenPayload(rawOpenPayload);
-  return computeValidatedOpenHashV3Internal(rawOpenPayload);
+  return computeValidatedOpenHashV3Internal(rawOpenPayload, profile);
 }
 
 /** @internal Hashes an OPEN payload that was encoded or decoded by this module. */
-export function computeValidatedOpenHashV3Internal(rawOpenPayload: Uint8Array): Uint8Array {
+export function computeValidatedOpenHashV3Internal(rawOpenPayload: Uint8Array, profile: WireProfile = transportV5): Uint8Array {
   return sha256(concat(
-    encoder.encode(FLOWERSEC_V3_CRYPTO_LABELS.open),
+    encoder.encode(profile.labels.open),
     u32be(rawOpenPayload.length),
     rawOpenPayload,
   ));
@@ -516,12 +517,13 @@ export function buildRecordAAD(
   logicalStreamID: bigint,
   direction: DirectionV3,
   rawHeader: Uint8Array,
+  profile: WireProfile = transportV5,
 ): Uint8Array {
   assertBytes("H3", h3, 32);
   assertU64("logical stream ID", logicalStreamID);
   assertDirection(direction);
-  decodeRecordHeader(rawHeader);
-  return buildValidatedRecordAAD(h3, logicalStreamID, direction, rawHeader);
+  decodeRecordHeader(rawHeader, profile);
+  return buildValidatedRecordAAD(h3, logicalStreamID, direction, rawHeader, profile);
 }
 
 function buildValidatedRecordAAD(
@@ -529,8 +531,10 @@ function buildValidatedRecordAAD(
   logicalStreamID: bigint,
   direction: DirectionV3,
   rawHeader: Uint8Array,
+  profile: WireProfile,
 ): Uint8Array {
   assertU64("uint64", logicalStreamID);
+  const recordAADLabel = recordAADLabels[profile.name];
   const streamOffset = recordAADLabel.length + h3.length;
   const aad = new Uint8Array(streamOffset + 9 + rawHeader.length);
   aad.set(recordAADLabel);
@@ -557,6 +561,7 @@ export function sealRecord(
   direction: DirectionV3,
   header: RecordHeaderV3,
   plaintext: Uint8Array,
+  profile: WireProfile = transportV5,
 ): Uint8Array {
   assertBytes("H3", h3, 32);
   assertDirection(direction);
@@ -566,9 +571,9 @@ export function sealRecord(
       "FSR3 plaintext length does not match the header",
     );
   }
-  const rawHeader = encodeRecordHeader(header);
+  const rawHeader = encodeRecordHeader(header, profile);
   const nonce = recordNonce(material.noncePrefix, header.sequence);
-  const aad = buildValidatedRecordAAD(h3, logicalStreamID, direction, rawHeader);
+  const aad = buildValidatedRecordAAD(h3, logicalStreamID, direction, rawHeader, profile);
   return cipher(suite, material.recordKey, nonce, aad).encrypt(plaintext);
 }
 
@@ -583,18 +588,19 @@ export function sealRecordWireV3Internal(
   sequence: bigint,
   type: InnerTypeV3,
   payload: Uint8Array,
+  profile: WireProfile = transportV5,
 ): Uint8Array {
   validateInnerPayload(type, payload.length);
   validateMaterial(material);
   const ciphertextLength = INNER_HEADER_BYTES + payload.length + 16;
   const wire = new Uint8Array(RECORD_HEADER_BYTES + ciphertextLength);
   const rawHeader = wire.subarray(0, RECORD_HEADER_BYTES);
-  writeRecordHeader(rawHeader, { epoch, sequence, ciphertextLength });
+  writeRecordHeader(rawHeader, { epoch, sequence, ciphertextLength }, profile);
   const body = wire.subarray(RECORD_HEADER_BYTES);
   const inner = body.subarray(0, -16);
   writeInnerRecord(inner, type, payload);
   const nonce = recordNonce(material.noncePrefix, sequence);
-  const aad = buildValidatedRecordAAD(h3, logicalStreamID, direction, rawHeader);
+  const aad = buildValidatedRecordAAD(h3, logicalStreamID, direction, rawHeader, profile);
   if (suite === CipherSuiteV3.ChaCha20Poly1305 || suite === CipherSuiteV3.XWing) {
     chacha20poly1305(material.recordKey, nonce, aad).encrypt(inner, body);
   } else {
@@ -611,12 +617,13 @@ export function openRecord(
   direction: DirectionV3,
   header: RecordHeaderV3,
   ciphertext: Uint8Array,
+  profile: WireProfile = transportV5,
 ): Uint8Array {
   assertBytes("H3", h3, 32);
   assertDirection(direction);
-  const rawHeader = encodeRecordHeader(header);
+  const rawHeader = encodeRecordHeader(header, profile);
   return openRecordWithRawHeaderV3Internal(
-    suite, material, h3, logicalStreamID, direction, header, rawHeader, ciphertext,
+    suite, material, h3, logicalStreamID, direction, header, rawHeader, ciphertext, profile,
   );
 }
 
@@ -630,6 +637,7 @@ export function openRecordWithRawHeaderV3Internal(
   header: RecordHeaderV3,
   rawHeader: Uint8Array,
   ciphertext: Uint8Array,
+  profile: WireProfile = transportV5,
 ): Uint8Array {
   validateMaterial(material);
   if (ciphertext.length !== header.ciphertextLength) {
@@ -638,7 +646,7 @@ export function openRecordWithRawHeaderV3Internal(
     );
   }
   const nonce = recordNonce(material.noncePrefix, header.sequence);
-  const aad = buildValidatedRecordAAD(h3, logicalStreamID, direction, rawHeader);
+  const aad = buildValidatedRecordAAD(h3, logicalStreamID, direction, rawHeader, profile);
   try {
     return cipher(suite, material.recordKey, nonce, aad).decrypt(ciphertext);
   } catch {

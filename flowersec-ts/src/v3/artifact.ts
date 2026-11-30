@@ -6,6 +6,7 @@ import { unicode151Assigned } from "../generated/unicode151.js";
 import { toASCII, toUnicode } from "../vendor/tr46.js";
 import { canonicalizeJCSV3, type JCSValue } from "./jcs.js";
 import { preflightJSONV3 } from "./jsonPreflight.js";
+import { matchesFramePrefix, transportV5, tunnelAuthV1, writeFramePrefix, type WireProfile } from "./wireProfile.js";
 import {
   FLOWERSEC_V3_CRYPTO_LABELS,
   FLOWERSEC_V3_PROFILE,
@@ -102,8 +103,27 @@ export type ArtifactV3 = Readonly<{
   correlation: CorrelationContextV3;
 }>;
 
+export type EndpointSessionContract = Omit<SessionContractV3, "e2ee_psk_b64u"> & Readonly<{ auth_mode: "responder" | "mutual" }>;
+
+export type EndpointArtifact = Readonly<{
+  v: 1;
+  profile: typeof tunnelAuthV1.name;
+  session: EndpointSessionContract;
+  path: TunnelArtifactPathV3;
+  scoped: readonly ScopeMetadataV3[];
+  correlation: Readonly<{ v: 1; tags: readonly CorrelationTagV3[] }>;
+}>;
+
+export type ConnectionArtifact = ArtifactV3 | EndpointArtifact;
+
+export function validatedCandidates(artifact: ConnectionArtifact): CanonicalCandidateSetV3 {
+  if (artifact.v === 5) return validateArtifactV3(artifact);
+  if (artifact.profile !== tunnelAuthV1.name || artifact.path.kind !== "tunnel") throw invalidArtifact("endpoint profile");
+  return validateArtifactFields(artifact, tunnelAuthV1);
+}
+
 type CommonFSB3RequestV3 = Readonly<{
-  profile: typeof FLOWERSEC_V3_PROFILE;
+  profile: WireProfile["name"];
   channel_id: string;
   session_contract_hash_b64u: string;
   rendezvous_group_id: string;
@@ -206,28 +226,31 @@ const candidateIDPattern = /^[a-z0-9][a-z0-9._-]*$/;
 const scopePattern = /^[a-z][a-z0-9._-]{0,63}$/;
 const correlationKeyPattern = /^[a-z][a-z0-9._-]{0,31}$/;
 
-export function computeSessionContractHashV3(session: SessionContractV3): LabeledHashV3 {
-  validateSession(session);
+export function computeSessionContractHashV3(session: SessionContractV3 | EndpointSessionContract, profile: WireProfile = transportV5): LabeledHashV3 {
+  validateSession(session, profile);
   const canonicalJSON = canonicalizeJCSV3({
+    ...("auth_mode" in session ? { auth_mode: session.auth_mode } : {}),
     allowed_suites: session.allowed_suites,
     channel_id: session.channel_id,
     default_suite: session.default_suite,
     establish_timeout_seconds: session.establish_timeout_seconds,
     idle_timeout_seconds: session.idle_timeout_seconds,
     max_inbound_streams: session.max_inbound_streams,
-    profile: PROFILE,
+    profile: profile.name,
     rekey_completion_timeout_seconds: session.rekey_completion_timeout_seconds,
     rekey_prepare_timeout_seconds: session.rekey_prepare_timeout_seconds,
     selected_features: session.selected_features,
   });
-  return labeledHash(FLOWERSEC_V3_CRYPTO_LABELS["session-contract"], canonicalJSON);
+  return labeledHash(profile.labels["session-contract"], canonicalJSON);
 }
 
 export function canonicalizeCandidatesV3(
   kind: ArtifactPathKindV3,
   candidates: readonly ArtifactCandidateV3[],
+  profile: WireProfile = transportV5,
 ): CanonicalCandidateSetV3 {
   if (kind !== "direct" && kind !== "tunnel") throw invalidCandidate("path kind");
+  if (profile === tunnelAuthV1 && kind !== "tunnel") throw invalidCandidate("path kind");
   if (!Array.isArray(candidates) || candidates.length < 1 || candidates.length > MAX_CANDIDATES) {
     throw invalidCandidate("candidate count");
   }
@@ -244,12 +267,12 @@ export function canonicalizeCandidatesV3(
     if (utf8Length(candidate.url) < 1 || utf8Length(candidate.url) > 2_048) {
       throw invalidCandidate("candidate URL length");
     }
-    const normalizedURL = normalizeCandidateURL(kind, candidate.carrier, candidate.url);
+    const normalizedURL = normalizeCandidateURL(kind, candidate.carrier, candidate.url, profile);
     if (utf8Length(normalizedURL) > 2_048) throw invalidCandidate("normalized URL length");
     if (candidate.normalized_url !== undefined && candidate.normalized_url !== normalizedURL) {
       throw invalidCandidate("normalized URL mismatch");
     }
-    const wireProfile = wireProfileForPathV3(kind);
+    const wireProfile = profile === tunnelAuthV1 ? profile.name : wireProfileForPathV3(kind);
     if (candidate.wire_profile !== wireProfile) throw invalidCandidate("wire profile");
     validateTLSPolicy(candidate.tls, "invalid_candidate");
     const endpoint = `${candidate.carrier}\0${kind}\0${normalizedURL}`;
@@ -274,7 +297,7 @@ export function canonicalizeCandidatesV3(
   }
   return {
     candidates: canonical,
-    ...labeledHash(FLOWERSEC_V3_CRYPTO_LABELS.candidates, canonicalJSON),
+    ...labeledHash(profile.labels.candidates, canonicalJSON),
   };
 }
 
@@ -345,11 +368,30 @@ function encodeValidatedArtifactJSON(artifact: ArtifactV3): Uint8Array {
 export function validateArtifactV3(artifact: ArtifactV3): CanonicalCandidateSetV3 {
   validateArtifactShape(artifact);
   if (artifact.v !== 5 || artifact.profile !== PROFILE) throw invalidArtifact("version or profile");
-  const sessionHash = computeSessionContractHashV3(artifact.session);
+  return validateArtifactFields(artifact, transportV5);
+}
+
+export function decodeTunnelAuthArtifactJSON(raw: string | Uint8Array): EndpointArtifact {
+  const text = decodeBoundedJSON(raw);
+  const wire = requireRecord(parseStrictJSON(text, true), "artifact");
+  assertExactKeys(wire, ["v", "profile", "session", "path", "scoped", "correlation"], "artifact", "invalid_artifact");
+  if (wire.v !== 1 || wire.profile !== tunnelAuthV1.name || canonicalizeJCSV3(wire as JCSValue) !== text) throw invalidArtifact("version, profile or canonical encoding");
+  const path = decodePathValue(wire.path);
+  if (path.kind !== "tunnel") throw invalidArtifact("tunnel path");
+  const session = requireRecord(wire.session, "session") as EndpointSessionContract;
+  const correlation = requireRecord(wire.correlation, "correlation") as EndpointArtifact["correlation"];
+  const artifact: EndpointArtifact = { v: 1, profile: tunnelAuthV1.name, path, session, correlation, scoped: decodeScopesValue(wire.scoped) };
+  const candidateSet = validateArtifactFields(artifact, tunnelAuthV1);
+  const normalized = new Map(candidateSet.candidates.map(candidate => [candidate.id, candidate.normalized_url]));
+  return { ...artifact, path: { ...path, candidates: path.candidates.map(candidate => ({ ...candidate, normalized_url: normalized.get(candidate.id)! })) } };
+}
+
+function validateArtifactFields(artifact: ArtifactV3 | EndpointArtifact, profile: WireProfile): CanonicalCandidateSetV3 {
+  const sessionHash = computeSessionContractHashV3(artifact.session, profile);
   if (sessionHash.hashBase64URL !== artifact.session.contract_hash_b64u) {
     throw invalidArtifact("session contract hash");
   }
-  const candidateSet = canonicalizeCandidatesV3(artifact.path.kind, artifact.path.candidates);
+  const candidateSet = canonicalizeCandidatesV3(artifact.path.kind, artifact.path.candidates, profile);
   if (!validRegistryID(artifact.path.rendezvous_group_id, 128) || !validRegistryID(artifact.path.listener_audience, 128)) {
     throw invalidArtifact("rendezvous group or listener audience");
   }
@@ -369,7 +411,7 @@ export function validateArtifactV3(artifact: ArtifactV3): CanonicalCandidateSetV
     }
   }
   validateScopes(artifact.scoped);
-  validateCorrelationShape(artifact.correlation);
+  validateCorrelationShape(artifact.correlation, profile);
   for (const candidate of candidateSet.candidates) {
     const request = requestFromValidatedArtifact(artifact, candidateSet, candidate.id);
     if (marshalFSB3Payload(request).length > MAX_CANONICAL_FSB3_PAYLOAD) {
@@ -386,29 +428,29 @@ export function buildFSB3RequestV3(artifact: ArtifactV3, chosenCandidateID: stri
   return request;
 }
 
-export function encodeFSB3RequestV3(request: FSB3RequestV3): Uint8Array {
-  validateFSB3Request(request);
+export function buildEndpointAdmission(artifact: EndpointArtifact, chosenCandidateID: string): Uint8Array {
+  const candidateSet = validateArtifactFields(artifact, tunnelAuthV1);
+  return encodeFSB3RequestV3(requestFromValidatedArtifact(artifact, candidateSet, chosenCandidateID), tunnelAuthV1);
+}
+
+export function encodeFSB3RequestV3(request: FSB3RequestV3, profile: WireProfile = transportV5): Uint8Array {
+  validateFSB3Request(request, profile);
   const payload = marshalFSB3Payload(request);
   if (payload.length > MAX_CANONICAL_FSB3_PAYLOAD) {
     throw new ArtifactV3Error("fsb5_payload_too_large", "FSB5 canonical payload is too large");
   }
   const out = new Uint8Array(FSB3_HEADER_BYTES + payload.length);
-  out.set(encoder.encode("FSB5"), 0);
-  out[4] = 5;
+  writeFramePrefix(out, 0x42, profile);
   out[5] = request.pathKind === "direct" ? 1 : 2;
   out.set(u32be(payload.length), 8);
   out.set(payload, FSB3_HEADER_BYTES);
   return out;
 }
 
-export function decodeFSB3RequestV3(raw: Uint8Array): DecodedFSB3RequestV3 {
+export function decodeFSB3RequestV3(raw: Uint8Array, profile: WireProfile = transportV5): DecodedFSB3RequestV3 {
   if (raw.length < FSB3_HEADER_BYTES) throw invalidFSB3("truncated header");
   if (
-    raw[0] !== 0x46 ||
-    raw[1] !== 0x53 ||
-    raw[2] !== 0x42 ||
-    raw[3] !== 0x35 ||
-    raw[4] !== 5 ||
+    !matchesFramePrefix(raw, 0x42, profile) ||
     raw[6] !== 0 ||
     raw[7] !== 0
   ) {
@@ -432,7 +474,7 @@ export function decodeFSB3RequestV3(raw: Uint8Array): DecodedFSB3RequestV3 {
     throw invalidFSB3(`strict JSON: ${errorMessage(error)}`);
   }
   const request = decodeFSB3Value(pathKind, value);
-  validateFSB3Request(request);
+  validateFSB3Request(request, profile);
   if (!bytesEqual(payload, marshalFSB3Payload(request))) {
     throw new ArtifactV3Error("noncanonical_fsb5", "FSB5 payload is not canonical");
   }
@@ -440,12 +482,12 @@ export function decodeFSB3RequestV3(raw: Uint8Array): DecodedFSB3RequestV3 {
   return {
     request,
     raw: copied,
-    localAdmissionBinding: admissionBindingV3(copied),
+    localAdmissionBinding: admissionBindingV3(copied, profile),
   };
 }
 
-export function admissionBindingV3(rawFSB3: Uint8Array): Uint8Array {
-  return sha256(concatBytes([encoder.encode(FLOWERSEC_V3_CRYPTO_LABELS.admission), rawFSB3]));
+export function admissionBindingV3(rawFSB3: Uint8Array, profile: WireProfile = transportV5): Uint8Array {
+  return sha256(concatBytes([encoder.encode(profile.labels.admission), rawFSB3]));
 }
 
 export function acceptorAdmissionsHashV3(framesByCandidateID: ReadonlyMap<string, Uint8Array>): Uint8Array {
@@ -471,12 +513,12 @@ export function acceptorAdmissionsHashV3(framesByCandidateID: ReadonlyMap<string
 export function encodeFSA3ResponseV3(
   response: AdmissionResponseV3,
   admissionReasons: ReadonlySet<string> = new Set(),
+  profile: WireProfile = transportV5,
 ): Uint8Array {
   validateFSA3Response(response, admissionReasons, true);
   const reason = encoder.encode(response.reason);
   const out = new Uint8Array(FSA3_HEADER_BYTES + reason.length);
-  out.set(encoder.encode("FSA5"), 0);
-  out[4] = 5;
+  writeFramePrefix(out, 0x41, profile);
   out[5] = response.status;
   new DataView(out.buffer).setUint16(6, reason.length, false);
   out.set(reason, FSA3_HEADER_BYTES);
@@ -485,9 +527,9 @@ export function encodeFSA3ResponseV3(
 
 // Clients accept any canonical bounded rejection token. Deployment policy is
 // server-owned and is not duplicated as a client-side reason registry.
-export function decodeFSA3ResponseV3(raw: Uint8Array): AdmissionResponseV3 {
+export function decodeFSA3ResponseV3(raw: Uint8Array, profile: WireProfile = transportV5): AdmissionResponseV3 {
   if (raw.length < FSA3_HEADER_BYTES) throw invalidFSA3("truncated header");
-  if (raw[0] !== 0x46 || raw[1] !== 0x53 || raw[2] !== 0x41 || raw[3] !== 0x35 || raw[4] !== 5) {
+  if (!matchesFramePrefix(raw, 0x41, profile)) {
     throw invalidFSA3("header");
   }
   const reasonLength = new DataView(raw.buffer, raw.byteOffset, raw.byteLength).getUint16(6, false);
@@ -505,7 +547,7 @@ export function decodeFSA3ResponseV3(raw: Uint8Array): AdmissionResponseV3 {
   return response;
 }
 
-function validateSession(session: SessionContractV3): void {
+function validateSession(session: SessionContractV3 | EndpointSessionContract, profile: WireProfile = transportV5): void {
   assertRecord(session, "session", "invalid_artifact");
   assertExactKeys(
     session,
@@ -517,7 +559,7 @@ function validateSession(session: SessionContractV3): void {
       "rekey_prepare_timeout_seconds",
       "rekey_completion_timeout_seconds",
       "max_inbound_streams",
-      "e2ee_psk_b64u",
+      profile === tunnelAuthV1 ? "auth_mode" : "e2ee_psk_b64u",
       "allowed_suites",
       "default_suite",
       "selected_features",
@@ -537,7 +579,12 @@ function validateSession(session: SessionContractV3): void {
     throw invalidArtifact("fixed session timing");
   }
   assertSafeInteger(session.max_inbound_streams, 1, 128, "max inbound streams");
-  assertCanonical32(session.e2ee_psk_b64u, "e2ee PSK", "invalid_artifact");
+  if (profile === tunnelAuthV1) {
+    if (!("auth_mode" in session) || (session.auth_mode !== "responder" && session.auth_mode !== "mutual") || session.allowed_suites?.length !== 1) throw invalidArtifact("endpoint auth contract");
+  } else {
+    if (!("e2ee_psk_b64u" in session)) throw invalidArtifact("missing PSK");
+    assertCanonical32(session.e2ee_psk_b64u, "e2ee PSK", "invalid_artifact");
+  }
   assertCanonical32(session.contract_hash_b64u, "contract hash", "invalid_artifact");
   if (!Array.isArray(session.allowed_suites) || session.allowed_suites.length < 1) {
     throw invalidArtifact("allowed suites");
@@ -725,10 +772,10 @@ function validateScopedPayload(payload: Readonly<Record<string, unknown>>): void
   if (utf8Length(canonical) > 4_096) throw invalidArtifact("scope payload bytes");
 }
 
-function validateCorrelationShape(correlation: CorrelationContextV3): void {
+function validateCorrelationShape(correlation: CorrelationContextV3 | EndpointArtifact["correlation"], profile: WireProfile = transportV5): void {
   assertRecord(correlation, "correlation", "invalid_artifact");
   assertExactKeys(correlation, ["v", "tags"], "correlation", "invalid_artifact");
-  if (correlation.v !== 5 || !Array.isArray(correlation.tags) || correlation.tags.length > 8) {
+  if (correlation.v !== profile.version || !Array.isArray(correlation.tags) || correlation.tags.length > 8) {
     throw invalidArtifact("correlation");
   }
   const seen = new Set<string>();
@@ -753,6 +800,7 @@ export function normalizeCandidateURL(
   kind: ArtifactPathKindV3,
   carrier: ArtifactCarrierV3,
   raw: string,
+  profile: WireProfile = transportV5,
 ): string {
   if (/[\\?#%]/.test(raw)) throw invalidCandidate("forbidden URL component");
   const separator = raw.indexOf("://");
@@ -769,7 +817,7 @@ export function normalizeCandidateURL(
   switch (carrier) {
     case "websocket":
       expectedScheme = "wss";
-      expectedPath = `/flowersec/v5/${kind}`;
+      expectedPath = profile === tunnelAuthV1 ? "/flowersec/tunnel-auth/v1" : `/flowersec/v5/${kind}`;
       break;
     case "raw_quic":
       expectedScheme = "quic";
@@ -778,7 +826,7 @@ export function normalizeCandidateURL(
       break;
     case "webtransport":
       expectedScheme = "https";
-      expectedPath = `/flowersec/webtransport/v5/${kind}`;
+      expectedPath = profile === tunnelAuthV1 ? "/flowersec/webtransport/tunnel-auth/v1" : `/flowersec/webtransport/v5/${kind}`;
       break;
     default:
       throw invalidCandidate("carrier registry");
@@ -871,12 +919,12 @@ function hasOnlyUnicode151Scalars(value: string): boolean {
 }
 
 function requestFromValidatedArtifact(
-  artifact: ArtifactV3,
+  artifact: ArtifactV3 | EndpointArtifact,
   candidateSet: CanonicalCandidateSetV3,
   chosenCandidateID: string,
 ): FSB3RequestV3 {
   const common = {
-    profile: PROFILE,
+    profile: artifact.profile,
     channel_id: artifact.session.channel_id,
     session_contract_hash_b64u: artifact.session.contract_hash_b64u,
     rendezvous_group_id: artifact.path.rendezvous_group_id,
@@ -897,10 +945,10 @@ function requestFromValidatedArtifact(
   };
 }
 
-function validateFSB3Request(request: FSB3RequestV3): void {
+function validateFSB3Request(request: FSB3RequestV3, profile: WireProfile = transportV5): void {
   try {
     if (request.pathKind !== "direct" && request.pathKind !== "tunnel") throw new Error("path kind");
-    if (request.profile !== PROFILE) throw new Error("profile");
+    if (request.profile !== profile.name) throw new Error("profile");
     if (
       !validRegistryID(request.channel_id, 128) ||
       !validRegistryID(request.rendezvous_group_id, 128) ||
@@ -918,7 +966,7 @@ function validateFSB3Request(request: FSB3RequestV3): void {
       tls: candidate.tls,
       wire_profile: candidate.wire_profile,
     }));
-    const canonical = canonicalizeCandidatesV3(request.pathKind, source);
+    const canonical = canonicalizeCandidatesV3(request.pathKind, source, profile);
     if (
       canonical.hashBase64URL !== request.candidate_set_hash_b64u ||
       canonicalizeJCSV3(canonical.candidates as unknown as JCSValue) !==

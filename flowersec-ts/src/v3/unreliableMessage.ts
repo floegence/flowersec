@@ -13,7 +13,7 @@ import type {
 import { CipherSuiteV3 } from "./protocol.js";
 import type { DirectionV3 } from "./protocol.js";
 import { UnreliableMessageError } from "../public/contract.js";
-import { FLOWERSEC_V3_CRYPTO_LABELS } from "./transportConstants.js";
+import { matchesFramePrefix, transportV5, writeFramePrefix, type WireProfile } from "./wireProfile.js";
 
 export const UNRELIABLE_MESSAGES_FEATURE_V3 = 0x00000001;
 export const UNRELIABLE_MESSAGE_MAX_PLAINTEXT_BYTES_V3 = 976 as const;
@@ -31,6 +31,7 @@ const encoder = new TextEncoder();
 /** @internal */ export { UnreliableMessageError } from "../public/contract.js";
 
 export type InternalUnreliableMessageChannelV3Options = Readonly<{
+  profile?: WireProfile;
   transport: CarrierUnreliableDatagramsV3;
   suite: CipherSuiteV3;
   h3: Uint8Array;
@@ -52,6 +53,7 @@ export function createInternalUnreliableMessageChannelV3(
 
 class InternalUnreliableMessageChannelV3 implements UnreliableMessageChannelV3 {
   readonly maxMessageSize = UNRELIABLE_MESSAGE_MAX_PLAINTEXT_BYTES_V3;
+  private readonly profile: WireProfile;
 
   private readonly replay = new Map<number, ReplayWindow>();
   private readonly now: () => number;
@@ -64,6 +66,7 @@ class InternalUnreliableMessageChannelV3 implements UnreliableMessageChannelV3 {
       throw new UnreliableMessageError("operation_failed");
     }
     this.now = options.now ?? Date.now;
+    this.profile = options.profile ?? transportV5;
   }
 
   async send(
@@ -90,6 +93,7 @@ class InternalUnreliableMessageChannelV3 implements UnreliableMessageChannelV3 {
     if (this.nextSequence > MAX_UINT64) throw new UnreliableMessageError("closed");
     const sequence = this.nextSequence++;
     const sealed = sealUnreliableMessageDatagramV3({
+      profile: this.profile,
       suite: this.options.suite,
       epochSecret: roots.epochSecret,
       h3: this.options.h3,
@@ -126,11 +130,11 @@ class InternalUnreliableMessageChannelV3 implements UnreliableMessageChannelV3 {
         if (isAbortError(error)) throw new UnreliableMessageError("canceled");
         throw new UnreliableMessageError("closed");
       }
-      if (isPreviousVersionDatagram(wire)) {
+      if (isPreviousVersionDatagram(wire, this.profile)) {
         this.options.onProtocolFailure();
         throw new UnreliableMessageError("closed");
       }
-      const decoded = decodeHeader(wire);
+      const decoded = decodeHeader(wire, this.profile);
       if (decoded === undefined || decoded.expiresAtUnixMs <= BigInt(Math.floor(this.now()))) continue;
       const epochSecret = this.options.receiveEpochSecret(decoded.epoch);
       if (epochSecret === undefined) continue;
@@ -141,10 +145,11 @@ class InternalUnreliableMessageChannelV3 implements UnreliableMessageChannelV3 {
         this.options.h3,
         this.options.receiveDirection,
         decoded.epoch,
+        this.profile,
       );
       const nonce = concat(material.noncePrefix, u64be(decoded.sequence));
       const aad = labelWith(
-        FLOWERSEC_V3_CRYPTO_LABELS["unreliable-aad"],
+        this.profile.labels["unreliable-aad"],
         this.options.h3,
         byte(this.options.receiveDirection),
         wire.subarray(0, HEADER_BYTES),
@@ -165,10 +170,10 @@ class InternalUnreliableMessageChannelV3 implements UnreliableMessageChannelV3 {
   }
 }
 
-function isPreviousVersionDatagram(wire: Uint8Array): boolean {
+function isPreviousVersionDatagram(wire: Uint8Array, profile: WireProfile): boolean {
   if (!(wire instanceof Uint8Array) || wire.byteLength < 5 ||
-      wire[0] !== 0x46 || wire[1] !== 0x53 || wire[2] !== 0x44) return false;
-  return wire[3]! >= 0x30 && wire[3]! <= 0x39 && (wire[3] !== 0x35 || wire[4] !== 5);
+      wire[0] !== 0x46 || wire[1] !== profile.family || wire[2] !== 0x44) return false;
+  return wire[3]! >= 0x30 && wire[3]! <= 0x39 && (wire[3] !== profile.digit || wire[4] !== profile.version);
 }
 
 type DecodedHeader = Readonly<{
@@ -183,6 +188,7 @@ export function encodeUnreliableMessageHeaderV3(
   sequence: bigint,
   expiresAtUnixMs: bigint,
   ciphertextLength: number,
+  profile: WireProfile = transportV5,
 ): Uint8Array {
   if (!isUint32(epoch) || !isUint64(sequence) || !isUint64(expiresAtUnixMs) ||
       expiresAtUnixMs === 0n || !Number.isInteger(ciphertextLength) ||
@@ -190,8 +196,7 @@ export function encodeUnreliableMessageHeaderV3(
     throw new Error("invalid FSD3 header");
   }
   const header = new Uint8Array(HEADER_BYTES);
-  header.set(encoder.encode("FSD5"));
-  header[4] = 5;
+  writeFramePrefix(header, 0x44, profile);
   header[5] = 0;
   const view = new DataView(header.buffer);
   view.setUint16(6, HEADER_BYTES, false);
@@ -202,11 +207,10 @@ export function encodeUnreliableMessageHeaderV3(
   return header;
 }
 
-function decodeHeader(wire: Uint8Array): DecodedHeader | undefined {
+function decodeHeader(wire: Uint8Array, profile: WireProfile): DecodedHeader | undefined {
   if (!(wire instanceof Uint8Array) || wire.byteLength < HEADER_BYTES + TAG_BYTES ||
       wire.byteLength > UNRELIABLE_MESSAGE_WIRE_BYTES_V3 ||
-      wire[0] !== 0x46 || wire[1] !== 0x53 || wire[2] !== 0x44 || wire[3] !== 0x35 ||
-      wire[4] !== 5 || wire[5] !== 0) return undefined;
+      !matchesFramePrefix(wire, 0x44, profile) || wire[5] !== 0) return undefined;
   const view = new DataView(wire.buffer, wire.byteOffset, HEADER_BYTES);
   if (view.getUint16(6, false) !== HEADER_BYTES || view.getUint32(28, false) !== wire.byteLength - HEADER_BYTES) {
     return undefined;
@@ -233,28 +237,30 @@ export function deriveUnreliableMessageMaterialV3(
   h3: Uint8Array,
   direction: DirectionV3,
   epoch: number,
+  profile: WireProfile = transportV5,
 ): UnreliableMessageMaterialV3 {
   const unreliableRoot = expand(
     sha256,
     epochSecret,
-    labelWith(FLOWERSEC_V3_CRYPTO_LABELS["unreliable-root"]),
+    labelWith(profile.labels["unreliable-root"]),
     32,
   );
   const materialSecret = expand(
     sha256,
     unreliableRoot,
-    labelWith(FLOWERSEC_V3_CRYPTO_LABELS.unreliable, h3, byte(direction), u32be(epoch)),
+    labelWith(profile.labels.unreliable, h3, byte(direction), u32be(epoch)),
     32,
   );
   return {
     unreliableRoot,
     materialSecret,
-    recordKey: expand(sha256, materialSecret, labelWith(FLOWERSEC_V3_CRYPTO_LABELS["unreliable-key"]), 32),
-    noncePrefix: expand(sha256, materialSecret, labelWith(FLOWERSEC_V3_CRYPTO_LABELS["unreliable-nonce"]), 4),
+    recordKey: expand(sha256, materialSecret, labelWith(profile.labels["unreliable-key"]), 32),
+    noncePrefix: expand(sha256, materialSecret, labelWith(profile.labels["unreliable-nonce"]), 4),
   };
 }
 
 export type SealUnreliableMessageDatagramV3Options = Readonly<{
+  profile?: WireProfile;
   suite: CipherSuiteV3;
   epochSecret: Uint8Array;
   h3: Uint8Array;
@@ -278,21 +284,24 @@ export type SealedUnreliableMessageDatagramV3 = Readonly<{
 export function sealUnreliableMessageDatagramV3(
   options: SealUnreliableMessageDatagramV3Options,
 ): SealedUnreliableMessageDatagramV3 {
+  const profile = options.profile ?? transportV5;
   const header = encodeUnreliableMessageHeaderV3(
     options.epoch,
     options.sequence,
     options.expiresAtUnixMs,
     options.plaintext.byteLength + TAG_BYTES,
+    profile,
   );
   const material = deriveUnreliableMessageMaterialV3(
     options.epochSecret,
     options.h3,
     options.direction,
     options.epoch,
+    profile,
   );
   const nonce = concat(material.noncePrefix, u64be(options.sequence));
   const aad = labelWith(
-    FLOWERSEC_V3_CRYPTO_LABELS["unreliable-aad"],
+    profile.labels["unreliable-aad"],
     options.h3,
     byte(options.direction),
     header,

@@ -57,7 +57,8 @@ public final class Artifact: @unchecked Sendable, CustomStringConvertible,
   public var lookupKey: String {
     let path = value.path
     guard let credential = path.routingToken ?? path.token else { preconditionFailure("invalid validated artifact") }
-    return Data(SHA256.hash(data: Data(credential.utf8))).base64URLEncodedStringV3()
+    let digest = Data(SHA256.hash(data: Data(credential.utf8))).base64URLEncodedStringV3()
+    return value.profile == ArtifactProfile.endpointAuth.rawValue ? value.profile + ":" + digest : digest
   }
   public var debugDescription: String { description }
   public var customMirror: Mirror { Mirror(self, unlabeledChildren: [Any]()) }
@@ -66,6 +67,34 @@ public final class Artifact: @unchecked Sendable, CustomStringConvertible,
 /// Parses the strict JCS Flowersec v5 wire contract without exposing credentials.
 public func parseArtifact(_ data: Data) throws -> Artifact {
   try ArtifactCodecV3.decode(data)
+}
+
+enum ArtifactProfile: String, Sendable {
+  case transportV5 = "flowersec/5"
+  case endpointAuth = "flowersec-tunnel-auth/1"
+
+  var version: UInt8 { self == .endpointAuth ? 1 : 5 }
+  var handshakeMagic: String { self == .endpointAuth ? "FTH1" : "FSH5" }
+  var handshakeDomain: String { self == .endpointAuth ? "flowersec-tunnel-auth-v1-handshake\0" : TransportV3Contract.handshakeDomain }
+  var serverFinishedLabel: String { self == .endpointAuth ? "flowersec tunnel-auth v1 server finished" : TransportV3Contract.serverFinishedLabel }
+  var clientFinishedLabel: String { self == .endpointAuth ? "flowersec tunnel-auth v1 client finished" : TransportV3Contract.clientFinishedLabel }
+  func label(_ baseline: String) -> String {
+    guard self == .endpointAuth else { return baseline }
+    if baseline.hasPrefix("flowersec-v5-") { return "flowersec-tunnel-auth-v1-" + baseline.dropFirst("flowersec-v5-".count) }
+    precondition(baseline.hasPrefix("flowersec v5 "))
+    return "flowersec tunnel-auth v1 " + baseline.dropFirst("flowersec v5 ".count)
+  }
+}
+
+public struct TunnelAuthArtifact: Sendable, CustomStringConvertible, CustomReflectable {
+  let artifact: Artifact
+  public var lookupKey: String { artifact.lookupKey }
+  public var description: String { "Flowersec.TunnelAuthArtifact" }
+  public var customMirror: Mirror { Mirror(self, children: [:]) }
+}
+
+public func parseTunnelAuthArtifact(_ data: Data) throws -> TunnelAuthArtifact {
+  try TunnelAuthArtifact(artifact: ArtifactCodecV3.decode(data, profile: .endpointAuth))
 }
 
 public enum ArtifactLeaseError: Error, Equatable, Sendable {
@@ -309,7 +338,8 @@ struct SessionWireV3: Decodable, Sendable {
   let rekeyPrepareTimeoutSeconds: UInt64
   let rekeyCompletionTimeoutSeconds: UInt64
   let maxInboundStreams: UInt64
-  let e2eePSKBase64URL: String
+  let e2eePSKBase64URL: String?
+  let authMode: String?
   let allowedSuites: [UInt64]
   let defaultSuite: UInt64
   let selectedFeatures: UInt64
@@ -324,6 +354,7 @@ struct SessionWireV3: Decodable, Sendable {
     case rekeyCompletionTimeoutSeconds = "rekey_completion_timeout_seconds"
     case maxInboundStreams = "max_inbound_streams"
     case e2eePSKBase64URL = "e2ee_psk_b64u"
+    case authMode = "auth_mode"
     case allowedSuites = "allowed_suites"
     case defaultSuite = "default_suite"
     case selectedFeatures = "selected_features"
@@ -461,7 +492,8 @@ struct CanonicalCandidateV3: Equatable, Sendable {
   }
 
   func tlsPolicyDigest() throws -> Data {
-    try FlowersecJCSV3.hashLP(domain: "flowersec-v5-tls-policy\0", value: object()["tls"]!)
+    let domain = wireProfile == ArtifactProfile.endpointAuth.rawValue ? "flowersec-tunnel-auth-v1-tls-policy\0" : "flowersec-v5-tls-policy\0"
+    return try FlowersecJCSV3.hashLP(domain: domain, value: object()["tls"]!)
   }
 
   func activePinHashes(at unixSeconds: UInt64) throws -> [Data]? {
@@ -485,7 +517,7 @@ enum ArtifactCodecV3 {
   static let maximumSafeInteger: UInt64 = 9_007_199_254_740_991
   static let maxBytes = 65_536
 
-  static func decode(_ data: Data) throws -> Artifact {
+  static func decode(_ data: Data, profile: ArtifactProfile = .transportV5) throws -> Artifact {
     guard data.count <= maxBytes else { throw ArtifactError.artifactTooLarge }
     do {
       try JSONPreflightV3.validateArtifact(data)
@@ -497,14 +529,14 @@ enum ArtifactCodecV3 {
           throw ArtifactError.invalidArtifact
         }
       }
-      try validateShapes(root)
+      try validateShapes(root, profile: profile)
       let value = try JSONDecoder().decode(ArtifactWireV3.self, from: data)
-      let candidates = try validate(value, scopedPayloadJSON: scopedPayloadJSON)
+      let candidates = try validate(value, profile: profile, scopedPayloadJSON: scopedPayloadJSON)
       let candidateObjects = candidates.map { $0.object() }
       let candidateJSON = try FlowersecJCSV3.encode(candidateObjects)
       guard candidateJSON.count <= 12_288 else { throw ArtifactError.invalidArtifact }
       let candidateHash = FlowersecJCSV3.hashLP(
-        domain: TransportV3Contract.candidatesLabel, canonical: candidateJSON)
+        domain: profile == .endpointAuth ? "flowersec-tunnel-auth-v1-candidates\0" : TransportV3Contract.candidatesLabel, canonical: candidateJSON)
       return Artifact(
         value: value,
         canonicalJSON: data,
@@ -520,7 +552,7 @@ enum ArtifactCodecV3 {
     }
   }
 
-  private static func validateShapes(_ root: [String: Any]) throws {
+  private static func validateShapes(_ root: [String: Any], profile: ArtifactProfile) throws {
     try exact(root, ["v", "profile", "session", "path", "scoped", "correlation"])
     guard
       let session = root["session"] as? [String: Any],
@@ -535,7 +567,7 @@ enum ArtifactCodecV3 {
       [
         "channel_id", "init_expire_at_unix_s", "idle_timeout_seconds",
         "establish_timeout_seconds", "rekey_prepare_timeout_seconds",
-        "rekey_completion_timeout_seconds", "max_inbound_streams", "e2ee_psk_b64u",
+        "rekey_completion_timeout_seconds", "max_inbound_streams", profile == .endpointAuth ? "auth_mode" : "e2ee_psk_b64u",
         "allowed_suites", "default_suite", "selected_features", "contract_hash_b64u",
       ])
     guard let kind = path["kind"] as? String else { throw ArtifactError.invalidArtifact }
@@ -575,12 +607,13 @@ enum ArtifactCodecV3 {
   }
 
   private static func validate(
-    _ artifact: ArtifactWireV3, scopedPayloadJSON: [Data]
+    _ artifact: ArtifactWireV3, profile: ArtifactProfile, scopedPayloadJSON: [Data]
   ) throws -> [CanonicalCandidateV3] {
-    guard artifact.v == 5, artifact.profile == TransportV3Contract.sessionProfile else {
+    guard artifact.v == profile.version, artifact.profile == profile.rawValue,
+      profile == .transportV5 || artifact.path.kind == "tunnel" else {
       throw ArtifactError.invalidArtifact
     }
-    try validateSession(artifact.session)
+    try validateSession(artifact.session, profile: profile)
     let path = artifact.path
     guard registry(path.rendezvousGroupID, max: 128), registry(path.listenerAudience, max: 128),
       (1...4).contains(path.candidates.count)
@@ -606,10 +639,10 @@ enum ArtifactCodecV3 {
     for candidate in path.candidates {
       guard validCandidateID(candidate.id), ids.insert(candidate.id).inserted,
         ["websocket", "raw_quic", "webtransport"].contains(candidate.carrier),
-        candidate.wireProfile == TransportV3Contract.wireProfile(for: path.kind)
+        candidate.wireProfile == (profile == .endpointAuth ? profile.rawValue : TransportV3Contract.wireProfile(for: path.kind))
       else { throw ArtifactError.invalidArtifact }
       try validateTLSPolicy(candidate.tls)
-      let normalized = try normalizeURL(candidate.url, carrier: candidate.carrier, kind: path.kind)
+      let normalized = try normalizeURL(candidate.url, carrier: candidate.carrier, kind: path.kind, profile: profile)
       let endpoint = candidate.carrier + "\0" + path.kind + "\0" + normalized
       guard endpoints.insert(endpoint).inserted else { throw ArtifactError.invalidArtifact }
       let canonical = CanonicalCandidateV3(
@@ -633,7 +666,7 @@ enum ArtifactCodecV3 {
       else { throw ArtifactError.invalidArtifact }
     }
 
-    guard artifact.correlation.v == 5, artifact.correlation.tags.count <= 8 else {
+    guard artifact.correlation.v == profile.version, artifact.correlation.tags.count <= 8 else {
       throw ArtifactError.invalidArtifact
     }
     var tags = Set<String>()
@@ -645,32 +678,39 @@ enum ArtifactCodecV3 {
     return candidates
   }
 
-  private static func validateSession(_ session: SessionWireV3) throws {
+  private static func validateSession(_ session: SessionWireV3, profile: ArtifactProfile) throws {
+    switch profile {
+    case .transportV5:
+      guard session.e2eePSKBase64URL.flatMap(FlowersecJCSV3.canonical32) != nil else { throw ArtifactError.invalidArtifact }
+    case .endpointAuth:
+      guard let mode = session.authMode, EndpointAuthMode(rawValue: mode) != nil,
+        session.allowedSuites.count == 1 else { throw ArtifactError.invalidArtifact }
+    }
     guard registry(session.channelID, max: 128),
       (1...maximumSafeInteger).contains(session.initExpireAtUnixSeconds),
       session.idleTimeoutSeconds <= UInt64(UInt32.max), session.establishTimeoutSeconds == 30,
       session.rekeyPrepareTimeoutSeconds == 10, session.rekeyCompletionTimeoutSeconds == 30,
       (1...128).contains(session.maxInboundStreams), session.selectedFeatures == 0,
-      FlowersecJCSV3.canonical32(session.e2eePSKBase64URL) != nil,
       FlowersecJCSV3.canonical32(session.contractHashBase64URL) != nil,
       !session.allowedSuites.isEmpty,
       zip(session.allowedSuites, session.allowedSuites.dropFirst()).allSatisfy(<),
       session.allowedSuites == [3] || session.allowedSuites.allSatisfy({ $0 == 1 || $0 == 2 }),
       session.allowedSuites.contains(session.defaultSuite)
     else { throw ArtifactError.invalidArtifact }
-    let projection: [String: Any] = [
+    var projection: [String: Any] = [
       "allowed_suites": session.allowedSuites, "channel_id": session.channelID,
       "default_suite": session.defaultSuite,
       "establish_timeout_seconds": session.establishTimeoutSeconds,
       "idle_timeout_seconds": session.idleTimeoutSeconds,
       "max_inbound_streams": session.maxInboundStreams,
-      "profile": TransportV3Contract.sessionProfile,
+      "profile": profile.rawValue,
       "rekey_completion_timeout_seconds": session.rekeyCompletionTimeoutSeconds,
       "rekey_prepare_timeout_seconds": session.rekeyPrepareTimeoutSeconds,
       "selected_features": session.selectedFeatures,
     ]
+    if let mode = session.authMode { projection["auth_mode"] = mode }
     let expected = try FlowersecJCSV3.hashLP(
-      domain: TransportV3Contract.sessionContractLabel, value: projection
+      domain: profile == .endpointAuth ? "flowersec-tunnel-auth-v1-session-contract\0" : TransportV3Contract.sessionContractLabel, value: projection
     ).base64URLEncodedStringV3()
     guard expected == session.contractHashBase64URL else { throw ArtifactError.invalidArtifact }
   }
@@ -722,7 +762,7 @@ enum ArtifactCodecV3 {
     }
   }
 
-  static func normalizeURL(_ raw: String, carrier: String, kind: String) throws -> String {
+  static func normalizeURL(_ raw: String, carrier: String, kind: String, profile: ArtifactProfile = .transportV5) throws -> String {
     guard (1...2_048).contains(raw.utf8.count),
       !raw.contains(where: { "\\?#%".contains($0) }),
       let separator = raw.range(of: "://")
@@ -744,13 +784,13 @@ enum ArtifactCodecV3 {
     let normalizedPath: String
     switch (carrier, scheme) {
     case ("websocket", "wss"):
-      normalizedPath = TransportV3Contract.webSocketPath(for: kind)
+      normalizedPath = profile == .endpointAuth ? "/flowersec/tunnel-auth/v1" : TransportV3Contract.webSocketPath(for: kind)
       guard path == normalizedPath else { throw ArtifactError.invalidArtifact }
     case ("raw_quic", "quic"):
       guard path.isEmpty || path == "/" else { throw ArtifactError.invalidArtifact }
       normalizedPath = ""
     case ("webtransport", "https"):
-      normalizedPath = TransportV3Contract.webTransportPath(for: kind)
+      normalizedPath = profile == .endpointAuth ? "/flowersec/webtransport/tunnel-auth/v1" : TransportV3Contract.webTransportPath(for: kind)
       guard path == normalizedPath else { throw ArtifactError.invalidArtifact }
     default: throw ArtifactError.invalidArtifact
     }

@@ -1,5 +1,6 @@
 import { defineRuntimeCapabilityDescriptorV3, type RuntimeCapabilityDescriptorV3, type RuntimeCapabilityTupleV3 } from "./capability.js";
 import type { CanonicalArtifactCandidateV3 } from "./artifact.js";
+import { endpointIngress, tunnelAuthProfile } from "./wireProfile.js";
 import { snapshotTransportSecurityPolicyV3, TransportFailureV3 } from "./security.js";
 import {
   adaptWebTransportCarrierSessionV3,
@@ -98,7 +99,7 @@ export async function createBrowserWebTransportV3(
 ): Promise<WebTransportLikeV3> {
   if (candidate.carrier !== "webtransport") throw new TransportFailureV3("invalid_artifact");
   const path = pathFromProfile(candidate.wire_profile);
-  validateNormalizedBrowserURL(candidate.normalized_url, path);
+  validateNormalizedBrowserURL(candidate.normalized_url, candidate.wire_profile === tunnelAuthProfile ? endpointIngress.webtransport : FLOWERSEC_V3_PATHS.webtransport[path]);
   const tuple = capabilitySnapshot.tuples.find((entry) =>
     entry.carrier === "webtransport" && entry.networkMode === "dial" && entry.path === path);
   const modes = tuple?.securityModes ?? [];
@@ -198,10 +199,9 @@ function tuplesFor(
   ]);
 }
 
-function validateNormalizedBrowserURL(raw: string, path: "direct" | "tunnel"): void {
+function validateNormalizedBrowserURL(raw: string, expectedPath: string): void {
   let parsed: URL;
   try { parsed = new URL(raw); } catch { throw new TransportFailureV3("invalid_artifact"); }
-  const expectedPath = FLOWERSEC_V3_PATHS.webtransport[path];
   if (parsed.href !== raw || parsed.protocol !== "https:" || parsed.username !== "" || parsed.password !== "" ||
       parsed.pathname !== expectedPath || parsed.search !== "" || parsed.hash !== "") {
     throw new TransportFailureV3("invalid_artifact");
@@ -209,6 +209,7 @@ function validateNormalizedBrowserURL(raw: string, path: "direct" | "tunnel"): v
 }
 
 function pathFromProfile(profile: string): "direct" | "tunnel" {
+  if (profile === tunnelAuthProfile) return "tunnel";
   if (profile === FLOWERSEC_V3_WIRE_PROFILES.direct) return "direct";
   if (profile === FLOWERSEC_V3_WIRE_PROFILES.tunnel) return "tunnel";
   throw new TransportFailureV3("invalid_artifact");

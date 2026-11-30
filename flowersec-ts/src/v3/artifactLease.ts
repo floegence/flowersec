@@ -1,4 +1,6 @@
-import { canonicalizeCandidatesV3, type ArtifactV3 } from "./artifact.js";
+import { canonicalizeCandidatesV3, type ConnectionArtifact } from "./artifact.js";
+import type { TunnelAuth } from "../tunnelAuth/credentials.js";
+import { tunnelAuthV1 } from "./wireProfile.js";
 import { selectTunnelIngress } from "./tunnelIngress.js";
 import { ConnectErrorV3 } from "./security.js";
 
@@ -12,7 +14,8 @@ export class ArtifactLeaseV3Error extends Error {
 }
 
 type LeaseState = {
-  readonly artifact: ArtifactV3;
+  readonly artifact: ConnectionArtifact;
+  readonly endpointAuth?: TunnelAuth;
   status: "idle" | "claimed" | "spending" | "consumed" | "retired";
   readonly commit: (signal?: AbortSignal) => Promise<void>;
   readonly cleanup?: (() => Promise<void>) | undefined;
@@ -34,9 +37,10 @@ export class ClaimedArtifactLeaseV3 {
 
 /** @internal Artifact sources construct idle one-shot leases through this boundary. */
 export function createArtifactLeaseV3Internal(
-  artifact: ArtifactV3,
+  artifact: ConnectionArtifact,
   commitSpend: (signal?: AbortSignal) => Promise<void>,
   retireCleanup?: () => Promise<void>,
+  endpointAuth?: TunnelAuth,
 ): ArtifactLeaseV3 {
   if (typeof commitSpend !== "function" || (retireCleanup !== undefined && typeof retireCleanup !== "function")) {
     throw new TypeError("invalid Flowersec v5 artifact lease callbacks");
@@ -44,6 +48,7 @@ export function createArtifactLeaseV3Internal(
   const lease = new (ArtifactLeaseV3 as unknown as { new(): ArtifactLeaseV3 })();
   leaseStates.set(lease, {
     artifact,
+    ...(endpointAuth ? { endpointAuth } : {}),
     status: "idle",
     commit: commitSpend,
     cleanup: retireCleanup,
@@ -83,6 +88,13 @@ export function claimConnectionLeaseV3(lease: ArtifactLeaseV3, ingress?: string,
   const state = leaseStates.get(lease);
   if (state === undefined || state.status !== "idle") throw new ArtifactLeaseV3Error();
   const path = state.artifact?.path;
+  if (state.artifact?.v === 1) {
+    if (mode !== "classic" || !state.endpointAuth || state.endpointAuth.role !== state.artifact.path.role || state.endpointAuth.mode !== state.artifact.session.auth_mode) {
+      throw new ConnectErrorV3("artifact_invalid", { kind: "terminal" });
+    }
+    selectTunnelIngress("tunnel", canonicalizeCandidatesV3("tunnel", state.artifact.path.candidates, tunnelAuthV1).candidates, ingress);
+    return claimArtifactLeaseV3(lease);
+  }
   if (mode !== "classic" && mode !== "hybridRequired" && mode !== "hybridPreferred") throw new ConnectErrorV3("artifact_invalid", {kind: "terminal"});
   if (path?.kind === "tunnel" && path.role === 2 ? mode !== "classic" : (state.artifact?.session?.default_suite === 3) !== (mode !== "classic")) {
     throw new ConnectErrorV3("artifact_invalid", {kind: "terminal"});
@@ -93,7 +105,11 @@ export function claimConnectionLeaseV3(lease: ArtifactLeaseV3, ingress?: string,
   return claimArtifactLeaseV3(lease);
 }
 
-export function claimedArtifactV3(claim: ClaimedArtifactLeaseV3): ArtifactV3 {
+export function claimedTunnelAuth(claim: ClaimedArtifactLeaseV3): TunnelAuth | undefined {
+  return claimStates.get(claim)?.endpointAuth;
+}
+
+export function claimedArtifactV3(claim: ClaimedArtifactLeaseV3): ConnectionArtifact {
   const state = claimStates.get(claim);
   if (state === undefined || (state.status !== "claimed" && state.status !== "spending")) {
     throw new ArtifactLeaseV3Error();

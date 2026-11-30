@@ -50,6 +50,7 @@ enum AdmissionCodecV3 {
       throw AdmissionCodecErrorV3.invalid
     }
     let value = artifact.value
+    let endpointAuth = value.profile == ArtifactProfile.endpointAuth.rawValue
     let candidates = try JSONSerialization.jsonObject(with: artifact.candidateSetJSON)
     var payload: [String: Any] = [
       "candidate_set_hash_b64u": artifact.candidateSetHash.base64URLEncodedStringV3(),
@@ -57,7 +58,7 @@ enum AdmissionCodecV3 {
       "channel_id": value.session.channelID,
       "chosen_candidate_id": chosenCandidateID,
       "listener_audience": value.path.listenerAudience,
-      "profile": TransportV3Contract.sessionProfile,
+      "profile": value.profile,
       "rendezvous_group_id": value.path.rendezvousGroupID,
       "session_contract_hash_b64u": value.session.contractHashBase64URL,
     ]
@@ -77,11 +78,11 @@ enum AdmissionCodecV3 {
     guard (1...32_768).contains(canonical.count) else {
       throw AdmissionCodecErrorV3.payloadTooLarge
     }
-    var frame = Data("FSB5".utf8)
-    frame.append(contentsOf: [5, pathCode, 0, 0])
+    var frame = Data((endpointAuth ? "FTB1" : "FSB5").utf8)
+    frame.append(contentsOf: [value.v, pathCode, 0, 0])
     frame.appendUInt32BE(UInt32(canonical.count))
     frame.append(canonical)
-    var bindingInput = Data(TransportV3Contract.admissionLabel.utf8)
+    var bindingInput = Data((endpointAuth ? "flowersec-tunnel-auth-v1-admission\0" : TransportV3Contract.admissionLabel).utf8)
     bindingInput.append(frame)
     return EncodedFSB5(
       candidateID: chosenCandidateID, frame: frame,
@@ -207,8 +208,8 @@ enum AdmissionCodecV3 {
       admissionBinding: Data(SHA256.hash(data: bindingInput)), tunnel: tunnel)
   }
 
-  static func decodeFSA5(_ frame: Data) throws -> AdmissionResponseV3 {
-    guard frame.count >= 8, frame.prefix(4) == Data("FSA5".utf8), frame[4] == 5,
+  static func decodeFSA5(_ frame: Data, profile: ArtifactProfile = .transportV5) throws -> AdmissionResponseV3 {
+    guard frame.count >= 8, frame.prefix(4) == Data((profile == .endpointAuth ? "FTA1" : "FSA5").utf8), frame[4] == profile.version,
       let status = AdmissionStatusV3(rawValue: frame[5])
     else { throw AdmissionCodecErrorV3.invalid }
     let reasonLength = Int(frame.readUInt16BE(at: 6))

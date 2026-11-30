@@ -1,5 +1,6 @@
 import { WebSocketBinaryTransport, type WebSocketLike } from "../ws-client/binaryTransport.js";
-import type { ArtifactV3, CanonicalArtifactCandidateV3 } from "./artifact.js";
+import type { ConnectionArtifact, CanonicalArtifactCandidateV3 } from "./artifact.js";
+import { endpointIngress } from "./wireProfile.js";
 import {
   adaptNativeCarrierSessionV3,
   type NativeCarrierSessionV3,
@@ -13,11 +14,11 @@ export type WebSocketLikeV3 = WebSocketLike & Readonly<{ protocol?: string }>;
 
 export async function readyWebSocketAdmissionV3(
   candidate: CanonicalArtifactCandidateV3,
-  artifact: ArtifactV3,
+  artifact: ConnectionArtifact,
   socket: WebSocketLikeV3,
   signal: AbortSignal,
 ): Promise<ReadyAdmissionTransportV3> {
-  const subprotocol = websocketSubprotocolForPathV3(artifact.path.kind);
+  const subprotocol = artifact.v === 1 ? endpointIngress.subprotocol : websocketSubprotocolForPathV3(artifact.path.kind);
   await waitForWebSocketOpen(socket, subprotocol, signal);
   const transport = new WebSocketBinaryTransport(socket);
   let finalized = false;

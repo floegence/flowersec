@@ -25,10 +25,11 @@ type artifactWire struct {
 
 type sessionWire struct {
 	AllowedSuites                 []uint16 `json:"allowed_suites"`
+	AuthMode                      string   `json:"auth_mode,omitempty"`
 	ChannelID                     string   `json:"channel_id"`
 	ContractHashBase64URL         string   `json:"contract_hash_b64u"`
 	DefaultSuite                  uint16   `json:"default_suite"`
-	E2EEPSKBase64URL              string   `json:"e2ee_psk_b64u"`
+	E2EEPSKBase64URL              string   `json:"e2ee_psk_b64u,omitempty"`
 	EstablishTimeoutSeconds       uint16   `json:"establish_timeout_seconds"`
 	IdleTimeoutSeconds            uint32   `json:"idle_timeout_seconds"`
 	InitExpireAtUnixSeconds       int64    `json:"init_expire_at_unix_s"`
@@ -91,6 +92,10 @@ func DecodeArtifactJSON(reader io.Reader) (*Artifact, error) {
 }
 
 func ParseArtifactJSON(raw []byte) (*Artifact, error) {
+	return TransportV5.ParseArtifactJSON(raw)
+}
+
+func (profile WireProfile) ParseArtifactJSON(raw []byte) (*Artifact, error) {
 	if len(raw) > MaxArtifactJSONBytes {
 		return nil, ErrArtifactTooLarge
 	}
@@ -98,11 +103,11 @@ func ParseArtifactJSON(raw []byte) (*Artifact, error) {
 	if err := decodeStrictJSON(raw, &top); err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrInvalidArtifact, err)
 	}
-	if top.Version != 5 || top.Profile != Profile || len(top.Session) == 0 || len(top.Path) == 0 || len(top.Scoped) == 0 || len(top.Correlation) == 0 {
+	if top.Version != int(profile) || top.Profile != profile.Name() || len(top.Session) == 0 || len(top.Path) == 0 || len(top.Scoped) == 0 || len(top.Correlation) == 0 {
 		return nil, fmt.Errorf("%w: required top-level fields", ErrInvalidArtifact)
 	}
 
-	session, err := decodeSession(preflightedJSON(top.Session))
+	session, err := profile.decodeSession(preflightedJSON(top.Session))
 	if err != nil {
 		return nil, err
 	}
@@ -126,7 +131,7 @@ func ParseArtifactJSON(raw []byte) (*Artifact, error) {
 		Scoped:      scoped,
 		Correlation: correlation,
 	}
-	canonicalCandidates, err := validateArtifactWithCandidates(*artifact)
+	canonicalCandidates, err := profile.validateArtifactWithCandidates(*artifact)
 	if err != nil {
 		return nil, err
 	}
@@ -145,7 +150,11 @@ func ParseArtifactJSON(raw []byte) (*Artifact, error) {
 }
 
 func MarshalArtifactJSON(artifact Artifact) ([]byte, error) {
-	if err := validateArtifact(artifact); err != nil {
+	return TransportV5.MarshalArtifactJSON(artifact)
+}
+
+func (profile WireProfile) MarshalArtifactJSON(artifact Artifact) ([]byte, error) {
+	if _, err := profile.validateArtifactWithCandidates(artifact); err != nil {
 		return nil, err
 	}
 	return marshalValidatedArtifactJSON(artifact)
@@ -153,6 +162,10 @@ func MarshalArtifactJSON(artifact Artifact) ([]byte, error) {
 
 func marshalValidatedArtifactJSON(artifact Artifact) ([]byte, error) {
 	session := sessionToWire(artifact.Session)
+	if artifact.Profile == TunnelAuthProfile {
+		session.E2EEPSKBase64URL = ""
+		session.AuthMode = artifact.Session.AuthMode
+	}
 	scoped := scopesToWire(artifact.Scoped)
 	correlation := correlationToWire(artifact.Correlation)
 	var path any
@@ -203,23 +216,28 @@ func ValidateArtifact(artifact Artifact) error {
 	return validateArtifact(artifact)
 }
 
-func validateArtifact(artifact Artifact) error {
-	_, err := validateArtifactWithCandidates(artifact)
+func (profile WireProfile) ValidateArtifact(artifact Artifact) error {
+	_, err := profile.validateArtifactWithCandidates(artifact)
 	return err
 }
 
-func validateArtifactWithCandidates(artifact Artifact) ([]CanonicalCandidate, error) {
-	if artifact.Version != 5 || artifact.Profile != Profile {
+func validateArtifact(artifact Artifact) error {
+	_, err := TransportV5.validateArtifactWithCandidates(artifact)
+	return err
+}
+
+func (profile WireProfile) validateArtifactWithCandidates(artifact Artifact) ([]CanonicalCandidate, error) {
+	if artifact.Version != int(profile) || artifact.Profile != profile.Name() || !profile.accepts(artifact.Path.Kind) {
 		return nil, fmt.Errorf("%w: version/profile", ErrInvalidArtifact)
 	}
-	hash, _, err := ComputeSessionContractHash(artifact.Session)
+	hash, _, err := profile.ComputeSessionContractHash(artifact.Session)
 	if err != nil {
 		return nil, err
 	}
 	if hash != artifact.Session.ContractHash {
 		return nil, fmt.Errorf("%w: session contract hash", ErrInvalidArtifact)
 	}
-	canonicalCandidates, _, candidateHash, err := CanonicalizeCandidates(artifact.Path.Kind, artifact.Path.Candidates)
+	canonicalCandidates, _, candidateHash, err := profile.CanonicalizeCandidates(artifact.Path.Kind, artifact.Path.Candidates)
 	if err != nil {
 		return nil, err
 	}
@@ -247,7 +265,7 @@ func validateArtifactWithCandidates(artifact Artifact) ([]CanonicalCandidate, er
 	if err := validateScopes(artifact.Scoped); err != nil {
 		return nil, err
 	}
-	if err := validateCorrelation(artifact.Correlation); err != nil {
+	if err := profile.validateCorrelation(artifact.Correlation); err != nil {
 		return nil, err
 	}
 	for _, candidate := range canonicalCandidates {
@@ -263,11 +281,15 @@ func validateArtifactWithCandidates(artifact Artifact) ([]CanonicalCandidate, er
 	return canonicalCandidates, nil
 }
 
-func decodeSession(raw preflightedJSON) (SessionContract, error) {
+func (profile WireProfile) decodeSession(raw preflightedJSON) (SessionContract, error) {
+	keyField := "e2ee_psk_b64u"
+	if profile == TunnelAuthV1 {
+		keyField = "auth_mode"
+	}
 	if err := requireJSONObjectFields(raw,
 		"channel_id", "init_expire_at_unix_s", "idle_timeout_seconds",
 		"establish_timeout_seconds", "rekey_prepare_timeout_seconds", "rekey_completion_timeout_seconds",
-		"max_inbound_streams", "e2ee_psk_b64u", "allowed_suites", "default_suite",
+		"max_inbound_streams", keyField, "allowed_suites", "default_suite",
 		"selected_features", "contract_hash_b64u",
 	); err != nil {
 		return SessionContract{}, fmt.Errorf("%w: session: %v", ErrInvalidArtifact, err)
@@ -276,15 +298,20 @@ func decodeSession(raw preflightedJSON) (SessionContract, error) {
 	if err := raw.decodeFields(&wire); err != nil {
 		return SessionContract{}, fmt.Errorf("%w: session: %v", ErrInvalidArtifact, err)
 	}
-	psk, err := decode32(wire.E2EEPSKBase64URL)
-	if err != nil {
-		return SessionContract{}, fmt.Errorf("%w: e2ee_psk_b64u", ErrInvalidArtifact)
+	var psk [32]byte
+	if profile == TransportV5 {
+		var err error
+		psk, err = decode32(wire.E2EEPSKBase64URL)
+		if err != nil {
+			return SessionContract{}, fmt.Errorf("%w: e2ee_psk_b64u", ErrInvalidArtifact)
+		}
 	}
 	hash, err := decode32(wire.ContractHashBase64URL)
 	if err != nil {
 		return SessionContract{}, fmt.Errorf("%w: contract_hash_b64u", ErrInvalidArtifact)
 	}
 	return SessionContract{
+		AuthMode:                      wire.AuthMode,
 		ChannelID:                     wire.ChannelID,
 		InitExpireAtUnixSeconds:       wire.InitExpireAtUnixSeconds,
 		IdleTimeoutSeconds:            wire.IdleTimeoutSeconds,
@@ -393,8 +420,8 @@ func validateScopes(scopes []ScopeMetadata) error {
 	return nil
 }
 
-func validateCorrelation(correlation CorrelationContext) error {
-	if correlation.Version != 5 || correlation.Tags == nil || len(correlation.Tags) > 8 {
+func (profile WireProfile) validateCorrelation(correlation CorrelationContext) error {
+	if correlation.Version != int(profile) || correlation.Tags == nil || len(correlation.Tags) > 8 {
 		return fmt.Errorf("%w: correlation", ErrInvalidArtifact)
 	}
 	seen := make(map[string]struct{}, len(correlation.Tags))

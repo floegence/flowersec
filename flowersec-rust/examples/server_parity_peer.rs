@@ -1106,10 +1106,81 @@ async fn run_tunnel_endpoint_a(carrier: &str) {
     );
 }
 
+async fn run_authenticated_tunnel() {
+    use flowersec::{
+        EndpointIdentity, EndpointPublicKey, TunnelAuth, TunnelAuthLease, TunnelAuthOptions,
+        connect_authenticated_tunnel, parse_tunnel_auth_artifact,
+    };
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Request {
+        ticket: String,
+        lookup_key: String,
+        role: u8,
+        mutual: bool,
+        suite: u16,
+        identity: String,
+        peer: String,
+        root: String,
+        origin: String,
+    }
+    let request: Request = serde_json::from_reader(io::stdin().lock()).unwrap();
+    let local =
+        EndpointIdentity::import_private(&STANDARD.decode(request.identity).unwrap()).unwrap();
+    let peer = EndpointPublicKey::import_public(&STANDARD.decode(request.peer).unwrap()).unwrap();
+    let auth = match (request.role, request.mutual) {
+        (1, false) => TunnelAuth::initiator(peer),
+        (1, true) => TunnelAuth::mutual_initiator(local, peer).unwrap(),
+        (2, false) => TunnelAuth::responder(local),
+        (2, true) => TunnelAuth::mutual_responder(local, peer).unwrap(),
+        _ => panic!("invalid endpoint role"),
+    };
+    let artifact = parse_tunnel_auth_artifact(request.ticket).unwrap();
+    assert_eq!(artifact.credential_lookup_key(), request.lookup_key);
+    let lease = TunnelAuthLease::new(artifact, || async { Ok(()) });
+    let mut handlers = parity::Registrations::default();
+    handlers
+        .call(
+            ECHO_RPC,
+            EchoRpc {
+                executed: ExecutionLedger::default(),
+            },
+        )
+        .unwrap();
+    let root = CertificateDer::from_pem_slice(request.root.as_bytes()).unwrap();
+    let connector = ConnectorOptions::new()
+        .with_trust_roots_der(vec![root.to_vec()])
+        .unwrap()
+        .with_websocket_origin(request.origin.clone())
+        .unwrap()
+        .with_webtransport_origin(request.origin)
+        .unwrap()
+        .with_rpc_handlers(handlers.finish().unwrap());
+    let mut options = TunnelAuthOptions::new(connector);
+    options.suite = request.suite;
+    options.expected_channel = Some("work".into());
+    options.expected_audience = Some("relay".into());
+    let session = connect_authenticated_tunnel(lease, auth, options)
+        .await
+        .unwrap();
+    session.probe_liveness().await.unwrap();
+    session.rekey().await.unwrap();
+    let payload = serde_json::json!("rust-to-go");
+    let result = session.rpc().call(7002, payload.clone()).await.unwrap();
+    assert_eq!(result, payload);
+    println!("ready");
+    io::stdout().flush().unwrap();
+    session.wait_termination().await;
+    session.close().await.unwrap();
+}
+
 #[tokio::main(flavor = "multi_thread")]
 async fn main() {
     let mut args = env::args().skip(1);
     let role = args.next().expect("server or client");
+    if role == "authenticated-tunnel" {
+        return run_authenticated_tunnel().await;
+    }
     assert_eq!(args.next().as_deref(), Some("--carrier"));
     let carrier = args.next().expect("carrier");
     match role.as_str() {

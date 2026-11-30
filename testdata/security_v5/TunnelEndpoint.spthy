@@ -1,0 +1,98 @@
+theory TunnelEndpoint
+begin
+
+builtins: diffie-hellman, hashing
+functions: exporter/2, extract/2, confirm/3, derive/2
+
+#ifdef MUTUAL
+macros: selectedMode() = 'mutual',
+        clientSalt(ctx,enc,a,b,kem,staticDH) = exporter(<'mutual',ctx,enc,b,a>,<b^kem,staticDH>),
+        serverSalt(ctx,enc,a,b,sb,staticDH) = exporter(<'mutual',ctx,enc,b,a>,<enc^sb,staticDH>)
+#else
+macros: selectedMode() = 'responder',
+        clientSalt(ctx,enc,a,b,kem,staticDH) = exporter(<'responder',ctx,enc,b>,b^kem),
+        serverSalt(ctx,enc,a,b,sb,staticDH) = exporter(<'responder',ctx,enc,b>,enc^sb)
+#endif
+
+rule Identity:
+  [ Fr(~sk) ] --> [ !Identity('g'^~sk,~sk), Out('g'^~sk) ]
+
+rule DiscloseIdentity:
+  [ !Identity(pk,sk) ] --[ Disclosed(pk) ]-> [ Out(sk) ]
+
+rule ConfigureInitiator:
+  [ !Identity(a,sa), !Identity(b,sb) ] --[ Different(a,b) ]-> [ !InitiatorKeys(a,b,b^sa) ]
+
+rule ConfigureResponder:
+  [ !Identity(a,sa), !Identity(b,sb) ] --[ Different(a,b) ]-> [ !ResponderKeys(a,b,sb,a^sb) ]
+
+rule ClientInit:
+  let enc = 'g'^~kem
+      salt = clientSalt(ctx,enc,a,b,~kem,staticDH)
+      init = <selectedMode(),ctx,left,enc,'g'^~x>
+  in
+  [ !InitiatorKeys(a,b,staticDH), In(<ctx,left>), Fr(~x), Fr(~kem) ]
+  --> [ Client(a,b,ctx,salt,init,~x), Out(init) ]
+
+rule ServerFinished:
+  let salt = serverSalt(ctx,enc,a,b,sb,staticDH)
+      init = <selectedMode(),ctx,left,enc,clientShare>
+      core = <ctx,right,'g'^~y,~nonce>
+      tr = h(<h(<'tunnel-auth-v1',init>),core>)
+      prk = extract(salt,clientShare^~y)
+      finished = <core,confirm('server',prk,tr)>
+  in
+  [ !ResponderKeys(a,b,sb,staticDH), In(init), In(right), Fr(~y), Fr(~nonce) ]
+  --[ Offered(a,b,tr) ]-> [ Server(a,b,tr,prk,finished,~nonce), Out(finished) ]
+
+rule ClientFinished:
+  let core = <ctx,right,serverShare,nonce>
+      tr = h(<h(<'tunnel-auth-v1',init>),core>)
+      prk = extract(salt,serverShare^x)
+      finished = <core,confirm('server',prk,tr)>
+      htwo = h(<tr,finished,nonce>)
+      reply = <nonce,confirm('client',prk,htwo)>
+      session = derive(h(<htwo,reply>),prk)
+  in
+  [ Client(a,b,ctx,salt,init,x), In(finished) ]
+  --[ ClientDone(a,b,tr,session) ]-> [ Out(reply) ]
+
+rule ServerAccept:
+  let htwo = h(<tr,finished,nonce>)
+      reply = <nonce,confirm('client',prk,htwo)>
+      session = derive(h(<htwo,reply>),prk)
+  in
+  [ Server(a,b,tr,prk,finished,nonce), In(reply) ]
+  --[ ServerDone(a,b,tr,session) ]-> []
+
+restriction DifferentKeys:
+  "All a b #i. Different(a,b)@i ==> not (a=b)"
+
+lemma reachable: exists-trace
+  "Ex a b tr k #i #j. ClientDone(a,b,tr,k)@i & ServerDone(a,b,tr,k)@j &
+    not (Ex pk #d. Disclosed(pk)@d)"
+
+lemma authenticates_responder:
+  "All a b tr k #i. ClientDone(a,b,tr,k)@i ==>
+    (Ex c #j. Offered(c,b,tr)@j & j<i) | (Ex #d. Disclosed(b)@d & d<i)"
+
+#ifdef MUTUAL
+lemma authenticates_initiator:
+  "All a b tr k #i. ServerDone(a,b,tr,k)@i ==>
+    (Ex #j. ClientDone(a,b,tr,k)@j & j<i) |
+    (Ex #d. Disclosed(a)@d & d<i) | (Ex #d. Disclosed(b)@d & d<i)"
+
+lemma server_session_secret:
+  "All a b tr k #i #j. ServerDone(a,b,tr,k)@i & K(k)@j ==>
+    (Ex #d. Disclosed(a)@d & d<i) | (Ex #d. Disclosed(b)@d & d<i)"
+#endif
+
+lemma client_session_secret:
+  "All a b tr k #i #j. ClientDone(a,b,tr,k)@i & K(k)@j ==>
+    (Ex #d. Disclosed(b)@d & d<i)"
+
+lemma past_session_secret:
+  "All a b tr k #i #j. ClientDone(a,b,tr,k)@i & ServerDone(a,b,tr,k)@j ==>
+    not (Ex #d. K(k)@d)"
+
+end

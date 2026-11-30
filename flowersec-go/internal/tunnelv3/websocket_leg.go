@@ -15,21 +15,33 @@ var ErrInvalidWebSocketLeg = errors.New("invalid flowersec v5 WebSocket tunnel l
 // WebSocketPendingLeg adapts a pre-Yamux server-side tunnel WebSocket to the
 // carrier-neutral pairing coordinator.
 type WebSocketPendingLeg struct {
-	server *carrierws.PendingServer
+	profile artifactv3.WireProfile
+	server  *carrierws.PendingServer
 }
 
 // NewWebSocketPendingLeg validates TLS/subprotocol and starts the single
 // WebSocket reader pump before FSB3 is received.
 func NewWebSocketPendingLeg(conn *gorillaws.Conn, resources carrierws.ResourcePolicy) (*WebSocketPendingLeg, error) {
-	server, err := carrierws.NewPendingServer(
+	return NewProfileWebSocketLeg(conn, resources, artifactv3.TransportV5)
+}
+
+func NewProfileWebSocketLeg(conn *gorillaws.Conn, resources carrierws.ResourcePolicy, profile artifactv3.WireProfile) (*WebSocketPendingLeg, error) {
+	subprotocol := carrierws.SubprotocolTunnel
+	if profile == artifactv3.TunnelAuthV1 {
+		subprotocol = carrierws.SubprotocolTunnelAuth
+	} else if profile != artifactv3.TransportV5 {
+		return nil, ErrInvalidWebSocketLeg
+	}
+	server, err := carrierws.NewPendingTunnelServer(
 		conn,
 		resources,
 		artifactv3.FSB3HeaderSize+artifactv3.MaxCanonicalFSB3Payload,
+		subprotocol,
 	)
 	if err != nil {
 		return nil, err
 	}
-	return &WebSocketPendingLeg{server: server}, nil
+	return &WebSocketPendingLeg{server: server, profile: profile}, nil
 }
 
 func (leg *WebSocketPendingLeg) CarrierKind() carrier.Kind { return carrier.KindWebSocket }
@@ -39,7 +51,7 @@ func (leg *WebSocketPendingLeg) ReceiveAdmission(ctx context.Context) (*artifact
 	if err != nil {
 		return nil, err
 	}
-	decoded, err := artifactv3.ParseRequest(raw)
+	decoded, err := leg.profile.ParseRequest(raw)
 	if err != nil {
 		_ = leg.server.CloseWithErrorContext(ctx, carrier.ApplicationError{Code: 6, Reason: "invalid admission"})
 		return nil, err
@@ -52,7 +64,7 @@ func (leg *WebSocketPendingLeg) ReceiveAdmission(ctx context.Context) (*artifact
 }
 
 func (leg *WebSocketPendingLeg) SendAdmission(ctx context.Context, response artifactv3.AdmissionResponse, reasons artifactv3.ReasonRegistry) error {
-	raw, err := artifactv3.MarshalResponse(response, reasons)
+	raw, err := leg.profile.MarshalResponse(response, reasons)
 	if err != nil {
 		return err
 	}

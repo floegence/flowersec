@@ -65,3 +65,7 @@ export type {
   PublicConnectErrorCodeV3 as ConnectErrorCode,
   RetryDispositionV3 as RetryDisposition,
 } from "./v3/security.js";
+export { EndpointIdentity, EndpointPublicKey } from "./tunnelAuth/hpke.js";
+export { TunnelAuth } from "./tunnelAuth/credentials.js";
+export { TunnelAuthArtifact, TunnelAuthLease, parseTunnelAuthArtifact } from "./tunnelAuth/artifact.js";
+export type { TunnelAuthOptions, TunnelAuthSource } from "./tunnelAuth/artifact.js";

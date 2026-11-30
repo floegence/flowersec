@@ -91,6 +91,7 @@ public struct RPCHandlers: Sendable {
 public enum KeyExchangeMode: Sendable { case classic, hybridRequired, hybridPreferred }
 
 public struct ConnectorOptions: Sendable {
+  var endpointPolicy: TunnelAuthPolicy?
   public var keyExchange: KeyExchangeMode = .classic
   public var enableHybridKeyExchange = false
   public var origin: String
@@ -121,8 +122,13 @@ public struct ConnectorOptions: Sendable {
   func ingressCandidates(_ artifact: Artifact) throws -> [CanonicalCandidateV3] {
     let responder = artifact.value.path.kind == "tunnel" && artifact.value.path.role == 2
     let hybridInvitation = artifact.value.session.defaultSuite == 3
-    guard responder ? keyExchange == .classic : hybridInvitation == (keyExchange != .classic) else { throw ConnectError.invalidOptions }
-    if hybridInvitation && !responder {
+    if let policy = endpointPolicy {
+      try policy.validate(artifact)
+    } else {
+      guard artifact.value.profile == ArtifactProfile.transportV5.rawValue,
+        responder ? keyExchange == .classic : hybridInvitation == (keyExchange != .classic) else { throw ConnectError.invalidOptions }
+    }
+    if endpointPolicy == nil && hybridInvitation && !responder {
       guard #available(macOS 26, iOS 26, *) else { throw ConnectError.transportSecurityUnsupported }
     }
     let candidates = artifact.canonicalCandidates
@@ -135,7 +141,7 @@ public struct ConnectorOptions: Sendable {
       return candidates
     }
     let selected = candidates.filter { candidate in
-      (try? ArtifactCodecV3.normalizeURL(tunnelIngress, carrier: candidate.carrier, kind: "tunnel"))
+      (try? ArtifactCodecV3.normalizeURL(tunnelIngress, carrier: candidate.carrier, kind: "tunnel", profile: endpointPolicy == nil ? .transportV5 : .endpointAuth))
         == candidate.normalizedURL
     }
     guard !selected.isEmpty else { throw ConnectError.invalidOptions }
@@ -145,6 +151,8 @@ public struct ConnectorOptions: Sendable {
 
 /// The complete public Transport v5 connection error code set.
 public enum ConnectErrorCode: String, CaseIterable, Equatable, Sendable {
+  case endpointAuthFailed = "endpoint_auth_failed"
+  case endpointAuthUnsupported = "endpoint_auth_unsupported"
   case hybridUnavailable = "hybrid_unavailable"
   case artifactInvalid = "artifact_invalid"
   case expiredArtifact = "expired_artifact"
@@ -161,6 +169,8 @@ public struct ConnectError: Error, Equatable, Sendable {
 
   public static let artifactInvalid = ConnectError(.artifactInvalid, .terminal)
   public static let hybridUnavailable = ConnectError(.hybridUnavailable, .terminal)
+  public static let endpointAuthFailed = ConnectError(.endpointAuthFailed, .terminal)
+  public static let endpointAuthUnsupported = ConnectError(.endpointAuthUnsupported, .terminal)
   public static let expiredArtifact = ConnectError(.expiredArtifact, .retryable)
   public static let transportSecurityUnsupported = ConnectError(
     .transportSecurityUnsupported, .terminal)

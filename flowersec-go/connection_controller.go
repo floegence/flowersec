@@ -965,7 +965,7 @@ func (cycle *controllerCycle) recordTriggers(artifact *artifactv3.Artifact, outc
 	}
 	cycle.triggered = make(map[transportEndpointKey]artifactv3.Candidate, len(outcome.triggerCandidates))
 	for key, candidate := range outcome.triggerCandidates {
-		digest, err := artifactv3.TLSPolicyDigest(candidate.TLS)
+		digest, err := candidate.TLSPolicyDigest()
 		if err != nil {
 			continue
 		}
@@ -1006,8 +1006,8 @@ func (cycle *controllerCycle) eligibleCandidates(artifact *artifactv3.Artifact) 
 		_, wasTriggered := cycle.triggered[key]
 		changed := false
 		if wasTriggered && candidate.TLS.Mode == artifactv3.TLSModePin {
-			oldDigest, oldErr := artifactv3.TLSPolicyDigest(old.TLS)
-			newDigest, newErr := artifactv3.TLSPolicyDigest(candidate.TLS)
+			oldDigest, oldErr := old.TLSPolicyDigest()
+			newDigest, newErr := candidate.TLSPolicyDigest()
 			changed = oldErr == nil && newErr == nil && oldDigest != newDigest
 			changedPin = changedPin || changed
 		}
@@ -1032,7 +1032,7 @@ func (cycle *controllerCycle) candidateAllowed(key transportEndpointKey, candida
 		if candidate.TLS.Mode == artifactv3.TLSModeCA {
 			return false
 		}
-		digest, err := artifactv3.TLSPolicyDigest(candidate.TLS)
+		digest, err := candidate.TLSPolicyDigest()
 		if err != nil || digest == blocked.digest {
 			return false
 		}

@@ -8,7 +8,7 @@ import { ml_kem768_x25519 as xwing } from "@noble/post-quantum/hybrid.js";
 import { base64urlDecode, base64urlEncode } from "../utils/base64url.js";
 import { concatBytes, readU32be, u32be } from "../utils/bin.js";
 import { CipherSuiteV3, ProtocolV3Error } from "./protocol.js";
-import { FLOWERSEC_V3_CRYPTO_LABELS, FLOWERSEC_V3_PROFILE } from "./transportConstants.js";
+import { matchesFramePrefix, transportV5, writeFramePrefix, type WireProfile } from "./wireProfile.js";
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder("utf-8", { fatal: true });
@@ -32,7 +32,8 @@ export type HandshakeFrameV3 = Readonly<{
 }>;
 
 export type ClientInitV3 = Readonly<{
-  profile: typeof FLOWERSEC_V3_PROFILE;
+  profile: WireProfile["name"];
+  hpkeEnc?: Uint8Array;
   channelID: string;
   sessionContractHash: Uint8Array;
   clientRole: 1;
@@ -77,47 +78,43 @@ export type HandshakeExpectationsV3 = Readonly<{
   expectedEndpointInstanceID: string;
 }>;
 
-export function encodeControlPrefaceV3(): Uint8Array {
+export function encodeControlPrefaceV3(profile: WireProfile = transportV5): Uint8Array {
   const out = new Uint8Array(CONTROL_PREFACE_BYTES);
-  out.set(encoder.encode("FSC5"));
-  out[4] = 5;
+  writeFramePrefix(out, 0x43, profile);
   out[5] = 1;
   return out;
 }
 
-export function parseControlPrefaceV3(raw: Uint8Array): void {
+export function parseControlPrefaceV3(raw: Uint8Array, profile: WireProfile = transportV5): void {
   if (
     raw.length !== CONTROL_PREFACE_BYTES ||
-    raw[0] !== 0x46 || raw[1] !== 0x53 || raw[2] !== 0x43 || raw[3] !== 0x35 ||
-    raw[4] !== 5 || raw[5] !== 1 || raw.subarray(6).some((value) => value !== 0)
+    !matchesFramePrefix(raw, 0x43, profile) || raw[5] !== 1 || raw.subarray(6).some((value) => value !== 0)
   ) {
     throw new ProtocolV3Error("invalid FSC3 control preface");
   }
 }
 
-export function encodeHandshakeFrameV3(type: HandshakeMessageTypeV3, payload: Uint8Array): Uint8Array {
+export function encodeHandshakeFrameV3(type: HandshakeMessageTypeV3, payload: Uint8Array, profile: WireProfile = transportV5): Uint8Array {
   if (
     type < HandshakeMessageTypeV3.ClientInit ||
-    type > HandshakeMessageTypeV3.ServerUnavailable ||
+    type > profile.lastHandshakeType ||
     payload.length < 1 ||
     payload.length > MAX_HANDSHAKE_PAYLOAD_BYTES
   ) {
     throw new ProtocolV3Error("invalid FSH3 handshake frame");
   }
   const out = new Uint8Array(HANDSHAKE_HEADER_BYTES + payload.length);
-  out.set(encoder.encode("FSH5"));
-  out[4] = 5;
+  writeFramePrefix(out, 0x48, profile);
   out[5] = type;
   out.set(u32be(payload.length), 8);
   out.set(payload, HANDSHAKE_HEADER_BYTES);
   return out;
 }
 
-export function decodeHandshakeFrameV3(raw: Uint8Array): HandshakeFrameV3 {
+export function decodeHandshakeFrameV3(raw: Uint8Array, profile: WireProfile = transportV5): HandshakeFrameV3 {
   if (
     raw.length < HANDSHAKE_HEADER_BYTES ||
-    raw[0] !== 0x46 || raw[1] !== 0x53 || raw[2] !== 0x48 || raw[3] !== 0x35 ||
-    raw[4] !== 5 || raw[6] !== 0 || raw[7] !== 0
+    !matchesFramePrefix(raw, 0x48, profile) || raw[6] !== 0 || raw[7] !== 0
   ) {
     throw new ProtocolV3Error("invalid FSH3 handshake frame");
   }
@@ -125,7 +122,7 @@ export function decodeHandshakeFrameV3(raw: Uint8Array): HandshakeFrameV3 {
   const length = readU32be(raw, 8);
   if (
     type < HandshakeMessageTypeV3.ClientInit ||
-    type > HandshakeMessageTypeV3.ServerUnavailable ||
+    type > profile.lastHandshakeType ||
     length < 1 || length > MAX_HANDSHAKE_PAYLOAD_BYTES ||
     raw.length !== HANDSHAKE_HEADER_BYTES + length
   ) {
@@ -140,31 +137,33 @@ export function decodeHandshakeFrameV3(raw: Uint8Array): HandshakeFrameV3 {
   return { type, payload, raw: raw.slice() };
 }
 
-export function encodeClientInitV3(message: ClientInitV3): Uint8Array {
-  validateClientInit(message);
+export function encodeClientInitV3(message: ClientInitV3, profile: WireProfile = transportV5): Uint8Array {
+  validateClientInit(message, profile);
   return encodeCanonicalHandshake(HandshakeMessageTypeV3.ClientInit, {
     channel_id: message.channelID,
     client_admission_binding_b64u: encode32(message.clientAdmissionBinding),
     client_endpoint_instance_id: message.clientEndpointInstanceID,
     client_eph_pub_b64u: base64urlEncode(message.clientEphemeralPublic),
     client_role: message.clientRole,
+    ...(message.hpkeEnc ? { hpke_enc_b64u: encode32(message.hpkeEnc) } : {}),
     max_inbound_streams: message.maxInboundStreams,
     nonce_c_b64u: encode32(message.nonceC),
     profile: message.profile,
     selected_features: message.selectedFeatures,
     session_contract_hash_b64u: encode32(message.sessionContractHash),
     suite: message.suite,
-  });
+  }, profile);
 }
 
-export function decodeClientInitV3(raw: Uint8Array): ClientInitV3 {
+export function decodeClientInitV3(raw: Uint8Array, profile: WireProfile = transportV5): ClientInitV3 {
   const value = decodeCanonicalObject(raw, HandshakeMessageTypeV3.ClientInit, [
     "channel_id", "client_admission_binding_b64u", "client_endpoint_instance_id", "client_eph_pub_b64u",
     "client_role", "max_inbound_streams", "nonce_c_b64u", "profile", "selected_features",
-    "session_contract_hash_b64u", "suite",
-  ]);
+    "session_contract_hash_b64u", "suite", ...(profile === transportV5 ? [] : ["hpke_enc_b64u"]),
+  ], profile);
   const message: ClientInitV3 = {
-    profile: requireString(value.profile) as typeof FLOWERSEC_V3_PROFILE,
+    profile: requireString(value.profile) as WireProfile["name"],
+    ...(profile === transportV5 ? {} : { hpkeEnc: decode32(value.hpke_enc_b64u) }),
     channelID: requireString(value.channel_id),
     sessionContractHash: decode32(value.session_contract_hash_b64u),
     clientRole: requireInteger(value.client_role, 1) as 1,
@@ -176,18 +175,18 @@ export function decodeClientInitV3(raw: Uint8Array): ClientInitV3 {
     clientAdmissionBinding: decode32(value.client_admission_binding_b64u),
     clientEndpointInstanceID: requireString(value.client_endpoint_instance_id),
   };
-  validateClientInit(message);
-  requireCanonical(raw, encodeClientInitV3(message));
+  validateClientInit(message, profile);
+  requireCanonical(raw, encodeClientInitV3(message, profile));
   return message;
 }
 
-export function encodeServerFinishedCoreV3(core: ServerFinishedCoreV3, suite: CipherSuiteV3): Uint8Array {
+export function encodeServerFinishedCoreV3(core: ServerFinishedCoreV3, suite: CipherSuiteV3, profile: WireProfile = transportV5): Uint8Array {
   const normalized = { ...core, suite };
   validateServerCore(normalized);
-  return encodeCanonicalHandshake(HandshakeMessageTypeV3.ServerFinished, serverCoreWire(normalized));
+  return encodeCanonicalHandshake(HandshakeMessageTypeV3.ServerFinished, serverCoreWire(normalized), profile);
 }
 
-export function encodeServerFinishedV3(message: ServerFinishedV3, suite: CipherSuiteV3): Uint8Array {
+export function encodeServerFinishedV3(message: ServerFinishedV3, suite: CipherSuiteV3, profile: WireProfile = transportV5): Uint8Array {
   const core = { ...message.core, suite };
   validateServerCore(core);
   assertBytes("server confirm", message.serverConfirm, 32);
@@ -201,15 +200,15 @@ export function encodeServerFinishedV3(message: ServerFinishedV3, suite: CipherS
     server_endpoint_instance_id: core.serverEndpointInstanceID,
     server_eph_pub_b64u: base64urlEncode(core.serverEphemeralPublic),
     session_contract_hash_b64u: encode32(core.sessionContractHash),
-  });
+  }, profile);
 }
 
-export function decodeServerFinishedV3(raw: Uint8Array, suite: CipherSuiteV3): ServerFinishedV3 {
+export function decodeServerFinishedV3(raw: Uint8Array, suite: CipherSuiteV3, profile: WireProfile = transportV5): ServerFinishedV3 {
   const value = decodeCanonicalObject(raw, HandshakeMessageTypeV3.ServerFinished, [
     "handshake_id", "max_inbound_streams", "nonce_s_b64u", "selected_features",
     "server_admission_binding_b64u", "server_confirm_b64u", "server_endpoint_instance_id",
     "server_eph_pub_b64u", "session_contract_hash_b64u",
-  ]);
+  ], profile);
   const core: ServerFinishedCoreV3 = {
     suite,
     handshakeID: decodeBase64(value.handshake_id),
@@ -223,36 +222,36 @@ export function decodeServerFinishedV3(raw: Uint8Array, suite: CipherSuiteV3): S
   };
   const message = { core, serverConfirm: decode32(value.server_confirm_b64u) };
   validateServerCore(core);
-  requireCanonical(raw, encodeServerFinishedV3(message, suite));
+  requireCanonical(raw, encodeServerFinishedV3(message, suite, profile));
   return message;
 }
 
-export function encodeClientFinishedCoreV3(handshakeID: Uint8Array): Uint8Array {
+export function encodeClientFinishedCoreV3(handshakeID: Uint8Array, profile: WireProfile = transportV5): Uint8Array {
   validateHandshakeID(handshakeID);
   return encodeCanonicalHandshake(HandshakeMessageTypeV3.ClientFinished, {
     handshake_id: base64urlEncode(handshakeID),
-  });
+  }, profile);
 }
 
-export function encodeClientFinishedV3(message: ClientFinishedV3): Uint8Array {
+export function encodeClientFinishedV3(message: ClientFinishedV3, profile: WireProfile = transportV5): Uint8Array {
   validateHandshakeID(message.handshakeID);
   assertBytes("client confirm", message.clientConfirm, 32);
   return encodeCanonicalHandshake(HandshakeMessageTypeV3.ClientFinished, {
     client_confirm_b64u: encode32(message.clientConfirm),
     handshake_id: base64urlEncode(message.handshakeID),
-  });
+  }, profile);
 }
 
-export function decodeClientFinishedV3(raw: Uint8Array): ClientFinishedV3 {
+export function decodeClientFinishedV3(raw: Uint8Array, profile: WireProfile = transportV5): ClientFinishedV3 {
   const value = decodeCanonicalObject(raw, HandshakeMessageTypeV3.ClientFinished, [
     "client_confirm_b64u", "handshake_id",
-  ]);
+  ], profile);
   const message = {
     handshakeID: decodeBase64(value.handshake_id),
     clientConfirm: decode32(value.client_confirm_b64u),
   };
   validateHandshakeID(message.handshakeID);
-  requireCanonical(raw, encodeClientFinishedV3(message));
+  requireCanonical(raw, encodeClientFinishedV3(message, profile));
   return message;
 }
 
@@ -368,47 +367,48 @@ export function verifyServerUnavailableV3(raw: Uint8Array, psk: Uint8Array, h0: 
   }
 }
 
-export function computeHandshakeH0V3(controlPrefaceRaw: Uint8Array, clientInitRaw: Uint8Array): Uint8Array {
-  parseControlPrefaceV3(controlPrefaceRaw);
-  decodeClientInitV3(clientInitRaw);
+export function computeHandshakeH0V3(controlPrefaceRaw: Uint8Array, clientInitRaw: Uint8Array, profile: WireProfile = transportV5): Uint8Array {
+  parseControlPrefaceV3(controlPrefaceRaw, profile);
+  decodeClientInitV3(clientInitRaw, profile);
   return sha256(concatBytes([
-    encoder.encode(FLOWERSEC_V3_CRYPTO_LABELS.handshake),
+    encoder.encode(profile.labels.handshake),
     controlPrefaceRaw,
     lengthPrefixed(clientInitRaw),
   ]));
 }
 
-export function computeHandshakeH1V3(h0: Uint8Array, serverCoreRaw: Uint8Array): Uint8Array {
+export function computeHandshakeH1V3(h0: Uint8Array, serverCoreRaw: Uint8Array, profile: WireProfile = transportV5): Uint8Array {
   assertBytes("H0", h0, 32);
-  const frame = decodeHandshakeFrameV3(serverCoreRaw);
+  const frame = decodeHandshakeFrameV3(serverCoreRaw, profile);
   if (frame.type !== HandshakeMessageTypeV3.ServerFinished) throw new ProtocolV3Error("invalid v5 transcript");
   return sha256(concatBytes([h0, lengthPrefixed(serverCoreRaw)]));
 }
 
-export function computeServerConfirmV3(handshakePRK: Uint8Array, h1: Uint8Array): Uint8Array {
-  return computeConfirm(handshakePRK, h1, FLOWERSEC_V3_CRYPTO_LABELS["server-finished"]);
+export function computeServerConfirmV3(handshakePRK: Uint8Array, h1: Uint8Array, profile: WireProfile = transportV5): Uint8Array {
+  return computeConfirm(handshakePRK, h1, profile.labels["server-finished"]);
 }
 
 export function computeHandshakeH2V3(
   h1: Uint8Array,
   serverFinishedRaw: Uint8Array,
   clientCoreRaw: Uint8Array,
+  profile: WireProfile = transportV5,
 ): Uint8Array {
   assertBytes("H1", h1, 32);
-  if (decodeHandshakeFrameV3(serverFinishedRaw).type !== HandshakeMessageTypeV3.ServerFinished ||
-      decodeHandshakeFrameV3(clientCoreRaw).type !== HandshakeMessageTypeV3.ClientFinished) {
+  if (decodeHandshakeFrameV3(serverFinishedRaw, profile).type !== HandshakeMessageTypeV3.ServerFinished ||
+      decodeHandshakeFrameV3(clientCoreRaw, profile).type !== HandshakeMessageTypeV3.ClientFinished) {
     throw new ProtocolV3Error("invalid v5 transcript");
   }
   return sha256(concatBytes([h1, lengthPrefixed(serverFinishedRaw), lengthPrefixed(clientCoreRaw)]));
 }
 
-export function computeClientConfirmV3(handshakePRK: Uint8Array, h2: Uint8Array): Uint8Array {
-  return computeConfirm(handshakePRK, h2, FLOWERSEC_V3_CRYPTO_LABELS["client-finished"]);
+export function computeClientConfirmV3(handshakePRK: Uint8Array, h2: Uint8Array, profile: WireProfile = transportV5): Uint8Array {
+  return computeConfirm(handshakePRK, h2, profile.labels["client-finished"]);
 }
 
-export function computeHandshakeH3V3(h2: Uint8Array, clientFinishedRaw: Uint8Array): Uint8Array {
+export function computeHandshakeH3V3(h2: Uint8Array, clientFinishedRaw: Uint8Array, profile: WireProfile = transportV5): Uint8Array {
   assertBytes("H2", h2, 32);
-  decodeClientFinishedV3(clientFinishedRaw);
+  decodeClientFinishedV3(clientFinishedRaw, profile);
   return sha256(concatBytes([h2, lengthPrefixed(clientFinishedRaw)]));
 }
 
@@ -418,8 +418,8 @@ export function deriveSessionPRKV3(h3: Uint8Array, handshakePRK: Uint8Array): Ui
   return extract(sha256, handshakePRK, h3);
 }
 
-export function validateClientInitV3(message: ClientInitV3, expected: HandshakeExpectationsV3): void {
-  validateClientInit(message);
+export function validateClientInitV3(message: ClientInitV3, expected: HandshakeExpectationsV3, profile: WireProfile = transportV5): void {
+  validateClientInit(message, profile);
   if (
     message.channelID !== expected.channelID ||
     message.suite !== expected.suite ||
@@ -458,9 +458,9 @@ function serverCoreWire(core: ServerFinishedCoreV3): Record<string, unknown> {
   };
 }
 
-function validateClientInit(message: ClientInitV3): void {
+function validateClientInit(message: ClientInitV3, profile: WireProfile): void {
   if (
-    message.profile !== FLOWERSEC_V3_PROFILE ||
+    message.profile !== profile.name || (profile === transportV5) !== (message.hpkeEnc === undefined) ||
     !validRegistryID(message.channelID, false) ||
     message.clientRole !== 1 ||
     (message.selectedFeatures & ~KNOWN_FEATURES_V3) !== 0 ||
@@ -509,16 +509,17 @@ function validateEphemeralPublic(suite: CipherSuiteV3, value: Uint8Array): void 
   invalidSuite();
 }
 
-function encodeCanonicalHandshake(type: HandshakeMessageTypeV3, value: Record<string, unknown>): Uint8Array {
-  return encodeHandshakeFrameV3(type, encoder.encode(JSON.stringify(value)));
+function encodeCanonicalHandshake(type: HandshakeMessageTypeV3, value: Record<string, unknown>, profile: WireProfile = transportV5): Uint8Array {
+  return encodeHandshakeFrameV3(type, encoder.encode(JSON.stringify(value)), profile);
 }
 
 function decodeCanonicalObject(
   raw: Uint8Array,
   type: HandshakeMessageTypeV3,
   fields: readonly string[],
+  profile: WireProfile = transportV5,
 ): Record<string, unknown> {
-  const frame = decodeHandshakeFrameV3(raw);
+  const frame = decodeHandshakeFrameV3(raw, profile);
   if (frame.type !== type) throw new ProtocolV3Error("unexpected FSH3 message type");
   let value: unknown;
   try {

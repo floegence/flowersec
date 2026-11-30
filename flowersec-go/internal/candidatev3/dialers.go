@@ -179,6 +179,7 @@ func NewWebTransportCarrierDial(config WebTransportDialConfig) (Dial, error) {
 		}
 		owned := &ownedCarrierSession{Session: session, owner: dialer}
 		return &streamAdmissionHandle{
+			profile: candidateProfile(candidate),
 			session: owned,
 			stream:  stream,
 		}, nil
@@ -231,6 +232,7 @@ func NewRawQUICCarrierDial(config RawQUICDialConfig) (Dial, error) {
 			return nil, err
 		}
 		return &streamAdmissionHandle{
+			profile: candidateProfile(candidate),
 			session: session,
 			stream:  stream,
 		}, nil
@@ -543,10 +545,14 @@ func validateWebSocketCandidate(candidate artifactv3.Candidate) (subprotocol, di
 	if kind == artifactv3.PathDirect {
 		return carrierws.SubprotocolDirect, canonical.NormalizedURL, nil
 	}
+	if candidate.WireProfile == artifactv3.TunnelAuthProfile {
+		return carrierws.SubprotocolTunnelAuth, canonical.NormalizedURL, nil
+	}
 	return carrierws.SubprotocolTunnel, canonical.NormalizedURL, nil
 }
 
 type streamAdmissionHandle struct {
+	profile artifactv3.WireProfile
 	session carrier.Session
 	stream  carrier.Stream
 
@@ -562,7 +568,7 @@ func (handle *streamAdmissionHandle) Admission() admissionv3.ClientExchange {
 	if handle.session.Path() == carrier.PathTunnel {
 		path = artifactv3.PathTunnel
 	}
-	return admissionv3.NewStreamClientExchange(handle.stream, path)
+	return admissionv3.NewProfileStreamClientExchange(handle.stream, path, handle.profile)
 }
 
 func (handle *streamAdmissionHandle) Establish() (carrier.Session, error) {
@@ -609,7 +615,7 @@ func validateRawQUICCandidate(candidate artifactv3.Candidate) (address, alpn str
 	case artifactv3.PathDirect:
 		alpn = rawquic.ALPNDirect
 	case artifactv3.PathTunnel:
-		alpn = rawquic.ALPNTunnel
+		alpn = candidate.WireProfile
 	}
 	return net.JoinHostPort(parsed.Hostname(), port), alpn, nil
 }
@@ -630,19 +636,29 @@ func canonicalDialCandidate(candidate artifactv3.Candidate, wantCarrier artifact
 		return "", artifactv3.CanonicalCandidate{}, ErrInvalidCarrierCandidate
 	}
 	var kind artifactv3.PathKind
+	profile := candidateProfile(candidate)
 	switch candidate.WireProfile {
 	case rawquic.ALPNDirect:
 		kind = artifactv3.PathDirect
 	case rawquic.ALPNTunnel:
 		kind = artifactv3.PathTunnel
+	case artifactv3.TunnelAuthProfile:
+		kind = artifactv3.PathTunnel
 	default:
 		return "", artifactv3.CanonicalCandidate{}, ErrInvalidCarrierCandidate
 	}
-	canonical, _, _, canonicalErr := artifactv3.CanonicalizeCandidates(kind, []artifactv3.Candidate{candidate})
+	canonical, _, _, canonicalErr := profile.CanonicalizeCandidates(kind, []artifactv3.Candidate{candidate})
 	if canonicalErr != nil || len(canonical) != 1 {
 		return "", artifactv3.CanonicalCandidate{}, errors.Join(ErrInvalidCarrierCandidate, canonicalErr)
 	}
 	return kind, canonical[0], nil
+}
+
+func candidateProfile(candidate artifactv3.Candidate) artifactv3.WireProfile {
+	if candidate.WireProfile == artifactv3.TunnelAuthProfile {
+		return artifactv3.TunnelAuthV1
+	}
+	return artifactv3.TransportV5
 }
 
 var _ ReadyCarrier = (*webSocketAdmissionHandle)(nil)

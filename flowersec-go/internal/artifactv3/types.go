@@ -24,6 +24,9 @@ func (artifact *Artifact) LookupKey() string {
 		case PathDirect:
 			return CredentialLookupKey(artifact.Path.RoutingToken)
 		case PathTunnel:
+			if artifact.Profile == TunnelAuthProfile {
+				return TunnelAuthV1.LookupKey(artifact.Path.Token)
+			}
 			return CredentialLookupKey(artifact.Path.Token)
 		}
 	}
@@ -109,6 +112,7 @@ type CanonicalCandidate struct {
 }
 
 type SessionContract struct {
+	AuthMode                      string
 	ChannelID                     string
 	InitExpireAtUnixSeconds       int64
 	IdleTimeoutSeconds            uint32

@@ -13,6 +13,8 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
+use crate::artifact_v3::WireProfile;
+use crate::tunnel_auth::{Binding, TunnelAuth};
 use async_trait::async_trait;
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use bytes::Bytes;
@@ -28,9 +30,10 @@ use tokio::sync::{
 };
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
+use zeroize::Zeroizing;
 
 #[cfg(test)]
-use crate::transport_v3::CarrierKind;
+use crate::transport_v3::{CarrierKind, SESSION_PROFILE_V3};
 use crate::{
     artifact_v3::ConsumedArtifactLeaseV3,
     crypto_v3::{Suite, generate_ephemeral_keypair},
@@ -50,9 +53,9 @@ use crate::{
         ByteStream, CLIENT_FINISHED_LABEL_V3, CarrierSessionV3, CarrierStreamV3,
         CarrierUnreliableMessageErrorV3, HANDSHAKE_DOMAIN_V3, IncomingStream, JsonObject,
         NotificationSubscription, PathKind, RpcCallError, RpcError, RpcPeer,
-        SERVER_FINISHED_LABEL_V3, SESSION_PROFILE_V3, Session, SessionError, SessionRole,
-        SessionTermination, StreamMetadata, UnreliableMessageChannel, UnreliableMessageError,
-        UnreliableSendOutcome, carrier_inbound_stream_limit_v3,
+        SERVER_FINISHED_LABEL_V3, Session, SessionError, SessionRole, SessionTermination,
+        StreamMetadata, UnreliableMessageChannel, UnreliableMessageError, UnreliableSendOutcome,
+        carrier_inbound_stream_limit_v3,
     },
 };
 
@@ -77,7 +80,7 @@ pub struct SessionConfigV3 {
     pub channel_id: String,
     pub session_contract_hash: [u8; 32],
     pub suite: CipherSuiteV3,
-    pub psk: [u8; 32],
+    pub(crate) authentication: SessionAuthentication,
     pub max_inbound_streams: u16,
     /// Idle timeout copied from the signed `idle_timeout_seconds` contract.
     /// Zero disables the application-level idle watchdog.
@@ -141,6 +144,40 @@ impl Default for SessionDeadlinesV3 {
 }
 
 impl SessionConfigV3 {
+    fn binding<'a>(
+        &'a self,
+        auth: &TunnelAuth,
+        group: &'a str,
+        audience: &'a str,
+    ) -> io::Result<Binding<'a>> {
+        let local = self
+            .local_endpoint_instance_id
+            .as_deref()
+            .ok_or_else(|| invalid("missing local endpoint"))?;
+        let peer = self
+            .expected_peer_endpoint_instance_id
+            .as_deref()
+            .ok_or_else(|| invalid("missing peer endpoint"))?;
+        if self.path != PathKind::Tunnel || self.role != auth.role() {
+            return Err(invalid("invalid endpoint role"));
+        }
+        let (client, server) = if self.role == SessionRole::Client {
+            (local, peer)
+        } else {
+            (peer, local)
+        };
+        Ok(Binding {
+            mode: auth.mode(),
+            suite: suite_id(self.suite),
+            channel: &self.channel_id,
+            group,
+            audience,
+            client,
+            server,
+            contract: self.session_contract_hash,
+        })
+    }
+
     fn validate(&self) -> io::Result<()> {
         let endpoint_shape_is_valid = match self.path {
             PathKind::Direct => {
@@ -207,6 +244,8 @@ struct ClientInitWire {
     client_endpoint_instance_id: String,
     client_eph_pub_b64u: String,
     client_role: u8,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    hpke_enc_b64u: Option<String>,
     max_inbound_streams: u16,
     nonce_c_b64u: String,
     profile: String,
@@ -246,6 +285,21 @@ struct ServerFinishedWire {
 #[serde(deny_unknown_fields)]
 struct ClientCoreWire {
     handshake_id: String,
+}
+
+impl From<&ServerFinishedWire> for ServerCoreWire {
+    fn from(server: &ServerFinishedWire) -> Self {
+        Self {
+            handshake_id: server.handshake_id.clone(),
+            max_inbound_streams: server.max_inbound_streams,
+            nonce_s_b64u: server.nonce_s_b64u.clone(),
+            selected_features: server.selected_features,
+            server_admission_binding_b64u: server.server_admission_binding_b64u.clone(),
+            server_endpoint_instance_id: server.server_endpoint_instance_id.clone(),
+            server_eph_pub_b64u: server.server_eph_pub_b64u.clone(),
+            session_contract_hash_b64u: server.session_contract_hash_b64u.clone(),
+        }
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -531,6 +585,10 @@ enum SessionLifecycleV3 {
 }
 
 impl EncryptedSessionV3 {
+    fn profile(&self) -> WireProfile {
+        self.config.authentication.profile()
+    }
+
     fn lifecycle(&self) -> SessionLifecycleV3 {
         match self.lifecycle.load(Ordering::Acquire) {
             0 => SessionLifecycleV3::Opening,
@@ -693,8 +751,9 @@ async fn establish_inner_with_limit(
     let (control, material) = match config.role {
         SessionRole::Client => {
             let control = carrier.open_stream().await?;
-            let material =
-                client_handshake_v3(&control, &config, locally_supported_features).await?;
+            let material = client_handshake_v3(&control, &config, locally_supported_features)
+                .await
+                .map_err(|error| config.authentication.handshake_error(error))?;
             (control, material)
         }
         SessionRole::Server => {
@@ -705,7 +764,8 @@ async fn establish_inner_with_limit(
                 locally_supported_features,
                 hybrid_responder,
             )
-            .await?;
+            .await
+            .map_err(|error| config.authentication.handshake_error(error))?;
             (control, material)
         }
     };
@@ -721,8 +781,18 @@ async fn establish_inner_with_limit(
             StreamOpenerRoleV3::Server,
         ),
     };
-    let send_zero = derive_epoch_zero_v3(&material.session_prk, send_direction).map_err(proto)?;
-    let recv_zero = derive_epoch_zero_v3(&material.session_prk, recv_direction).map_err(proto)?;
+    let send_zero = derive_epoch_zero_v3(
+        config.authentication.profile(),
+        &material.session_prk,
+        send_direction,
+    )
+    .map_err(proto)?;
+    let recv_zero = derive_epoch_zero_v3(
+        config.authentication.profile(),
+        &material.session_prk,
+        recv_direction,
+    )
+    .map_err(proto)?;
     let (incoming_tx, incoming_rx) = mpsc::channel(usize::from(config.max_inbound_streams));
     let mut send_roots = HashMap::new();
     send_roots.insert(0, send_zero);
@@ -1275,9 +1345,14 @@ async fn send_unreliable_message_v3(
             .send_roots
             .get(&epoch)
             .ok_or(UnreliableMessageError::OperationFailed)?;
-        let material =
-            derive_unreliable_material_v3(roots, &session.h3, session.send_direction, epoch)
-                .map_err(|_| UnreliableMessageError::OperationFailed)?;
+        let material = derive_unreliable_material_v3(
+            session.profile(),
+            roots,
+            &session.h3,
+            session.send_direction,
+            epoch,
+        )
+        .map_err(|_| UnreliableMessageError::OperationFailed)?;
         let sequence = {
             let mut sequence = session
                 .unreliable_send_sequence
@@ -1299,9 +1374,10 @@ async fn send_unreliable_message_v3(
             ciphertext_length: (payload.len() + AEAD_TAG_V3_SIZE) as u32,
         };
         let raw_header = header
-            .encode()
+            .encode(session.profile())
             .map_err(|_| UnreliableMessageError::OperationFailed)?;
         let ciphertext = seal_unreliable_v3(
+            session.profile(),
             session.config.suite,
             &material,
             &session.h3,
@@ -1347,7 +1423,9 @@ async fn receive_unreliable_message_v3(
         {
             continue;
         }
-        let Ok(header) = UnreliableHeaderV3::decode(&wire[..UNRELIABLE_HEADER_V3_SIZE]) else {
+        let Ok(header) =
+            UnreliableHeaderV3::decode(session.profile(), &wire[..UNRELIABLE_HEADER_V3_SIZE])
+        else {
             continue;
         };
         if wire.len() != UNRELIABLE_HEADER_V3_SIZE + header.ciphertext_length as usize
@@ -1376,6 +1454,7 @@ async fn receive_unreliable_message_v3(
                 continue;
             };
             let Ok(material) = derive_unreliable_material_v3(
+                session.profile(),
                 roots,
                 &session.h3,
                 session.recv_direction,
@@ -1384,6 +1463,7 @@ async fn receive_unreliable_message_v3(
                 continue;
             };
             let Ok(plaintext) = open_unreliable_v3(
+                session.profile(),
                 session.config.suite,
                 &material,
                 &session.h3,
@@ -1502,6 +1582,73 @@ fn proto(error: impl std::fmt::Display) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, error.to_string())
 }
 
+#[derive(Clone)]
+pub(crate) enum SessionAuthentication {
+    PreShared(Zeroizing<[u8; 32]>),
+    Endpoint {
+        auth: TunnelAuth,
+        group: String,
+        audience: String,
+    },
+}
+
+impl From<[u8; 32]> for SessionAuthentication {
+    fn from(psk: [u8; 32]) -> Self {
+        Self::PreShared(Zeroizing::new(psk))
+    }
+}
+
+impl SessionAuthentication {
+    fn handshake_error(&self, error: io::Error) -> io::Error {
+        if matches!(self, Self::Endpoint { .. }) && error.kind() == io::ErrorKind::InvalidData {
+            io::Error::new(io::ErrorKind::InvalidData, crate::EndpointAuthError)
+        } else {
+            error
+        }
+    }
+
+    pub(crate) fn profile(&self) -> WireProfile {
+        match self {
+            Self::PreShared(_) => WireProfile::TransportV5,
+            Self::Endpoint { .. } => WireProfile::EndpointAuth,
+        }
+    }
+
+    fn psk(&self) -> io::Result<&[u8; 32]> {
+        match self {
+            Self::PreShared(psk) => Ok(psk),
+            Self::Endpoint { .. } => Err(invalid("unexpected handshake rejection")),
+        }
+    }
+}
+
+impl WireProfile {
+    fn handshake_domain(self) -> &'static [u8] {
+        match self {
+            Self::TransportV5 => HANDSHAKE_DOMAIN_V3,
+            Self::EndpointAuth => b"flowersec-tunnel-auth-v1-handshake\0",
+        }
+    }
+    fn server_finished(self) -> &'static [u8] {
+        match self {
+            Self::TransportV5 => SERVER_FINISHED_LABEL_V3,
+            Self::EndpointAuth => b"flowersec tunnel-auth v1 server finished",
+        }
+    }
+    fn client_finished(self) -> &'static [u8] {
+        match self {
+            Self::TransportV5 => CLIENT_FINISHED_LABEL_V3,
+            Self::EndpointAuth => b"flowersec tunnel-auth v1 client finished",
+        }
+    }
+    fn handshake_magic(self) -> &'static [u8; 4] {
+        match self {
+            Self::TransportV5 => b"FSH5",
+            Self::EndpointAuth => b"FTH1",
+        }
+    }
+}
+
 async fn client_handshake_v3(
     control: &Arc<dyn CarrierStreamV3>,
     config: &SessionConfigV3,
@@ -1511,7 +1658,21 @@ async fn client_handshake_v3(
         generate_ephemeral_keypair(handshake_suite(config.suite)).map_err(proto)?;
     let mut nonce = [0; 32];
     rand::fill(&mut nonce);
-    let preface = control_preface_v3();
+    let profile = config.authentication.profile();
+    let (hpke_enc_b64u, salt) = match &config.authentication {
+        SessionAuthentication::PreShared(psk) => (None, psk.clone()),
+        SessionAuthentication::Endpoint {
+            auth,
+            group,
+            audience,
+        } => {
+            let (enc, salt) = auth
+                .initiate(&config.binding(auth, group, audience)?)
+                .map_err(proto)?;
+            (Some(b64(&enc)), salt)
+        }
+    };
+    let preface = control_preface(profile);
     let init = ClientInitWire {
         channel_id: config.channel_id.clone(),
         client_admission_binding_b64u: b64(&config.local_admission_binding),
@@ -1521,17 +1682,18 @@ async fn client_handshake_v3(
             .unwrap_or_default(),
         client_eph_pub_b64u: b64(&public),
         client_role: 1,
+        hpke_enc_b64u,
         max_inbound_streams: config.max_inbound_streams,
         nonce_c_b64u: b64(&nonce),
-        profile: SESSION_PROFILE_V3.into(),
+        profile: profile.name().into(),
         selected_features: locally_supported_features,
         session_contract_hash_b64u: b64(&config.session_contract_hash),
         suite: suite_id(config.suite),
     };
-    let init_raw = handshake_frame_v3(1, &init)?;
+    let init_raw = handshake_frame(profile, 1, &init)?;
     write_all_v3(control, &preface).await?;
     write_all_v3(control, &init_raw).await?;
-    let server_raw = read_handshake_frame_v3(control, 2).await?;
+    let server_raw = read_handshake_frame(profile, control, 2).await?;
     if server_raw[5] == 4 {
         let h0 = hash_parts(&[HANDSHAKE_DOMAIN_V3, &preface, &length_prefix(&init_raw)]);
         verify_unavailable(&server_raw, config, &h0)?;
@@ -1542,44 +1704,42 @@ async fn client_handshake_v3(
     validate_server_v3(&server, config, locally_supported_features)?;
     let peer_public = decode_b64(&server.server_eph_pub_b64u)?;
     let shared = private.derive_shared_secret(&peer_public).map_err(proto)?;
-    let handshake_prk = hkdf_extract_v3(&config.psk, shared.expose());
-    let h0 = hash_parts(&[HANDSHAKE_DOMAIN_V3, &preface, &length_prefix(&init_raw)]);
-    let core = ServerCoreWire {
-        handshake_id: server.handshake_id.clone(),
-        max_inbound_streams: server.max_inbound_streams,
-        nonce_s_b64u: server.nonce_s_b64u.clone(),
-        selected_features: server.selected_features,
-        server_admission_binding_b64u: server.server_admission_binding_b64u.clone(),
-        server_endpoint_instance_id: server.server_endpoint_instance_id.clone(),
-        server_eph_pub_b64u: server.server_eph_pub_b64u.clone(),
-        session_contract_hash_b64u: server.session_contract_hash_b64u.clone(),
-    };
-    let core_raw = handshake_frame_v3(2, &core)?;
+    let handshake_prk = Zeroizing::new(hkdf_extract_v3(salt.as_ref(), shared.expose()));
+    let h0 = hash_parts(&[
+        profile.handshake_domain(),
+        &preface,
+        &length_prefix(&init_raw),
+    ]);
+    let core = ServerCoreWire::from(&server);
+    let core_raw = handshake_frame(profile, 2, &core)?;
     let h1 = hash_parts(&[&h0, &length_prefix(&core_raw)]);
-    let expected_server = confirm_v3(&handshake_prk, SERVER_FINISHED_LABEL_V3, &h1)?;
-    if decode_fixed_32(&server.server_confirm_b64u)? != expected_server {
+    let expected_server = confirm_v3(&handshake_prk, profile.server_finished(), &h1)?;
+    if !bool::from(subtle::ConstantTimeEq::ct_eq(
+        &decode_fixed_32(&server.server_confirm_b64u)?[..],
+        &expected_server[..],
+    )) {
         return Err(invalid("FSH5 server confirmation mismatch"));
     }
     let client_core = ClientCoreWire {
         handshake_id: server.handshake_id.clone(),
     };
-    let client_core_raw = handshake_frame_v3(3, &client_core)?;
+    let client_core_raw = handshake_frame(profile, 3, &client_core)?;
     let h2 = hash_parts(&[
         &h1,
         &length_prefix(&server_raw),
         &length_prefix(&client_core_raw),
     ]);
-    let client_confirm = confirm_v3(&handshake_prk, CLIENT_FINISHED_LABEL_V3, &h2)?;
+    let client_confirm = confirm_v3(&handshake_prk, profile.client_finished(), &h2)?;
     let finished = ClientFinishedWire {
         client_confirm_b64u: b64(&client_confirm),
         handshake_id: server.handshake_id,
     };
-    let finished_raw = handshake_frame_v3(3, &finished)?;
+    let finished_raw = handshake_frame(profile, 3, &finished)?;
     write_all_v3(control, &finished_raw).await?;
     let h3 = hash_parts(&[&h2, &length_prefix(&finished_raw)]);
     Ok(HandshakeMaterialV3 {
         h3,
-        session_prk: hkdf_extract_v3(&h3, &handshake_prk),
+        session_prk: hkdf_extract_v3(&h3, handshake_prk.as_ref()),
         negotiated_features: server.selected_features,
     })
 }
@@ -1592,10 +1752,11 @@ async fn server_handshake_v3(
 ) -> io::Result<HandshakeMaterialV3> {
     let mut preface = [0; CONTROL_PREFACE_BYTES];
     read_exact_v3(control, &mut preface).await?;
-    if preface != control_preface_v3() {
+    let profile = config.authentication.profile();
+    if preface != control_preface(profile) {
         return Err(invalid("invalid FSC5 control preface"));
     }
-    let init_raw = read_handshake_frame_v3(control, 1).await?;
+    let init_raw = read_handshake_frame(profile, control, 1).await?;
     let init: ClientInitWire = canonical_handshake_v3(&init_raw[HANDSHAKE_HEADER_BYTES..])?;
     validate_client_v3(&init, config)?;
     let peer_public = decode_b64(&init.client_eph_pub_b64u)?;
@@ -1613,7 +1774,7 @@ async fn server_handshake_v3(
                 .unwrap_or_default(),
             suite: 3,
         };
-        let tag = unavailable_mac(&config.psk, &h0, &core)?
+        let tag = unavailable_mac(config.authentication.psk()?, &h0, &core)?
             .finalize()
             .into_bytes();
         write_all_v3(
@@ -1636,7 +1797,23 @@ async fn server_handshake_v3(
     let (public, shared) =
         crate::crypto_v3::server_key_share(handshake_suite(config.suite), &peer_public)
             .map_err(proto)?;
-    let handshake_prk = hkdf_extract_v3(&config.psk, shared.expose());
+    let salt = match &config.authentication {
+        SessionAuthentication::PreShared(psk) => psk.clone(),
+        SessionAuthentication::Endpoint {
+            auth,
+            group,
+            audience,
+        } => {
+            let enc = decode_fixed_32(
+                init.hpke_enc_b64u
+                    .as_deref()
+                    .ok_or_else(|| invalid("missing encapsulation"))?,
+            )?;
+            auth.respond(&config.binding(auth, group, audience)?, &enc)
+                .map_err(proto)?
+        }
+    };
+    let handshake_prk = Zeroizing::new(hkdf_extract_v3(salt.as_ref(), shared.expose()));
     let mut nonce = [0; 32];
     let mut handshake_id = [0; 16];
     rand::fill(&mut nonce);
@@ -1654,10 +1831,14 @@ async fn server_handshake_v3(
         server_eph_pub_b64u: b64(&public),
         session_contract_hash_b64u: b64(&config.session_contract_hash),
     };
-    let h0 = hash_parts(&[HANDSHAKE_DOMAIN_V3, &preface, &length_prefix(&init_raw)]);
-    let core_raw = handshake_frame_v3(2, &core)?;
+    let h0 = hash_parts(&[
+        profile.handshake_domain(),
+        &preface,
+        &length_prefix(&init_raw),
+    ]);
+    let core_raw = handshake_frame(profile, 2, &core)?;
     let h1 = hash_parts(&[&h0, &length_prefix(&core_raw)]);
-    let confirm = confirm_v3(&handshake_prk, SERVER_FINISHED_LABEL_V3, &h1)?;
+    let confirm = confirm_v3(&handshake_prk, profile.server_finished(), &h1)?;
     let finished = ServerFinishedWire {
         handshake_id: core.handshake_id.clone(),
         max_inbound_streams: core.max_inbound_streams,
@@ -1669,14 +1850,15 @@ async fn server_handshake_v3(
         server_eph_pub_b64u: core.server_eph_pub_b64u.clone(),
         session_contract_hash_b64u: core.session_contract_hash_b64u.clone(),
     };
-    let server_raw = handshake_frame_v3(2, &finished)?;
+    let server_raw = handshake_frame(profile, 2, &finished)?;
     write_all_v3(control, &server_raw).await?;
-    let client_raw = read_handshake_frame_v3(control, 3).await?;
+    let client_raw = read_handshake_frame(profile, control, 3).await?;
     let client: ClientFinishedWire = canonical_handshake_v3(&client_raw[HANDSHAKE_HEADER_BYTES..])?;
     if client.handshake_id != core.handshake_id {
         return Err(invalid("FSH5 handshake ID mismatch"));
     }
-    let client_core_raw = handshake_frame_v3(
+    let client_core_raw = handshake_frame(
+        profile,
         3,
         &ClientCoreWire {
             handshake_id: client.handshake_id.clone(),
@@ -1687,20 +1869,25 @@ async fn server_handshake_v3(
         &length_prefix(&server_raw),
         &length_prefix(&client_core_raw),
     ]);
-    let expected_client = confirm_v3(&handshake_prk, CLIENT_FINISHED_LABEL_V3, &h2)?;
-    if decode_fixed_32(&client.client_confirm_b64u)? != expected_client {
+    let expected_client = confirm_v3(&handshake_prk, profile.client_finished(), &h2)?;
+    if !bool::from(subtle::ConstantTimeEq::ct_eq(
+        &decode_fixed_32(&client.client_confirm_b64u)?[..],
+        &expected_client[..],
+    )) {
         return Err(invalid("FSH5 client confirmation mismatch"));
     }
     let h3 = hash_parts(&[&h2, &length_prefix(&client_raw)]);
     Ok(HandshakeMaterialV3 {
         h3,
-        session_prk: hkdf_extract_v3(&h3, &handshake_prk),
+        session_prk: hkdf_extract_v3(&h3, handshake_prk.as_ref()),
         negotiated_features: core.selected_features,
     })
 }
 
 fn validate_client_v3(init: &ClientInitWire, config: &SessionConfigV3) -> io::Result<()> {
-    if init.profile != SESSION_PROFILE_V3
+    let profile = config.authentication.profile();
+    if init.profile != profile.name()
+        || init.hpke_enc_b64u.is_some() != (profile == WireProfile::EndpointAuth)
         || init.channel_id != config.channel_id
         || init.client_role != 1
         || init.suite != suite_id(config.suite)
@@ -1771,34 +1958,50 @@ fn suite_id(suite: CipherSuiteV3) -> u16 {
         CipherSuiteV3::XWing => 3,
     }
 }
+#[cfg(test)]
 fn control_preface_v3() -> [u8; CONTROL_PREFACE_BYTES] {
+    control_preface(WireProfile::TransportV5)
+}
+fn control_preface(profile: WireProfile) -> [u8; CONTROL_PREFACE_BYTES] {
     let mut raw = [0; CONTROL_PREFACE_BYTES];
-    raw[..4].copy_from_slice(b"FSC5");
-    raw[4] = 5;
+    raw[..4].copy_from_slice(match profile {
+        WireProfile::TransportV5 => b"FSC5",
+        WireProfile::EndpointAuth => b"FTC1",
+    });
+    raw[4] = profile.version();
     raw[5] = 1;
     raw
 }
 fn handshake_frame_v3<T: Serialize>(kind: u8, message: &T) -> io::Result<Vec<u8>> {
+    handshake_frame(WireProfile::TransportV5, kind, message)
+}
+fn handshake_frame<T: Serialize>(
+    profile: WireProfile,
+    kind: u8,
+    message: &T,
+) -> io::Result<Vec<u8>> {
     let payload = serde_json::to_vec(message).map_err(proto)?;
     if payload.is_empty() || payload.len() > MAX_HANDSHAKE_PAYLOAD_BYTES {
         return Err(invalid("FSH5 payload length"));
     }
     let mut raw = Vec::with_capacity(HANDSHAKE_HEADER_BYTES + payload.len());
-    raw.extend_from_slice(b"FSH5");
-    raw.extend_from_slice(&[5, kind, 0, 0]);
+    raw.extend_from_slice(profile.handshake_magic());
+    raw.extend_from_slice(&[profile.version(), kind, 0, 0]);
     raw.extend_from_slice(&(payload.len() as u32).to_be_bytes());
     raw.extend_from_slice(&payload);
     Ok(raw)
 }
-async fn read_handshake_frame_v3(
+async fn read_handshake_frame(
+    profile: WireProfile,
     control: &Arc<dyn CarrierStreamV3>,
     kind: u8,
 ) -> io::Result<Vec<u8>> {
     let mut header = [0; HANDSHAKE_HEADER_BYTES];
     read_exact_v3(control, &mut header).await?;
-    if &header[..4] != b"FSH5"
-        || header[4] != 5
-        || (header[5] != kind && !(kind == 2 && header[5] == 4))
+    if &header[..4] != profile.handshake_magic()
+        || header[4] != profile.version()
+        || (header[5] != kind
+            && !(profile == WireProfile::TransportV5 && kind == 2 && header[5] == 4))
         || header[6] != 0
         || header[7] != 0
     {
@@ -1896,7 +2099,7 @@ fn verify_unavailable(raw: &[u8], config: &SessionConfigV3, h0: &[u8; 32]) -> io
     }
     validate_peer_binding_v3(&wire.core.server_admission_binding_b64u, config)?;
     validate_peer_endpoint_v3(&wire.core.server_endpoint_instance_id, config)?;
-    unavailable_mac(&config.psk, h0, &wire.core)?
+    unavailable_mac(config.authentication.psk()?, h0, &wire.core)?
         .verify_slice(&decode_fixed_32(&wire.tag_b64u)?)
         .map_err(proto)
 }
@@ -1976,6 +2179,7 @@ async fn write_control_locked_v3(
             .get(&epoch)
             .ok_or_else(|| invalid("missing send epoch roots"))?;
         let material = derive_control_material_v3(
+            session.profile(),
             roots.control_root(),
             &session.h3,
             session.send_direction,
@@ -1991,6 +2195,7 @@ async fn write_control_locked_v3(
     };
     let header = RecordHeaderV3::new(epoch, sequence, (inner.len() + AEAD_TAG_V3_SIZE) as u32);
     let ciphertext = seal_record_v3(
+        session.profile(),
         session.config.suite,
         &key,
         &nonce,
@@ -2001,7 +2206,7 @@ async fn write_control_locked_v3(
         &inner,
     )
     .map_err(proto)?;
-    let raw_header = header.encode().map_err(proto)?;
+    let raw_header = header.encode(session.profile()).map_err(proto)?;
     let mut wire = Vec::with_capacity(raw_header.len() + ciphertext.len());
     wire.extend_from_slice(&raw_header);
     wire.extend_from_slice(&ciphertext);
@@ -2013,7 +2218,7 @@ async fn write_control_locked_v3(
 async fn read_control_v3(session: &EncryptedSessionV3) -> io::Result<(InnerRecordTypeV3, Vec<u8>)> {
     let mut raw_header = [0; RECORD_HEADER_V3_SIZE];
     read_exact_v3(&session.control, &mut raw_header).await?;
-    let header = RecordHeaderV3::decode(&raw_header).map_err(proto)?;
+    let header = RecordHeaderV3::decode(session.profile(), &raw_header).map_err(proto)?;
     let mut ciphertext = vec![0; header.ciphertext_length() as usize];
     read_exact_v3(&session.control, &mut ciphertext).await?;
     let (key, nonce, control_epoch_advanced) = {
@@ -2042,6 +2247,7 @@ async fn read_control_v3(session: &EncryptedSessionV3) -> io::Result<(InnerRecor
             .get(&header.epoch())
             .ok_or_else(|| invalid("missing receive epoch roots"))?;
         let material = derive_control_material_v3(
+            session.profile(),
             roots.control_root(),
             &session.h3,
             session.recv_direction,
@@ -2055,6 +2261,7 @@ async fn read_control_v3(session: &EncryptedSessionV3) -> io::Result<(InnerRecor
         )
     };
     let plaintext = open_record_v3(
+        session.profile(),
         session.config.suite,
         &key,
         &nonce,
@@ -2367,6 +2574,7 @@ async fn prepare_rekey_v3(session: &Arc<SelfSession>) -> io::Result<PreparedReke
             .get(&state.send_epoch)
             .ok_or_else(|| invalid("missing send epoch roots"))?;
         let next_roots = derive_next_epoch_v3(
+            session.profile(),
             roots.rekey_root(),
             &session.h3,
             session.send_direction,
@@ -2607,6 +2815,7 @@ async fn receive_rekey_inner_v3(session: &EncryptedSessionV3, payload: &[u8]) ->
             .get(&state.recv_epoch)
             .ok_or_else(|| invalid("missing receive epoch roots"))?;
         let next_roots = derive_next_epoch_v3(
+            session.profile(),
             roots.rekey_root(),
             &session.h3,
             session.recv_direction,
@@ -3467,15 +3676,16 @@ async fn open_stream_with_capacity_v3(
         SessionRole::Server => StreamOpenerRoleV3::Server,
     };
     let mut preface = SetupPrefaceV3::new(role, id, epoch);
-    let setup_mac = match compute_setup_mac_v3(&setup_root, &session.h3, &preface) {
-        Ok(value) => value,
-        Err(error) => {
-            guard.abandon().await;
-            return Err(proto(error));
-        }
-    };
+    let setup_mac =
+        match compute_setup_mac_v3(session.profile(), &setup_root, &session.h3, &preface) {
+            Ok(value) => value,
+            Err(error) => {
+                guard.abandon().await;
+                return Err(proto(error));
+            }
+        };
     preface.set_setup_mac(setup_mac);
-    let raw_preface = match preface.encode() {
+    let raw_preface = match preface.encode(session.profile()) {
         Ok(value) => value,
         Err(error) => {
             guard.abandon().await;
@@ -3490,7 +3700,7 @@ async fn open_stream_with_capacity_v3(
         guard.abandon().await;
         return Err(going_away());
     }
-    let fss3_hash = match compute_fss3_hash_v3(&raw_preface) {
+    let fss3_hash = match compute_fss3_hash_v3(session.profile(), &raw_preface) {
         Ok(value) => value,
         Err(error) => {
             guard.abandon().await;
@@ -3546,7 +3756,7 @@ async fn open_stream_with_capacity_v3(
         guard.abandon().await;
         return Err(invalid("invalid OPEN response epoch/sequence"));
     }
-    let open_hash = match compute_open_hash_v3(&open) {
+    let open_hash = match compute_open_hash_v3(session.profile(), &open) {
         Ok(value) => value,
         Err(error) => {
             guard.abandon().await;
@@ -4400,6 +4610,7 @@ impl EncryptedStreamV3 {
                     .get(&current_epoch)
                     .ok_or_else(|| invalid("missing receive roots"))?;
                 let next = derive_next_epoch_v3(
+                    session.profile(),
                     roots.rekey_root(),
                     &session.h3,
                     session.recv_direction,
@@ -4571,7 +4782,7 @@ async fn reject_inbound_open_v3(
     open_raw: &[u8],
     reason: u16,
 ) {
-    let open_hash = match compute_open_hash_v3(open_raw) {
+    let open_hash = match compute_open_hash_v3(session.profile(), open_raw) {
         Ok(hash) => hash,
         Err(_) => {
             reset_inbound_before_delivery_v3(session, carrier, id).await;
@@ -4613,7 +4824,7 @@ async fn accept_one_stream_v3(
         let _ = carrier.reset().await;
         return Ok(());
     }
-    let preface = match SetupPrefaceV3::decode(&raw_preface) {
+    let preface = match SetupPrefaceV3::decode(session.profile(), &raw_preface) {
         Ok(preface) => preface,
         Err(_) => {
             let _ = carrier.reset().await;
@@ -4639,7 +4850,7 @@ async fn accept_one_stream_v3(
         let _ = carrier.reset().await;
         return Ok(());
     };
-    if !verify_setup_mac_v3(&setup_root, &session.h3, &preface) {
+    if !verify_setup_mac_v3(session.profile(), &setup_root, &session.h3, &preface) {
         let _ = carrier.reset().await;
         return Ok(());
     }
@@ -4688,7 +4899,7 @@ async fn accept_one_stream_v3(
             return Ok(());
         }
     };
-    let fss3_hash = match compute_fss3_hash_v3(&raw_preface).map_err(proto) {
+    let fss3_hash = match compute_fss3_hash_v3(session.profile(), &raw_preface).map_err(proto) {
         Ok(hash) => hash,
         Err(_) => {
             reset_inbound_before_delivery_v3(&session, &carrier, id).await;
@@ -4734,7 +4945,7 @@ async fn accept_one_stream_v3(
             }
         }
     };
-    let ack = match compute_open_hash_v3(&open_raw).map_err(proto) {
+    let ack = match compute_open_hash_v3(session.profile(), &open_raw).map_err(proto) {
         Ok(ack) => ack,
         Err(_) => {
             reset_inbound_before_delivery_v3(&session, &carrier, id).await;
@@ -5583,7 +5794,8 @@ async fn stream_material_v3(
         )
     };
     let material = Arc::new(
-        derive_stream_material_v3(&root, &session.h3, id, direction, epoch).map_err(proto)?,
+        derive_stream_material_v3(session.profile(), &root, &session.h3, id, direction, epoch)
+            .map_err(proto)?,
     );
     if let Some(slot) = slot {
         let mut cached = slot.cached.lock().expect("stream material lock poisoned");
@@ -5611,6 +5823,7 @@ async fn write_stream_record_v3(
         (INNER_HEADER_V3_SIZE + payload.len() + AEAD_TAG_V3_SIZE) as u32,
     );
     let ciphertext = seal_record_v3(
+        session.profile(),
         session.config.suite,
         material.record_key(),
         material.nonce_prefix(),
@@ -5621,7 +5834,7 @@ async fn write_stream_record_v3(
         &inner,
     )
     .map_err(proto)?;
-    let raw_header = header.encode().map_err(proto)?;
+    let raw_header = header.encode(session.profile()).map_err(proto)?;
     let mut wire = Vec::with_capacity(raw_header.len() + ciphertext.len());
     wire.extend_from_slice(&raw_header);
     wire.extend_from_slice(&ciphertext);
@@ -5647,13 +5860,14 @@ async fn read_stream_record_progress_v3(
 ) -> io::Result<(InnerRecordTypeV3, Vec<u8>, u32, u64)> {
     let mut raw = [0; RECORD_HEADER_V3_SIZE];
     read_exact_progress_v3(carrier, &mut raw, started).await?;
-    let header = RecordHeaderV3::decode(&raw).map_err(proto)?;
+    let header = RecordHeaderV3::decode(session.profile(), &raw).map_err(proto)?;
     let mut ciphertext = vec![0; header.ciphertext_length() as usize];
     read_exact_v3(carrier, &mut ciphertext).await?;
     let slot = current.and_then(|(epoch, slot)| (epoch == header.epoch()).then_some(slot));
     let material =
         stream_material_v3(session, id, header.epoch(), session.recv_direction, slot).await?;
     let plaintext = open_record_v3(
+        session.profile(),
         session.config.suite,
         material.record_key(),
         material.nonce_prefix(),
@@ -6244,7 +6458,7 @@ mod tests {
             channel_id: "rust-stream-lifecycle".into(),
             session_contract_hash: [0x24; 32],
             suite: CipherSuiteV3::ChaCha20Poly1305,
-            psk: [0x42; 32],
+            authentication: [0x42; 32].into(),
             max_inbound_streams: 1,
             idle_timeout: Duration::ZERO,
             local_admission_binding: match role {
@@ -6259,6 +6473,215 @@ mod tests {
             expected_peer_endpoint_instance_id: None,
             rpc_handler: None,
             deadlines: SessionDeadlinesV3::default(),
+        }
+    }
+
+    #[test]
+    fn endpoint_transcript_through_first_record() {
+        use crate::tunnel_auth::AuthMode;
+        let vectors: Vec<serde_json::Value> = serde_json::from_str(include_str!(
+            "../../testdata/tunnel_auth_v1/transcript.json"
+        ))
+        .unwrap();
+        let keys: Vec<serde_json::Value> =
+            serde_json::from_str(include_str!("../../testdata/tunnel_auth_v1/hpke.json")).unwrap();
+        let profile = WireProfile::EndpointAuth;
+        assert_eq!(vectors.len(), 6);
+        for vector in &vectors {
+            let key = keys
+                .iter()
+                .find(|key| key["mode"] == vector["mode"])
+                .unwrap();
+            let local =
+                crate::EndpointIdentity::import_private(&vector_hex(key, "recipient_private"))
+                    .unwrap();
+            let (mode, peer) = match key["mode"].as_str().unwrap() {
+                "responder" => (AuthMode::Responder, None),
+                "mutual" => (
+                    AuthMode::Mutual,
+                    Some(
+                        crate::EndpointIdentity::import_private(&vector_hex(key, "sender_private"))
+                            .unwrap()
+                            .public_key(),
+                    ),
+                ),
+                _ => panic!("invalid vector"),
+            };
+            let init_raw = vector_hex(vector, "init_hex");
+            let server_raw = vector_hex(vector, "server_hex");
+            let client_raw = vector_hex(vector, "client_hex");
+            let init: ClientInitWire = canonical_handshake_v3(&init_raw[12..]).unwrap();
+            let server: ServerFinishedWire = canonical_handshake_v3(&server_raw[12..]).unwrap();
+            let client: ClientFinishedWire = canonical_handshake_v3(&client_raw[12..]).unwrap();
+            assert_eq!(handshake_frame(profile, 1, &init).unwrap(), init_raw);
+            assert_eq!(handshake_frame(profile, 2, &server).unwrap(), server_raw);
+            assert_eq!(handshake_frame(profile, 3, &client).unwrap(), client_raw);
+            let binding = Binding {
+                mode,
+                suite: init.suite,
+                channel: &init.channel_id,
+                group: "group",
+                audience: "relay",
+                client: &init.client_endpoint_instance_id,
+                server: &server.server_endpoint_instance_id,
+                contract: decode_fixed_32(&init.session_contract_hash_b64u).unwrap(),
+            };
+            assert_eq!(binding.info().unwrap(), vector_hex(vector, "info_hex"));
+            let enc = decode_fixed_32(init.hpke_enc_b64u.as_ref().unwrap()).unwrap();
+            let secret = binding.respond(&enc, &local, peer.as_ref()).unwrap();
+            assert_eq!(secret.as_slice(), vector_hex(vector, "secret_hex"));
+            let prk = hkdf_extract_v3(secret.as_slice(), &vector_hex(vector, "shared_hex"));
+            let h0 = hash_parts(&[
+                profile.handshake_domain(),
+                &control_preface(profile),
+                &length_prefix(&init_raw),
+            ]);
+            let server_core = handshake_frame(profile, 2, &ServerCoreWire::from(&server)).unwrap();
+            let h1 = hash_parts(&[&h0, &length_prefix(&server_core)]);
+            let client_core = handshake_frame(
+                profile,
+                3,
+                &ClientCoreWire {
+                    handshake_id: client.handshake_id,
+                },
+            )
+            .unwrap();
+            let h2 = hash_parts(&[
+                &h1,
+                &length_prefix(&server_raw),
+                &length_prefix(&client_core),
+            ]);
+            let h3 = hash_parts(&[&h2, &length_prefix(&client_raw)]);
+            for (actual, field) in [
+                (h0, "h0_hex"),
+                (h1, "h1_hex"),
+                (h2, "h2_hex"),
+                (h3, "h3_hex"),
+            ] {
+                assert_eq!(actual.as_slice(), vector_hex(vector, field));
+            }
+            assert_eq!(
+                b64(&confirm_v3(&prk, profile.server_finished(), &h1).unwrap()),
+                server.server_confirm_b64u
+            );
+            assert_eq!(
+                b64(&confirm_v3(&prk, profile.client_finished(), &h2).unwrap()),
+                client.client_confirm_b64u
+            );
+            let session = hkdf_extract_v3(&h3, &prk);
+            assert_eq!(session.as_slice(), vector_hex(vector, "session_prk_hex"));
+            let direction = DirectionV3::ClientToServer;
+            let roots = derive_epoch_zero_v3(profile, &session, direction).unwrap();
+            let material =
+                derive_control_material_v3(profile, roots.control_root(), &h3, direction, 0)
+                    .unwrap();
+            let inner = encode_inner_record_v3(InnerRecordTypeV3::SessionReady, &[]).unwrap();
+            let header = RecordHeaderV3::new(0, 0, (inner.len() + AEAD_TAG_V3_SIZE) as u32);
+            let suite = match init.suite {
+                1 => CipherSuiteV3::ChaCha20Poly1305,
+                2 => CipherSuiteV3::Aes256Gcm,
+                3 => CipherSuiteV3::XWing,
+                _ => panic!("invalid suite"),
+            };
+            let ciphertext = seal_record_v3(
+                profile,
+                suite,
+                material.record_key(),
+                material.nonce_prefix(),
+                &h3,
+                0,
+                direction,
+                &header,
+                &inner,
+            )
+            .unwrap();
+            let mut record = header.encode(profile).unwrap().to_vec();
+            record.extend_from_slice(&ciphertext);
+            assert_eq!(record, vector_hex(vector, "first_record_hex"));
+        }
+    }
+
+    #[tokio::test]
+    async fn endpoint_handshake_uses_application_identities() {
+        for mutual in [false, true] {
+            for suite in [
+                CipherSuiteV3::ChaCha20Poly1305,
+                CipherSuiteV3::Aes256Gcm,
+                CipherSuiteV3::XWing,
+            ] {
+                let client_key = crate::EndpointIdentity::generate();
+                let server_key = crate::EndpointIdentity::generate();
+                let client_public = client_key.public_key();
+                let client_auth = if mutual {
+                    TunnelAuth::mutual_initiator(client_key, server_key.public_key()).unwrap()
+                } else {
+                    TunnelAuth::initiator(server_key.public_key())
+                };
+                let server_auth = if mutual {
+                    TunnelAuth::mutual_responder(server_key, client_public).unwrap()
+                } else {
+                    TunnelAuth::responder(server_key)
+                };
+                let config = |auth: TunnelAuth, local: &str, peer: &str| SessionConfigV3 {
+                    suite,
+                    path: PathKind::Tunnel,
+                    local_endpoint_instance_id: Some(local.into()),
+                    expected_peer_endpoint_instance_id: Some(peer.into()),
+                    authentication: SessionAuthentication::Endpoint {
+                        auth: auth.clone(),
+                        group: "group".into(),
+                        audience: "relay".into(),
+                    },
+                    peer_admission_binding: None,
+                    ..stream_lifecycle_config(auth.role())
+                };
+                let first = config(client_auth, "left", "right");
+                let second = config(server_auth, "right", "left");
+                let (left, right) = memory_carrier_pair_v3_with_capacity(3);
+                let (left, right) =
+                    tokio::try_join!(left.open_stream(), right.accept_stream()).unwrap();
+                let (sent, received) = tokio::try_join!(
+                    client_handshake_v3(&left, &first, 0),
+                    server_handshake_v3(&right, &second, 0, true)
+                )
+                .unwrap();
+                assert_eq!(sent.h3, received.h3);
+                assert_eq!(sent.session_prk, received.session_prk);
+                let (left, right) = memory_carrier_pair_v3_with_capacity(3);
+                let (client, server) = tokio::try_join!(
+                    establish_session_with_limit(
+                        left,
+                        first,
+                        RpcFrameLimit::default(),
+                        DEFAULT_RPC_CONCURRENCY,
+                        None,
+                        true
+                    ),
+                    establish_session_with_limit(
+                        right,
+                        second,
+                        RpcFrameLimit::default(),
+                        DEFAULT_RPC_CONCURRENCY,
+                        None,
+                        true
+                    )
+                )
+                .unwrap();
+                let (sending, receiving) = tokio::try_join!(
+                    client.open_stream("endpoint", StreamMetadata::empty()),
+                    server.accept_stream()
+                )
+                .unwrap();
+                client.rekey().await.unwrap();
+                let request = Bytes::from_static(b"request");
+                sending.write(request.clone()).await.unwrap();
+                assert_eq!(receiving.stream().read().await.unwrap(), Some(request));
+                server.rekey().await.unwrap();
+                let reply = Bytes::from_static(b"response");
+                receiving.stream().write(reply.clone()).await.unwrap();
+                assert_eq!(sending.read().await.unwrap(), Some(reply));
+                tokio::try_join!(client.close(), server.close()).unwrap();
+            }
         }
     }
 
@@ -7052,7 +7475,12 @@ mod tests {
 
     #[test]
     fn send_epoch_root_cleanup_retains_only_the_current_epoch() {
-        let roots = derive_epoch_zero_v3(&[7; 32], DirectionV3::ClientToServer).unwrap();
+        let roots = derive_epoch_zero_v3(
+            WireProfile::TransportV5,
+            &[7; 32],
+            DirectionV3::ClientToServer,
+        )
+        .unwrap();
         let mut epochs = HashMap::from([(0, roots.clone()), (1, roots.clone()), (2, roots)]);
         retain_current_epoch_roots_v3(&mut epochs, 2);
         assert_eq!(epochs.len(), 1);
@@ -7061,7 +7489,12 @@ mod tests {
 
     #[test]
     fn receive_epoch_root_cleanup_preserves_control_current_and_pending_epochs() {
-        let roots = derive_epoch_zero_v3(&[7; 32], DirectionV3::ClientToServer).unwrap();
+        let roots = derive_epoch_zero_v3(
+            WireProfile::TransportV5,
+            &[7; 32],
+            DirectionV3::ClientToServer,
+        )
+        .unwrap();
         let mut epochs = HashMap::from([
             (0, roots.clone()),
             (1, roots.clone()),
@@ -7536,7 +7969,7 @@ mod tests {
             let reader: Arc<dyn CarrierStreamV3> = Arc::new(reader);
             writer.write(&raw).await?;
             writer.close_write().await?;
-            read_handshake_frame_v3(&reader, 1).await
+            read_handshake_frame(WireProfile::TransportV5, &reader, 1).await
         }
         let fsh3 = frames.iter().find(|frame| frame["id"] == "fsh5").unwrap();
         let valid = vector_hex(fsh3, "v5_hex");

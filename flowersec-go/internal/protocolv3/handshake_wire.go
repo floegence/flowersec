@@ -46,6 +46,7 @@ type HandshakeFrame struct {
 }
 
 type ClientInit struct {
+	HPKEEnc                  []byte
 	Profile                  string
 	ChannelID                string
 	SessionContractHash      [32]byte
@@ -105,6 +106,7 @@ type clientInitWire struct {
 	ClientEndpointInstanceID        string `json:"client_endpoint_instance_id"`
 	ClientEphemeralPublicBase64URL  string `json:"client_eph_pub_b64u"`
 	ClientRole                      uint8  `json:"client_role"`
+	HPKEEnc                         string `json:"hpke_enc_b64u,omitempty"`
 	MaxInboundStreams               uint16 `json:"max_inbound_streams"`
 	NonceCBase64URL                 string `json:"nonce_c_b64u"`
 	Profile                         string `json:"profile"`
@@ -146,15 +148,23 @@ type clientFinishedWire struct {
 }
 
 func MarshalControlPreface() []byte {
+	return TransportV5.MarshalControlPreface()
+}
+
+func (profile Profile) MarshalControlPreface() []byte {
 	out := make([]byte, ControlPrefaceSize)
-	copy(out[0:4], "FSC5")
-	out[4] = 5
+	copy(out[0:4], profile.control)
+	out[4] = profile.version
 	out[5] = byte(RoleClient)
 	return out
 }
 
 func ParseControlPreface(raw []byte) error {
-	if len(raw) != ControlPrefaceSize || string(raw[0:4]) != "FSC5" || raw[4] != 5 || raw[5] != byte(RoleClient) {
+	return TransportV5.ParseControlPreface(raw)
+}
+
+func (profile Profile) ParseControlPreface(raw []byte) error {
+	if len(raw) != ControlPrefaceSize || string(raw[0:4]) != profile.control || raw[4] != profile.version || raw[5] != byte(RoleClient) {
 		return ErrInvalidControlPreface
 	}
 	for _, value := range raw[6:] {
@@ -166,15 +176,22 @@ func ParseControlPreface(raw []byte) error {
 }
 
 func ReadHandshakeFrame(reader io.Reader) (*HandshakeFrame, error) {
+	return TransportV5.ReadHandshakeFrame(reader)
+}
+
+func (profile Profile) ReadHandshakeFrame(reader io.Reader) (*HandshakeFrame, error) {
 	var header [HandshakeHeaderSize]byte
 	if _, err := io.ReadFull(reader, header[:]); err != nil {
-		return nil, fmt.Errorf("%w: header: %v", ErrInvalidHandshakeFrame, err)
+		if profile == TunnelAuthV1 {
+			return nil, err
+		}
+		return nil, fmt.Errorf("%w: header: %w", ErrInvalidHandshakeFrame, err)
 	}
-	if string(header[0:4]) != "FSH5" || header[4] != 5 || header[6] != 0 || header[7] != 0 {
+	if string(header[0:4]) != profile.handshake || header[4] != profile.version || header[6] != 0 || header[7] != 0 {
 		return nil, ErrInvalidHandshakeFrame
 	}
 	typ := HandshakeMessageType(header[5])
-	if typ < HandshakeClientInit || typ > HandshakeServerUnavailable {
+	if typ < HandshakeClientInit || typ > profile.lastHandshake {
 		return nil, ErrInvalidHandshakeFrame
 	}
 	payloadLength := binary.BigEndian.Uint32(header[8:12])
@@ -186,7 +203,10 @@ func ReadHandshakeFrame(reader io.Reader) (*HandshakeFrame, error) {
 	}
 	payload := make([]byte, int(payloadLength))
 	if _, err := io.ReadFull(reader, payload); err != nil {
-		return nil, fmt.Errorf("%w: payload: %v", ErrInvalidHandshakeFrame, err)
+		if profile == TunnelAuthV1 {
+			return nil, err
+		}
+		return nil, fmt.Errorf("%w: payload: %w", ErrInvalidHandshakeFrame, err)
 	}
 	if !utf8.Valid(payload) {
 		return nil, ErrInvalidHandshakeFrame
@@ -198,8 +218,12 @@ func ReadHandshakeFrame(reader io.Reader) (*HandshakeFrame, error) {
 }
 
 func ParseHandshakeFrame(raw []byte) (*HandshakeFrame, error) {
+	return TransportV5.ParseHandshakeFrame(raw)
+}
+
+func (profile Profile) ParseHandshakeFrame(raw []byte) (*HandshakeFrame, error) {
 	reader := bytes.NewReader(raw)
-	frame, err := ReadHandshakeFrame(reader)
+	frame, err := profile.ReadHandshakeFrame(reader)
 	if err != nil {
 		return nil, err
 	}
@@ -210,10 +234,15 @@ func ParseHandshakeFrame(raw []byte) (*HandshakeFrame, error) {
 }
 
 func MarshalClientInit(message ClientInit) ([]byte, error) {
-	if err := validateClientInitFields(message); err != nil {
+	return TransportV5.MarshalClientInit(message)
+}
+
+func (profile Profile) MarshalClientInit(message ClientInit) ([]byte, error) {
+	if err := profile.validateClientInitFields(message); err != nil {
 		return nil, err
 	}
 	wire := clientInitWire{
+		HPKEEnc:                         base64.RawURLEncoding.EncodeToString(message.HPKEEnc),
 		ClientAdmissionBindingBase64URL: encodeHandshake32(message.ClientAdmissionBinding),
 		ClientEndpointInstanceID:        message.ClientEndpointInstanceID,
 		ClientEphemeralPublicBase64URL:  base64.RawURLEncoding.EncodeToString(message.ClientEphemeralPublic),
@@ -222,23 +251,37 @@ func MarshalClientInit(message ClientInit) ([]byte, error) {
 		Profile: message.Profile, SelectedFeatures: message.SelectedFeatures,
 		SessionContractHashBase64URL: encodeHandshake32(message.SessionContractHash), Suite: message.Suite,
 	}
-	return marshalHandshakeMessage(HandshakeClientInit, wire)
+	return profile.marshalHandshakeMessage(HandshakeClientInit, wire)
 }
 
 func ParseClientInit(raw []byte) (ClientInit, error) {
-	frame, err := ParseHandshakeFrame(raw)
+	return TransportV5.ParseClientInit(raw)
+}
+
+func (profile Profile) ParseClientInit(raw []byte) (ClientInit, error) {
+	frame, err := profile.ParseHandshakeFrame(raw)
 	if err != nil || frame.Type != HandshakeClientInit {
 		return ClientInit{}, ErrInvalidHandshakeMessage
 	}
-	object, err := decodeHandshakeObject(frame.Payload, []string{
+	fields := []string{
 		"client_admission_binding_b64u", "client_endpoint_instance_id", "client_eph_pub_b64u", "client_role",
 		"channel_id", "max_inbound_streams", "nonce_c_b64u", "profile", "selected_features",
 		"session_contract_hash_b64u", "suite",
-	})
+	}
+	if profile == TunnelAuthV1 {
+		fields = append(fields, "hpke_enc_b64u")
+	}
+	object, err := decodeHandshakeObject(frame.Payload, fields)
 	if err != nil {
 		return ClientInit{}, err
 	}
 	message := ClientInit{}
+	if profile == TunnelAuthV1 {
+		message.HPKEEnc, err = decodeCanonicalBase64URL(object["hpke_enc_b64u"], 32)
+		if err != nil {
+			return ClientInit{}, err
+		}
+	}
 	if message.ClientAdmissionBinding, err = decodeHandshake32(object["client_admission_binding_b64u"]); err != nil {
 		return ClientInit{}, err
 	}
@@ -274,10 +317,10 @@ func ParseClientInit(raw []byte) (ClientInit, error) {
 		return ClientInit{}, err
 	}
 	message.Suite = Suite(suite)
-	if err := validateClientInitFields(message); err != nil {
+	if err := profile.validateClientInitFields(message); err != nil {
 		return ClientInit{}, err
 	}
-	canonical, err := MarshalClientInit(message)
+	canonical, err := profile.MarshalClientInit(message)
 	if err != nil || !bytes.Equal(canonical, raw) {
 		return ClientInit{}, ErrInvalidHandshakeMessage
 	}
@@ -285,6 +328,10 @@ func ParseClientInit(raw []byte) (ClientInit, error) {
 }
 
 func MarshalServerFinishedCore(core ServerFinishedCore, suite Suite) ([]byte, error) {
+	return TransportV5.MarshalServerFinishedCore(core, suite)
+}
+
+func (profile Profile) MarshalServerFinishedCore(core ServerFinishedCore, suite Suite) ([]byte, error) {
 	core.Suite = suite
 	if err := validateServerCoreFields(core); err != nil {
 		return nil, err
@@ -298,10 +345,14 @@ func MarshalServerFinishedCore(core ServerFinishedCore, suite Suite) ([]byte, er
 		ServerEphemeralPublicBase64URL:  base64.RawURLEncoding.EncodeToString(core.ServerEphemeralPublic),
 		SessionContractHashBase64URL:    encodeHandshake32(core.SessionContractHash),
 	}
-	return marshalHandshakeMessage(HandshakeServerFinished, wire)
+	return profile.marshalHandshakeMessage(HandshakeServerFinished, wire)
 }
 
 func MarshalServerFinished(message ServerFinished, suite Suite) ([]byte, error) {
+	return TransportV5.MarshalServerFinished(message, suite)
+}
+
+func (profile Profile) MarshalServerFinished(message ServerFinished, suite Suite) ([]byte, error) {
 	message.Core.Suite = suite
 	if err := validateServerCoreFields(message.Core); err != nil {
 		return nil, err
@@ -316,11 +367,15 @@ func MarshalServerFinished(message ServerFinished, suite Suite) ([]byte, error) 
 		ServerEphemeralPublicBase64URL:  base64.RawURLEncoding.EncodeToString(message.Core.ServerEphemeralPublic),
 		SessionContractHashBase64URL:    encodeHandshake32(message.Core.SessionContractHash),
 	}
-	return marshalHandshakeMessage(HandshakeServerFinished, wire)
+	return profile.marshalHandshakeMessage(HandshakeServerFinished, wire)
 }
 
 func ParseServerFinished(raw []byte, suite Suite) (ServerFinished, error) {
-	frame, err := ParseHandshakeFrame(raw)
+	return TransportV5.ParseServerFinished(raw, suite)
+}
+
+func (profile Profile) ParseServerFinished(raw []byte, suite Suite) (ServerFinished, error) {
+	frame, err := profile.ParseHandshakeFrame(raw)
 	if err != nil || frame.Type != HandshakeServerFinished {
 		return ServerFinished{}, ErrInvalidHandshakeMessage
 	}
@@ -363,7 +418,7 @@ func ParseServerFinished(raw []byte, suite Suite) (ServerFinished, error) {
 	if err := validateServerCoreFields(message.Core); err != nil {
 		return ServerFinished{}, err
 	}
-	canonical, err := MarshalServerFinished(message, suite)
+	canonical, err := profile.MarshalServerFinished(message, suite)
 	if err != nil || !bytes.Equal(canonical, raw) {
 		return ServerFinished{}, ErrInvalidHandshakeMessage
 	}
@@ -371,13 +426,21 @@ func ParseServerFinished(raw []byte, suite Suite) (ServerFinished, error) {
 }
 
 func MarshalClientFinishedCore(handshakeID []byte) ([]byte, error) {
+	return TransportV5.MarshalClientFinishedCore(handshakeID)
+}
+
+func (profile Profile) MarshalClientFinishedCore(handshakeID []byte) ([]byte, error) {
 	if len(handshakeID) < 16 || len(handshakeID) > 32 {
 		return nil, ErrInvalidHandshakeMessage
 	}
-	return marshalHandshakeMessage(HandshakeClientFinished, clientCoreWire{HandshakeIDBase64URL: base64.RawURLEncoding.EncodeToString(handshakeID)})
+	return profile.marshalHandshakeMessage(HandshakeClientFinished, clientCoreWire{HandshakeIDBase64URL: base64.RawURLEncoding.EncodeToString(handshakeID)})
 }
 
 func MarshalClientFinished(message ClientFinished) ([]byte, error) {
+	return TransportV5.MarshalClientFinished(message)
+}
+
+func (profile Profile) MarshalClientFinished(message ClientFinished) ([]byte, error) {
 	if len(message.HandshakeID) < 16 || len(message.HandshakeID) > 32 {
 		return nil, ErrInvalidHandshakeMessage
 	}
@@ -385,11 +448,15 @@ func MarshalClientFinished(message ClientFinished) ([]byte, error) {
 		ClientConfirmBase64URL: encodeHandshake32(message.ClientConfirm),
 		HandshakeIDBase64URL:   base64.RawURLEncoding.EncodeToString(message.HandshakeID),
 	}
-	return marshalHandshakeMessage(HandshakeClientFinished, wire)
+	return profile.marshalHandshakeMessage(HandshakeClientFinished, wire)
 }
 
 func ParseClientFinished(raw []byte) (ClientFinished, error) {
-	frame, err := ParseHandshakeFrame(raw)
+	return TransportV5.ParseClientFinished(raw)
+}
+
+func (profile Profile) ParseClientFinished(raw []byte) (ClientFinished, error) {
+	frame, err := profile.ParseHandshakeFrame(raw)
 	if err != nil || frame.Type != HandshakeClientFinished {
 		return ClientFinished{}, ErrInvalidHandshakeMessage
 	}
@@ -407,7 +474,7 @@ func ParseClientFinished(raw []byte) (ClientFinished, error) {
 	if len(message.HandshakeID) < 16 || len(message.HandshakeID) > 32 {
 		return ClientFinished{}, ErrInvalidHandshakeMessage
 	}
-	canonical, err := MarshalClientFinished(message)
+	canonical, err := profile.MarshalClientFinished(message)
 	if err != nil || !bytes.Equal(canonical, raw) {
 		return ClientFinished{}, ErrInvalidHandshakeMessage
 	}
@@ -415,7 +482,11 @@ func ParseClientFinished(raw []byte) (ClientFinished, error) {
 }
 
 func ValidateClientInit(message ClientInit, expected HandshakeExpectations) error {
-	if err := validateClientInitFields(message); err != nil {
+	return TransportV5.ValidateClientInit(message, expected)
+}
+
+func (profile Profile) ValidateClientInit(message ClientInit, expected HandshakeExpectations) error {
+	if err := profile.validateClientInitFields(message); err != nil {
 		return err
 	}
 	if message.ChannelID != expected.ChannelID || message.Suite != expected.Suite || message.MaxInboundStreams != expected.MaxInboundStreams ||
@@ -439,8 +510,11 @@ func ValidateServerFinished(message ServerFinished, expected HandshakeExpectatio
 	return nil
 }
 
-func validateClientInitFields(message ClientInit) error {
-	if message.Profile != "flowersec/5" || !validHandshakeRegistryID(message.ChannelID, false) || message.ClientRole != byte(RoleClient) ||
+func (profile Profile) validateClientInitFields(message ClientInit) error {
+	if (profile == TunnelAuthV1 && len(message.HPKEEnc) != 32) || (profile == TransportV5 && len(message.HPKEEnc) != 0) {
+		return ErrInvalidHandshakeMessage
+	}
+	if message.Profile != profile.name || !validHandshakeRegistryID(message.ChannelID, false) || message.ClientRole != byte(RoleClient) ||
 		message.SelectedFeatures & ^SupportedFeatureMask != 0 ||
 		message.MaxInboundStreams < 1 || message.MaxInboundStreams > 128 || !validHandshakeRegistryID(message.ClientEndpointInstanceID, true) {
 		return ErrInvalidHandshakeMessage
@@ -457,6 +531,10 @@ func validateServerCoreFields(core ServerFinishedCore) error {
 }
 
 func marshalHandshakeMessage(typ HandshakeMessageType, value any) ([]byte, error) {
+	return TransportV5.marshalHandshakeMessage(typ, value)
+}
+
+func (profile Profile) marshalHandshakeMessage(typ HandshakeMessageType, value any) ([]byte, error) {
 	var payload bytes.Buffer
 	encoder := json.NewEncoder(&payload)
 	encoder.SetEscapeHTML(false)
@@ -468,8 +546,8 @@ func marshalHandshakeMessage(typ HandshakeMessageType, value any) ([]byte, error
 		return nil, ErrHandshakePayloadTooLarge
 	}
 	out := make([]byte, HandshakeHeaderSize+len(payloadBytes))
-	copy(out[0:4], "FSH5")
-	out[4] = 5
+	copy(out[0:4], profile.handshake)
+	out[4] = profile.version
 	out[5] = byte(typ)
 	binary.BigEndian.PutUint32(out[8:12], uint32(len(payloadBytes)))
 	copy(out[12:], payloadBytes)

@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:19d2eb2a-a969-5567-886c-f47cf3cfc207",
+  "serialNumber": "urn:uuid:bdfc3ed8-d32b-5d5f-8268-3997669d022c",
   "version": 1,
   "metadata": {
     "component": {
@@ -14,7 +14,7 @@
     "properties": [
       {
         "name": "flowersec:source-inventory-sha256",
-        "value": "72a5d3308dd9f6391bc920b59c4af6f3c63656b8d54cbae272b2fb7933d859ce"
+        "value": "758c98af9354f658a8f2be91c278680285d62f8a2c67eb59edb8814e2af18b98"
       }
     ]
   },
@@ -2470,6 +2470,34 @@
         {
           "type": "distribution",
           "url": "https://github.com/RustCrypto/MACs"
+        }
+      ],
+      "properties": [
+        {
+          "name": "flowersec:declared-license",
+          "value": "MIT OR Apache-2.0"
+        },
+        {
+          "name": "flowersec:source-offer-required",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "hpke",
+      "version": "0.15.2",
+      "purl": "pkg:cargo/hpke@0.15.2",
+      "bom-ref": "pkg:cargo/hpke@0.15.2",
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://github.com/rozbb/rust-hpke"
         }
       ],
       "properties": [
@@ -10906,6 +10934,90 @@
     },
     {
       "type": "library",
+      "name": "@hpke/common",
+      "version": "1.13.0",
+      "purl": "pkg:npm/%40hpke/common@1.13.0",
+      "bom-ref": "pkg:npm/%40hpke/common@1.13.0",
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@hpke/common/-/common-1.13.0.tgz"
+        }
+      ],
+      "properties": [
+        {
+          "name": "flowersec:declared-license",
+          "value": "MIT"
+        },
+        {
+          "name": "flowersec:source-offer-required",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@hpke/core",
+      "version": "1.10.1",
+      "purl": "pkg:npm/%40hpke/core@1.10.1",
+      "bom-ref": "pkg:npm/%40hpke/core@1.10.1",
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@hpke/core/-/core-1.10.1.tgz"
+        }
+      ],
+      "properties": [
+        {
+          "name": "flowersec:declared-license",
+          "value": "MIT"
+        },
+        {
+          "name": "flowersec:source-offer-required",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@hpke/dhkem-x25519",
+      "version": "1.8.1",
+      "purl": "pkg:npm/%40hpke/dhkem-x25519@1.8.1",
+      "bom-ref": "pkg:npm/%40hpke/dhkem-x25519@1.8.1",
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@hpke/dhkem-x25519/-/dhkem-x25519-1.8.1.tgz"
+        }
+      ],
+      "properties": [
+        {
+          "name": "flowersec:declared-license",
+          "value": "MIT"
+        },
+        {
+          "name": "flowersec:source-offer-required",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
       "name": "@humanfs/core",
       "version": "0.19.2",
       "purl": "pkg:npm/%40humanfs/core@0.19.2",
@@ -17301,6 +17413,7 @@
         "pkg:cargo/futures-util@0.3.34",
         "pkg:cargo/hkdf@0.13.0",
         "pkg:cargo/hmac@0.13.0",
+        "pkg:cargo/hpke@0.15.2",
         "pkg:cargo/http-body-util@0.1.5",
         "pkg:cargo/http@1.5.0",
         "pkg:cargo/hyper-util@0.1.20",
@@ -17367,6 +17480,8 @@
         "pkg:golang/modernc.org/memory@v1.12.1",
         "pkg:golang/modernc.org/sqlite@v1.60.1",
         "pkg:npm/%40floegence/flowersec-node-native@8.1.0",
+        "pkg:npm/%40hpke/core@1.10.1",
+        "pkg:npm/%40hpke/dhkem-x25519@1.8.1",
         "pkg:npm/%40noble/ciphers@2.4.0",
         "pkg:npm/%40noble/curves@2.4.0",
         "pkg:npm/%40noble/hashes@2.4.0",
@@ -18000,6 +18115,22 @@
       "ref": "pkg:cargo/hmac@0.13.0",
       "dependsOn": [
         "pkg:cargo/digest@0.11.3"
+      ]
+    },
+    {
+      "ref": "pkg:cargo/hpke@0.15.2",
+      "dependsOn": [
+        "pkg:cargo/aead@0.6.1",
+        "pkg:cargo/aes-gcm@0.11.1",
+        "pkg:cargo/curve25519-dalek@5.0.0",
+        "pkg:cargo/getrandom@0.4.3",
+        "pkg:cargo/hkdf@0.13.0",
+        "pkg:cargo/hybrid-array@0.4.14",
+        "pkg:cargo/rand_core@0.10.1",
+        "pkg:cargo/sha2@0.11.1",
+        "pkg:cargo/subtle@2.6.1",
+        "pkg:cargo/x25519-dalek@3.0.0",
+        "pkg:cargo/zeroize@1.9.2"
       ]
     },
     {
@@ -20026,6 +20157,22 @@
     {
       "ref": "pkg:npm/%40floegence/flowersec-node-native-linux-x64-gnu@8.1.0",
       "dependsOn": []
+    },
+    {
+      "ref": "pkg:npm/%40hpke/common@1.13.0",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:npm/%40hpke/core@1.10.1",
+      "dependsOn": [
+        "pkg:npm/%40hpke/common@1.13.0"
+      ]
+    },
+    {
+      "ref": "pkg:npm/%40hpke/dhkem-x25519@1.8.1",
+      "dependsOn": [
+        "pkg:npm/%40hpke/common@1.13.0"
+      ]
     },
     {
       "ref": "pkg:npm/%40humanfs/core@0.19.2",

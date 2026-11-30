@@ -129,13 +129,13 @@ func newWebSocketHTTPServer(options WebSocketHTTPServerOptions, transport http.H
 	handler := transport
 	if options.ApplicationHandler != nil || options.AuthorizeWebSocketRequest != nil || options.DirectIngressAliases != nil || options.BindDirectRequest != nil {
 		handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.URL.Path == WebSocketDirectPath || r.URL.Path == WebSocketTunnelPath {
+			if r.URL.Path == WebSocketDirectPath || r.URL.Path == WebSocketTunnelPath || r.URL.Path == WebSocketTunnelAuthPath {
 				if policy := options.AuthorizeWebSocketRequest; policy != nil || options.DirectIngressAliases != nil || options.BindDirectRequest != nil {
 					boundary, _ := options.Handler.(*webSocketBoundary)
 					switch {
 					case boundary != nil && boundary.direct != nil && r.URL.Path == WebSocketDirectPath:
 						boundary.direct.handleDirectWithPolicy(w, r, policy, options.DirectIngressAliases, options.BindDirectRequest)
-					case boundary != nil && boundary.tunnel != nil && r.URL.Path == WebSocketTunnelPath:
+					case boundary != nil && boundary.tunnel != nil && r.URL.Path == boundary.tunnelPath:
 						boundary.tunnel(w, r, policy)
 					default:
 						http.Error(w, "request rejected", http.StatusForbidden)
@@ -420,10 +420,11 @@ type webSocketHandlerBoundary interface {
 // webSocketBoundary rejects direct use as an http.Server.Handler. The
 // WebSocketHTTPServer constructor unwraps it only after it has fixed TLS.
 type webSocketBoundary struct {
-	handler http.Handler
-	enabled bool
-	direct  *Acceptor
-	tunnel  func(http.ResponseWriter, *http.Request, func(*http.Request) bool)
+	tunnelPath string
+	handler    http.Handler
+	enabled    bool
+	direct     *Acceptor
+	tunnel     func(http.ResponseWriter, *http.Request, func(*http.Request) bool)
 }
 
 func (boundary *webSocketBoundary) ServeHTTP(writer http.ResponseWriter, request *http.Request) {

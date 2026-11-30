@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:64c87e89-75e7-5bb3-8ac4-61364ffc8c03",
+  "serialNumber": "urn:uuid:01a22e44-8117-54e2-8c4e-f77563234672",
   "version": 1,
   "metadata": {
     "component": {
@@ -14,7 +14,7 @@
     "properties": [
       {
         "name": "flowersec:source-inventory-sha256",
-        "value": "72a5d3308dd9f6391bc920b59c4af6f3c63656b8d54cbae272b2fb7933d859ce"
+        "value": "758c98af9354f658a8f2be91c278680285d62f8a2c67eb59edb8814e2af18b98"
       }
     ]
   },
@@ -1714,6 +1714,34 @@
         {
           "type": "distribution",
           "url": "https://github.com/RustCrypto/MACs"
+        }
+      ],
+      "properties": [
+        {
+          "name": "flowersec:declared-license",
+          "value": "MIT OR Apache-2.0"
+        },
+        {
+          "name": "flowersec:source-offer-required",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "hpke",
+      "version": "0.15.2",
+      "purl": "pkg:cargo/hpke@0.15.2",
+      "bom-ref": "pkg:cargo/hpke@0.15.2",
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://github.com/rozbb/rust-hpke"
         }
       ],
       "properties": [
@@ -6400,6 +6428,7 @@
         "pkg:cargo/futures-util@0.3.34",
         "pkg:cargo/hkdf@0.13.0",
         "pkg:cargo/hmac@0.13.0",
+        "pkg:cargo/hpke@0.15.2",
         "pkg:cargo/http-body-util@0.1.5",
         "pkg:cargo/http@1.5.0",
         "pkg:cargo/hyper-util@0.1.20",
@@ -6863,6 +6892,22 @@
       "ref": "pkg:cargo/hmac@0.13.0",
       "dependsOn": [
         "pkg:cargo/digest@0.11.3"
+      ]
+    },
+    {
+      "ref": "pkg:cargo/hpke@0.15.2",
+      "dependsOn": [
+        "pkg:cargo/aead@0.6.1",
+        "pkg:cargo/aes-gcm@0.11.1",
+        "pkg:cargo/curve25519-dalek@5.0.0",
+        "pkg:cargo/getrandom@0.4.3",
+        "pkg:cargo/hkdf@0.13.0",
+        "pkg:cargo/hybrid-array@0.4.14",
+        "pkg:cargo/rand_core@0.10.1",
+        "pkg:cargo/sha2@0.11.1",
+        "pkg:cargo/subtle@2.6.1",
+        "pkg:cargo/x25519-dalek@3.0.0",
+        "pkg:cargo/zeroize@1.9.2"
       ]
     },
     {

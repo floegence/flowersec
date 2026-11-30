@@ -19,6 +19,8 @@ test("derives the published production dependency ranges with lock coverage", ()
     name: "flowersec-package-cache-preflight",
     private: true,
     dependencies: {
+      "@hpke/core": "1.10.1",
+      "@hpke/dhkem-x25519": "1.8.1",
       "@noble/ciphers": "2.4.0",
       "@noble/curves": "2.4.0",
       "@noble/hashes": "2.4.0",

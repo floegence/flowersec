@@ -62,6 +62,7 @@ mod session_v3;
 mod tls_v3;
 mod transport;
 mod transport_v3;
+mod tunnel_auth;
 mod tunnel_runtime_v3;
 mod unicode151_generated;
 mod websocket_transport;
@@ -86,7 +87,10 @@ pub use acceptor_v3::{
     AcceptError, AcceptErrorCode, Acceptor, AcceptorOptions, DirectAuthorizer, DirectHandlers,
     WebSocketAcceptorOptions,
 };
-pub use artifact_v3::{Artifact, ArtifactError, ArtifactLease, ArtifactSpendError};
+pub use artifact_v3::{
+    Artifact, ArtifactError, ArtifactLease, ArtifactSpendError, TunnelAuthArtifact,
+    parse_tunnel_auth_artifact,
+};
 pub use connection_controller::{
     ArtifactSource, ArtifactSourceError, ConnectionController,
     ConnectionControllerConfigurationError, ConnectionControllerError,
@@ -110,6 +114,11 @@ pub use transport::{
     RpcPeer, RpcPeerExt, Session, SessionError, SessionTermination, StreamMetadata,
     StreamMetadataError, UnreliableMessageChannel, UnreliableMessageError,
     UnreliableMessageErrorCode, UnreliableSendOutcome,
+};
+pub use tunnel_auth::{
+    EndpointAuthError, EndpointIdentity, EndpointPublicKey, TunnelAuth, TunnelAuthArtifactSource,
+    TunnelAuthLease, TunnelAuthOptions, connect_authenticated_tunnel,
+    new_authenticated_tunnel_controller,
 };
 pub use tunnel_runtime_v3::{
     RuntimeAuthorizationRequest, TunnelAdmissionOptions, TunnelAuthorizationError,

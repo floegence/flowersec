@@ -40,6 +40,29 @@ pub(crate) const SESSION_CONTRACT_LABEL_V3: &[u8] = b"flowersec-v5-session-contr
 pub(crate) const CANDIDATES_LABEL_V3: &[u8] = b"flowersec-v5-candidates\0";
 pub(crate) const ADMISSION_LABEL_V3: &[u8] = b"flowersec-v5-admission\0";
 pub(crate) const ACCEPTOR_ADMISSIONS_LABEL_V3: &[u8] = b"flowersec-v5-acceptor-admissions\0";
+pub(crate) const ENDPOINT_PROFILE: &str = "flowersec-tunnel-auth/1";
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum WireProfile {
+    TransportV5,
+    EndpointAuth,
+}
+
+impl WireProfile {
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Self::TransportV5 => SESSION_PROFILE_V3,
+            Self::EndpointAuth => ENDPOINT_PROFILE,
+        }
+    }
+
+    pub(crate) fn version(self) -> u8 {
+        match self {
+            Self::TransportV5 => 5,
+            Self::EndpointAuth => 1,
+        }
+    }
+}
 const FORBIDDEN_FSA5_REASONS: &[&str] = &[
     "browser_pin_opaque",
     "ca_untrusted",
@@ -56,6 +79,53 @@ const FORBIDDEN_FSA5_REASONS: &[&str] = &[
 
 #[derive(Clone)]
 pub struct Artifact(Arc<ValidatedArtifactV3>, Option<Arc<HashSet<String>>>);
+
+#[derive(Clone, Debug)]
+pub struct TunnelAuthArtifact(pub(crate) Artifact);
+
+pub fn parse_tunnel_auth_artifact(
+    input: impl AsRef<[u8]>,
+) -> Result<TunnelAuthArtifact, ArtifactError> {
+    Artifact::parse_profile(input.as_ref(), WireProfile::EndpointAuth).map(TunnelAuthArtifact)
+}
+
+impl TunnelAuthArtifact {
+    pub fn credential_lookup_key(&self) -> String {
+        self.0.credential_lookup_key()
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn endpoint_admission_matches_shared_vectors() {
+    let vectors: Vec<Value> = serde_json::from_str(include_str!(
+        "../../testdata/tunnel_auth_v1/transcript.json"
+    ))
+    .unwrap();
+    assert_eq!(vectors.len(), 6);
+    for vector in vectors {
+        for leg in vector["legs"].as_array().unwrap() {
+            let raw = leg["ticket"].as_str().unwrap();
+            assert!(Artifact::parse(raw).is_err());
+            let ticket = parse_tunnel_auth_artifact(raw).unwrap();
+            assert_eq!(
+                ticket.credential_lookup_key(),
+                leg["lookup_key"].as_str().unwrap()
+            );
+            let frame = ticket.0.encode_fsb3("edge").unwrap();
+            let hex = |raw: &[u8]| {
+                raw.iter()
+                    .map(|byte| format!("{byte:02x}"))
+                    .collect::<String>()
+            };
+            assert_eq!(hex(&frame.raw), leg["admission_hex"].as_str().unwrap());
+            assert_eq!(hex(&frame.binding), leg["binding_hex"].as_str().unwrap());
+            let mut changed: Value = serde_json::from_str(raw).unwrap();
+            changed["session"]["e2ee_psk_b64u"] = Value::Null;
+            assert!(parse_tunnel_auth_artifact(jcs_value(&changed).unwrap()).is_err());
+        }
+    }
+}
 
 impl std::fmt::Debug for Artifact {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -86,6 +156,7 @@ impl From<ArtifactError> for Fsb3DecodeErrorV3 {
 
 #[derive(Debug)]
 struct ValidatedArtifactV3 {
+    profile: WireProfile,
     canonical_json: Box<[u8]>,
     wire: ArtifactWireV3,
     candidates: Vec<CanonicalCandidateV3>,
@@ -100,10 +171,17 @@ impl Artifact {
             PathWireV3::Direct { routing_token, .. } => routing_token,
             PathWireV3::Tunnel { token, .. } => token,
         };
-        URL_SAFE_NO_PAD.encode(Sha256::digest(token.as_bytes()))
+        let digest = URL_SAFE_NO_PAD.encode(Sha256::digest(token.as_bytes()));
+        match self.0.profile {
+            WireProfile::TransportV5 => digest,
+            WireProfile::EndpointAuth => format!("{ENDPOINT_PROFILE}:{digest}"),
+        }
     }
     pub fn parse(input: impl AsRef<[u8]>) -> Result<Self, ArtifactError> {
-        let input = input.as_ref();
+        Self::parse_profile(input.as_ref(), WireProfile::TransportV5)
+    }
+
+    fn parse_profile(input: &[u8], profile: WireProfile) -> Result<Self, ArtifactError> {
         if input.len() > MAX_ARTIFACT_BYTES {
             return Err(ArtifactError::TooLarge);
         }
@@ -113,16 +191,28 @@ impl Artifact {
         if canonical.as_slice() != input {
             return Err(ArtifactError::Invalid);
         }
+        let forbidden = match profile {
+            WireProfile::TransportV5 => "auth_mode",
+            WireProfile::EndpointAuth => "e2ee_psk_b64u",
+        };
+        if value["session"].get(forbidden).is_some() {
+            return Err(ArtifactError::Invalid);
+        }
         let wire: ArtifactWireV3 =
             serde_json::from_value(value).map_err(|_| ArtifactError::Invalid)?;
-        let candidates = validate_artifact(&wire)?;
+        let candidates = validate_artifact(&wire, profile)?;
         let candidate_set_json = jcs_serialize(&candidates)?;
         if candidate_set_json.len() > MAX_CANDIDATE_SET_BYTES {
             return Err(ArtifactError::Invalid);
         }
-        let candidate_set_hash = hash_lp(CANDIDATES_LABEL_V3, &candidate_set_json);
+        let domain: &[u8] = match profile {
+            WireProfile::TransportV5 => CANDIDATES_LABEL_V3,
+            WireProfile::EndpointAuth => b"flowersec-tunnel-auth-v1-candidates\0",
+        };
+        let candidate_set_hash = hash_lp(domain, &candidate_set_json);
         Ok(Self(
             Arc::new(ValidatedArtifactV3 {
+                profile,
                 canonical_json: canonical.into(),
                 wire,
                 candidates,
@@ -239,6 +329,13 @@ impl Artifact {
     }
 
     pub(crate) fn connection_plan(&self) -> Result<ConnectionPlanV3, ArtifactError> {
+        self.connection_plan_with_auth(None)
+    }
+
+    pub(crate) fn connection_plan_with_auth(
+        &self,
+        endpoint: Option<&crate::tunnel_auth::TunnelPolicy>,
+    ) -> Result<ConnectionPlanV3, ArtifactError> {
         let wire = &self.0.wire;
         let (path, role, local_endpoint_instance_id, expected_peer_endpoint_instance_id) =
             match &wire.path {
@@ -260,6 +357,37 @@ impl Artifact {
                 ),
             };
         let session = &wire.session;
+        let authentication = match (self.0.profile, endpoint) {
+            (WireProfile::TransportV5, None) => decode32(
+                session
+                    .e2ee_psk_b64u
+                    .as_deref()
+                    .ok_or(ArtifactError::Invalid)?,
+            )
+            .ok_or(ArtifactError::Invalid)?
+            .into(),
+            (WireProfile::EndpointAuth, Some(policy))
+                if path == PathKind::Tunnel
+                    && policy.auth.role() == role
+                    && Some(policy.auth.mode().name()) == session.auth_mode.as_deref()
+                    && u64::from(policy.suite) == session.default_suite
+                    && policy
+                        .channel
+                        .as_ref()
+                        .is_none_or(|value| value == &session.channel_id)
+                    && policy
+                        .audience
+                        .as_deref()
+                        .is_none_or(|value| value == wire.path.listener_audience()) =>
+            {
+                crate::session_v3::SessionAuthentication::Endpoint {
+                    auth: policy.auth.clone(),
+                    group: wire.path.rendezvous_group_id().to_owned(),
+                    audience: wire.path.listener_audience().to_owned(),
+                }
+            }
+            _ => return Err(ArtifactError::Invalid),
+        };
         let suite = match session.default_suite {
             1 => CipherSuiteV3::ChaCha20Poly1305,
             2 => CipherSuiteV3::Aes256Gcm,
@@ -278,7 +406,7 @@ impl Artifact {
                 session_contract_hash: decode32(&session.contract_hash_b64u)
                     .ok_or(ArtifactError::Invalid)?,
                 suite,
-                psk: decode32(&session.e2ee_psk_b64u).ok_or(ArtifactError::Invalid)?,
+                authentication,
                 max_inbound_streams: u16::try_from(session.max_inbound_streams)
                     .map_err(|_| ArtifactError::Invalid)?,
                 idle_timeout: Duration::from_secs(session.idle_timeout_seconds),
@@ -326,7 +454,10 @@ impl Artifact {
                 "listener_audience".into(),
                 Value::String(wire.path.listener_audience().to_owned()),
             );
-            object.insert("profile".into(), Value::String("flowersec/5".into()));
+            object.insert(
+                "profile".into(),
+                Value::String(self.0.profile.name().into()),
+            );
             object.insert(
                 "rendezvous_group_id".into(),
                 Value::String(wire.path.rendezvous_group_id().to_owned()),
@@ -366,11 +497,15 @@ impl Artifact {
             return Err(ArtifactError::Invalid);
         }
         let mut raw = Vec::with_capacity(12 + payload.len());
-        raw.extend_from_slice(b"FSB5");
-        raw.extend_from_slice(&[5, path_code, 0, 0]);
+        let (magic, domain): (&[u8; 4], &[u8]) = match self.0.profile {
+            WireProfile::TransportV5 => (b"FSB5", ADMISSION_LABEL_V3),
+            WireProfile::EndpointAuth => (b"FTB1", b"flowersec-tunnel-auth-v1-admission\0"),
+        };
+        raw.extend_from_slice(magic);
+        raw.extend_from_slice(&[self.0.profile.version(), path_code, 0, 0]);
         raw.extend_from_slice(&(payload.len() as u32).to_be_bytes());
         raw.extend_from_slice(&payload);
-        let mut preimage = ADMISSION_LABEL_V3.to_vec();
+        let mut preimage = domain.to_vec();
         preimage.extend_from_slice(&raw);
         Ok(EncodedFsb3 {
             raw,
@@ -423,7 +558,18 @@ pub(crate) struct AdmissionResponseV3 {
 }
 
 pub(crate) fn decode_fsa3(frame: &[u8]) -> Result<AdmissionResponseV3, ArtifactError> {
-    if frame.len() < 8 || &frame[..4] != b"FSA5" || frame[4] != 5 {
+    decode_profile_admission(frame, WireProfile::TransportV5)
+}
+
+pub(crate) fn decode_profile_admission(
+    frame: &[u8],
+    profile: WireProfile,
+) -> Result<AdmissionResponseV3, ArtifactError> {
+    let magic = match profile {
+        WireProfile::TransportV5 => b"FSA5",
+        WireProfile::EndpointAuth => b"FTA1",
+    };
+    if frame.len() < 8 || &frame[..4] != magic || frame[4] != profile.version() {
         return Err(ArtifactError::Invalid);
     }
     let status = match frame[5] {
@@ -475,7 +621,10 @@ struct SessionWireV3 {
     rekey_prepare_timeout_seconds: u64,
     rekey_completion_timeout_seconds: u64,
     max_inbound_streams: u64,
-    e2ee_psk_b64u: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    e2ee_psk_b64u: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    auth_mode: Option<String>,
     allowed_suites: Vec<u64>,
     default_suite: u64,
     selected_features: u64,
@@ -819,7 +968,7 @@ pub(crate) struct SessionParametersV3 {
     pub(crate) channel_id: String,
     pub(crate) session_contract_hash: [u8; 32],
     pub(crate) suite: CipherSuiteV3,
-    pub(crate) psk: [u8; 32],
+    pub(crate) authentication: crate::session_v3::SessionAuthentication,
     pub(crate) max_inbound_streams: u16,
     pub(crate) idle_timeout: Duration,
     pub(crate) establish_timeout: Duration,
@@ -830,7 +979,11 @@ pub(crate) struct SessionParametersV3 {
 impl CanonicalCandidateV3 {
     pub(crate) fn policy_digest(&self) -> Result<[u8; 32], ArtifactError> {
         Ok(hash_lp(
-            b"flowersec-v5-tls-policy\0",
+            if self.wire_profile == ENDPOINT_PROFILE {
+                b"flowersec-tunnel-auth-v1-tls-policy\0"
+            } else {
+                b"flowersec-v5-tls-policy\0"
+            },
             &jcs_serialize(&self.tls)?,
         ))
     }
@@ -869,11 +1022,17 @@ pub(crate) enum TransportSecurityFailureV3 {
     UnknownTls,
 }
 
-fn validate_artifact(wire: &ArtifactWireV3) -> Result<Vec<CanonicalCandidateV3>, ArtifactError> {
-    if wire.v != 5 || wire.profile != SESSION_PROFILE_V3 {
+fn validate_artifact(
+    wire: &ArtifactWireV3,
+    profile: WireProfile,
+) -> Result<Vec<CanonicalCandidateV3>, ArtifactError> {
+    if wire.v != profile.version()
+        || wire.profile != profile.name()
+        || (profile == WireProfile::EndpointAuth && wire.path.kind() != "tunnel")
+    {
         return Err(ArtifactError::Invalid);
     }
-    validate_session(&wire.session)?;
+    validate_session(&wire.session, profile)?;
     if !valid_registry_id(wire.path.rendezvous_group_id(), 128)
         || !valid_registry_id(wire.path.listener_audience(), 128)
     {
@@ -899,7 +1058,7 @@ fn validate_artifact(wire: &ArtifactWireV3) -> Result<Vec<CanonicalCandidateV3>,
         }
         _ => {}
     }
-    let candidates = validate_candidates(wire.path.kind(), wire.path.candidates())?;
+    let candidates = validate_candidates(wire.path.kind(), wire.path.candidates(), profile)?;
     if wire.scoped.len() > 8 {
         return Err(ArtifactError::Invalid);
     }
@@ -918,7 +1077,7 @@ fn validate_artifact(wire: &ArtifactWireV3) -> Result<Vec<CanonicalCandidateV3>,
         let mut nodes = 0;
         validate_scoped_value(&payload, 1, &mut nodes, true)?;
     }
-    if wire.correlation.v != 5 || wire.correlation.tags.len() > 8 {
+    if wire.correlation.v != profile.version() || wire.correlation.tags.len() > 8 {
         return Err(ArtifactError::Invalid);
     }
     let mut tags = HashSet::new();
@@ -933,7 +1092,25 @@ fn validate_artifact(wire: &ArtifactWireV3) -> Result<Vec<CanonicalCandidateV3>,
     Ok(candidates)
 }
 
-fn validate_session(session: &SessionWireV3) -> Result<(), ArtifactError> {
+fn validate_session(session: &SessionWireV3, profile: WireProfile) -> Result<(), ArtifactError> {
+    match profile {
+        WireProfile::TransportV5
+            if session
+                .e2ee_psk_b64u
+                .as_deref()
+                .and_then(decode32)
+                .is_none() =>
+        {
+            return Err(ArtifactError::Invalid);
+        }
+        WireProfile::EndpointAuth
+            if !matches!(session.auth_mode.as_deref(), Some("responder" | "mutual"))
+                || session.allowed_suites.len() != 1 =>
+        {
+            return Err(ArtifactError::Invalid);
+        }
+        _ => {}
+    }
     if !valid_registry_id(&session.channel_id, 128)
         || !(1..=MAX_SAFE_INTEGER).contains(&session.init_expire_at_unix_s)
         || session.idle_timeout_seconds > u64::from(u32::MAX)
@@ -942,7 +1119,6 @@ fn validate_session(session: &SessionWireV3) -> Result<(), ArtifactError> {
         || session.rekey_completion_timeout_seconds != 30
         || !(1..=128).contains(&session.max_inbound_streams)
         || session.selected_features != 0
-        || decode32(&session.e2ee_psk_b64u).is_none()
         || decode32(&session.contract_hash_b64u).is_none()
         || session.allowed_suites.is_empty()
         || !session
@@ -956,14 +1132,21 @@ fn validate_session(session: &SessionWireV3) -> Result<(), ArtifactError> {
     {
         return Err(ArtifactError::Invalid);
     }
-    let projection = serde_json::json!({
+    let mut projection = serde_json::json!({
         "allowed_suites": session.allowed_suites, "channel_id": session.channel_id,
         "default_suite": session.default_suite, "establish_timeout_seconds": session.establish_timeout_seconds,
         "idle_timeout_seconds": session.idle_timeout_seconds, "max_inbound_streams": session.max_inbound_streams,
-        "profile": SESSION_PROFILE_V3, "rekey_completion_timeout_seconds": session.rekey_completion_timeout_seconds,
+        "profile": profile.name(), "rekey_completion_timeout_seconds": session.rekey_completion_timeout_seconds,
         "rekey_prepare_timeout_seconds": session.rekey_prepare_timeout_seconds, "selected_features": session.selected_features,
     });
-    let expected = hash_lp(SESSION_CONTRACT_LABEL_V3, &jcs_value(&projection)?);
+    let domain: &[u8] = match profile {
+        WireProfile::TransportV5 => SESSION_CONTRACT_LABEL_V3,
+        WireProfile::EndpointAuth => {
+            projection["auth_mode"] = serde_json::json!(session.auth_mode);
+            b"flowersec-tunnel-auth-v1-session-contract\0"
+        }
+    };
+    let expected = hash_lp(domain, &jcs_value(&projection)?);
     if decode32(&session.contract_hash_b64u) != Some(expected) {
         return Err(ArtifactError::Invalid);
     }
@@ -973,6 +1156,7 @@ fn validate_session(session: &SessionWireV3) -> Result<(), ArtifactError> {
 fn validate_candidates(
     kind: &str,
     source: &[CandidateWireV3],
+    profile: WireProfile,
 ) -> Result<Vec<CanonicalCandidateV3>, ArtifactError> {
     if source.is_empty() || source.len() > 4 {
         return Err(ArtifactError::Invalid);
@@ -984,16 +1168,18 @@ fn validate_candidates(
         if !valid_candidate_id(&candidate.id)
             || !ids.insert(candidate.id.as_str())
             || candidate.wire_profile
-                != match kind {
-                    "direct" => DIRECT_PROFILE_V3,
-                    "tunnel" => TUNNEL_PROFILE_V3,
+                != match (profile, kind) {
+                    (WireProfile::TransportV5, "direct") => DIRECT_PROFILE_V3,
+                    (WireProfile::TransportV5, "tunnel") => TUNNEL_PROFILE_V3,
+                    (WireProfile::EndpointAuth, "tunnel") => ENDPOINT_PROFILE,
                     _ => return Err(ArtifactError::Invalid),
                 }
         {
             return Err(ArtifactError::Invalid);
         }
         validate_tls_policy(&candidate.tls)?;
-        let normalized_url = normalize_url_v3(kind, candidate.carrier, &candidate.url)?;
+        let normalized_url =
+            normalize_profile_url(profile, kind, candidate.carrier, &candidate.url)?;
         let endpoint = format!("{}\0{kind}\0{normalized_url}", candidate.carrier.as_str());
         if !endpoints.insert(endpoint) {
             return Err(ArtifactError::Invalid);
@@ -1075,6 +1261,15 @@ pub(crate) fn normalize_url_v3(
     carrier: CarrierWireV3,
     raw: &str,
 ) -> Result<String, ArtifactError> {
+    normalize_profile_url(WireProfile::TransportV5, kind, carrier, raw)
+}
+
+pub(crate) fn normalize_profile_url(
+    profile: WireProfile,
+    kind: &str,
+    carrier: CarrierWireV3,
+    raw: &str,
+) -> Result<String, ArtifactError> {
     if raw.is_empty() || raw.len() > 2048 || raw.contains(['\\', '?', '#', '%']) {
         return Err(ArtifactError::Invalid);
     }
@@ -1095,11 +1290,16 @@ pub(crate) fn normalize_url_v3(
         return Err(ArtifactError::Invalid);
     }
     let (host, port) = normalize_authority(authority)?;
+    let suffix = match profile {
+        WireProfile::TransportV5 => format!("v5/{kind}"),
+        WireProfile::EndpointAuth if kind == "tunnel" => "tunnel-auth/v1".to_owned(),
+        _ => return Err(ArtifactError::Invalid),
+    };
     let expected = match carrier {
-        CarrierWireV3::Websocket if scheme == "wss" => format!("/flowersec/v5/{kind}"),
+        CarrierWireV3::Websocket if scheme == "wss" => format!("/flowersec/{suffix}"),
         CarrierWireV3::RawQuic if scheme == "quic" && matches!(path, "" | "/") => String::new(),
         CarrierWireV3::Webtransport if scheme == "https" => {
-            format!("/flowersec/webtransport/v5/{kind}")
+            format!("/flowersec/webtransport/{suffix}")
         }
         _ => return Err(ArtifactError::Invalid),
     };

@@ -1379,7 +1379,12 @@ async fn acquire_lease_for_mode(
         }
         _ => ConnectionFailure::ArtifactSource(error),
     })?;
-    if !lease.artifact_for_connector().matches_key_exchange(mode) {
+    let artifact = lease.artifact_for_connector();
+    let valid = match inner.options.connector.endpoint.as_ref() {
+        Some(policy) => artifact.connection_plan_with_auth(Some(policy)).is_ok(),
+        None => artifact.matches_key_exchange(mode),
+    };
+    if !valid {
         return Err(connect_failure(
             ConnectErrorCode::ArtifactInvalid,
             RetryDisposition::Terminal,

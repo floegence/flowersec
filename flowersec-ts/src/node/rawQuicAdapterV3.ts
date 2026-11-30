@@ -1,6 +1,7 @@
 import { getCACertificates } from "node:tls";
 
-import type { ArtifactV3, CanonicalArtifactCandidateV3 } from "../v3/artifact.js";
+import type { ConnectionArtifact, CanonicalArtifactCandidateV3 } from "../v3/artifact.js";
+import { endpointIngress, tunnelAuthProfile } from "../v3/wireProfile.js";
 import type { NativeCarrierSessionV3 } from "../v3/carrier.js";
 import {
   snapshotTransportSecurityPolicyV3,
@@ -21,7 +22,7 @@ type NodeTLSRootsV3 = string | Uint8Array | readonly (string | Uint8Array)[];
 export async function createNodeRawQuicClientV3(
   driver: NativeRawQuicDriver | NativeWebTransportDriver,
   candidate: CanonicalArtifactCandidateV3,
-  artifact: ArtifactV3,
+  artifact: ConnectionArtifact,
   attemptNowUnixSeconds: number,
   options: Readonly<{
     roots?: NodeTLSRootsV3;
@@ -32,7 +33,7 @@ export async function createNodeRawQuicClientV3(
 ): Promise<NativeCarrierSessionV3> {
   const raw = "connectRawQuic" in driver;
   if (candidate.carrier !== (raw ? "raw_quic" : "webtransport")) throw new TransportFailureV3("invalid_artifact");
-  if (candidate.wire_profile !== alpnForPathV3(artifact.path.kind)) {
+  if (candidate.wire_profile !== (artifact.v === 1 ? tunnelAuthProfile : alpnForPathV3(artifact.path.kind))) {
     throw new TransportFailureV3("invalid_artifact");
   }
   let url: URL;
@@ -41,7 +42,8 @@ export async function createNodeRawQuicClientV3(
   } catch {
     throw new TransportFailureV3("invalid_artifact");
   }
-  if ((raw ? url.protocol !== "quic:" || url.pathname !== "" : url.protocol !== "https:" || url.href !== candidate.normalized_url || url.pathname !== FLOWERSEC_V3_PATHS.webtransport[artifact.path.kind]) || url.search !== "" || url.hash !== "" ||
+  const connectPath = artifact.v === 1 ? endpointIngress.webtransport : FLOWERSEC_V3_PATHS.webtransport[artifact.path.kind];
+  if ((raw ? url.protocol !== "quic:" || url.pathname !== "" : url.protocol !== "https:" || url.href !== candidate.normalized_url || url.pathname !== connectPath) || url.search !== "" || url.hash !== "" ||
       url.username !== "" || url.password !== "") {
     throw new TransportFailureV3("invalid_artifact");
   }
@@ -58,7 +60,7 @@ export async function createNodeRawQuicClientV3(
     host: unbracket(url.hostname),
     port: url.port === "" ? 443 : Number(url.port),
     serverName: unbracket(url.hostname),
-    path: artifact.path.kind,
+    path: artifact.v === 1 ? "authenticated_tunnel" : artifact.path.kind,
     inboundBidirectionalStreamCapacity: artifact.session.max_inbound_streams + 2,
     handshakeTimeoutMs,
   } as const;

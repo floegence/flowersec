@@ -23,6 +23,7 @@ private enum TransportV3SessionLifecycle: Equatable, Sendable {
 }
 
 actor TransportV3Session {
+  nonisolated let wireProfile: ArtifactProfile
   nonisolated let usesHybridKeyExchange: Bool
   nonisolated let path: PathKind
   nonisolated let endpointInstanceID: String?
@@ -126,6 +127,7 @@ actor TransportV3Session {
     rpc: any RPCPeer
   ) throws {
     self.carrier = carrier
+    wireProfile = config.wireProfile
     usesHybridKeyExchange = config.suite == .xWing
     self.config = RuntimeConfig(role: config.role, suite: config.suite, maxInboundStreams: config.maxInboundStreams,
       idleTimeout: config.idleTimeout, deadlines: config.deadlines, rpcServerOptions: config.rpcServerOptions)
@@ -154,13 +156,13 @@ actor TransportV3Session {
     sendRoots = [
       0: try TransportV3Crypto.deriveEpochZero(
         sessionPRK: material.sessionPRK,
-        direction: sendDirection
+        direction: sendDirection, profile: wireProfile
       )
     ]
     receiveRoots = [
       0: try TransportV3Crypto.deriveEpochZero(
         sessionPRK: material.sessionPRK,
-        direction: receiveDirection
+        direction: receiveDirection, profile: wireProfile
       )
     ]
   }
@@ -363,9 +365,9 @@ actor TransportV3Session {
         rekeyRoot: currentRoots.rekeyRoot,
         h3: h3,
         direction: sendDirection,
-        nextEpoch: nextEpoch
+        nextEpoch: nextEpoch, profile: wireProfile
       )
-      sendRoots[nextEpoch] = try TransportV3Crypto.deriveEpochRoots(epochSecret: nextSecret)
+      sendRoots[nextEpoch] = try TransportV3Crypto.deriveEpochRoots(epochSecret: nextSecret, profile: wireProfile)
       try checkRekeyPreparation(requestID: requestID)
 
       let waiter = PendingSessionRekeyV3(
@@ -805,7 +807,7 @@ actor TransportV3Session {
         var preface = try SetupPrefaceV3(
           openerRole: openerRole,
           logicalStreamID: id,
-          initialEpoch: initialEpoch
+          initialEpoch: initialEpoch, profile: wireProfile
         )
         preface = try preface.withSetupMAC(
           TransportV3Crypto.computeSetupMAC(
@@ -847,7 +849,7 @@ actor TransportV3Session {
         releasePermit = false
         try await stream.sendOpen(openRaw)
         let rejection = try await stream.receiveOpenResponse(
-          expectedOpenHash: try computeOpenHashV3(openRaw)
+          expectedOpenHash: try computeOpenHashV3(openRaw, profile: wireProfile)
         )
         try outboundLedger.validOpen(id)
         if let rejection {
@@ -951,7 +953,7 @@ actor TransportV3Session {
       defer { finishInboundResponder() }
       let reader = TransportV3CarrierReader(stream: carrierStream)
       let rawPreface = try await reader.readExact(TransportV3Crypto.setupPrefaceBytes)
-      let preface = try SetupPrefaceV3(encoded: rawPreface)
+      let preface = try SetupPrefaceV3(encoded: rawPreface, profile: wireProfile)
       guard
         preface.openerRole == peerOpenerRole,
         preface.initialEpoch == receiveEpoch,
@@ -1037,7 +1039,7 @@ actor TransportV3Session {
         receiveSequence: 1
       )
       streams[preface.logicalStreamID] = stream
-      try await stream.sendOpenACK(computeOpenHashV3(openRaw))
+      try await stream.sendOpenACK(computeOpenHashV3(openRaw, profile: wireProfile))
       guard await stream.isUsableAfterOpenACK() else { return }
       guard acceptsPeerStreamAfterGoAway(preface.logicalStreamID) else {
         try? await stream.reset()
@@ -1100,7 +1102,7 @@ actor TransportV3Session {
       sendSequence: 0,
       receiveSequence: 1
     )
-    var payload = try computeOpenHashV3(openRaw)
+    var payload = try computeOpenHashV3(openRaw, profile: wireProfile)
     payload.appendUInt16BE(reason)
     try await stream.sendOpenReject(payload)
     await carrierStream.close()
@@ -1174,12 +1176,12 @@ actor TransportV3Session {
       controlRoot: roots.controlRoot,
       h3: h3,
       direction: sendDirection,
-      epoch: sendEpoch
+      epoch: sendEpoch, profile: wireProfile
     )
     let header = RecordHeaderV3(
       epoch: sendEpoch,
       sequence: controlSendSequence,
-      ciphertextLength: UInt32(inner.count + TransportV3Crypto.aeadTagBytes)
+      ciphertextLength: UInt32(inner.count + TransportV3Crypto.aeadTagBytes), profile: wireProfile
     )
     if controlSendSequence == UInt64.max {
       controlSendExhausted = true
@@ -1203,7 +1205,7 @@ actor TransportV3Session {
 
   private func readControl() async throws -> (InnerRecordTypeV3, Data) {
     let rawHeader = try await controlReader.readExact(TransportV3Crypto.recordHeaderBytes)
-    let header = try RecordHeaderV3(encoded: rawHeader)
+    let header = try RecordHeaderV3(encoded: rawHeader, profile: wireProfile)
     let cutsOver: Bool
     if header.epoch == controlReceiveEpoch {
       cutsOver = false
@@ -1227,7 +1229,7 @@ actor TransportV3Session {
       controlRoot: roots.controlRoot,
       h3: h3,
       direction: receiveDirection,
-      epoch: header.epoch
+      epoch: header.epoch, profile: wireProfile
     )
     let plaintext = try TransportV3Crypto.openRecord(
       suite: config.suite,
@@ -1261,7 +1263,7 @@ actor TransportV3Session {
     expectedSequence: UInt64
   ) async throws -> (InnerRecordTypeV3, Data, RecordHeaderV3) {
     let rawHeader = try await reader.readExact(TransportV3Crypto.recordHeaderBytes)
-    let header = try RecordHeaderV3(encoded: rawHeader)
+    let header = try RecordHeaderV3(encoded: rawHeader, profile: wireProfile)
     guard header.epoch == expectedEpoch, header.sequence == expectedSequence else {
       throw TransportV3SessionError.protocolViolation
     }
@@ -1274,7 +1276,7 @@ actor TransportV3Session {
       h3: h3,
       logicalStreamID: logicalStreamID,
       direction: receiveDirection,
-      epoch: header.epoch
+      epoch: header.epoch, profile: wireProfile
     )
     let plaintext = try TransportV3Crypto.openRecord(
       suite: config.suite,
@@ -1361,9 +1363,9 @@ actor TransportV3Session {
       rekeyRoot: current.rekeyRoot,
       h3: h3,
       direction: receiveDirection,
-      nextEpoch: nextEpoch
+      nextEpoch: nextEpoch, profile: wireProfile
     )
-    receiveRoots[nextEpoch] = try TransportV3Crypto.deriveEpochRoots(epochSecret: secret)
+    receiveRoots[nextEpoch] = try TransportV3Crypto.deriveEpochRoots(epochSecret: secret, profile: wireProfile)
   }
 
   private func handleSessionKeyUpdate(_ payload: Data) async throws {
@@ -2200,6 +2202,7 @@ fileprivate final class TransportV3ApplicationIO: @unchecked Sendable {
 }
 
 private actor TransportV3ByteStream: ByteStream {
+  private let wireProfile: ArtifactProfile
   static let reservedRPCStreamKind = "flowersec.rpc.v5"
 
   nonisolated let id: UInt64
@@ -2263,6 +2266,7 @@ private actor TransportV3ByteStream: ByteStream {
     receiveSequence: UInt64
   ) {
     self.session = session
+    wireProfile = session.wireProfile
     self.carrier = carrier
     self.reader = reader ?? TransportV3CarrierReader(stream: carrier)
     writer = TransportV3CarrierWriter(stream: carrier)
@@ -2759,14 +2763,14 @@ private actor TransportV3ByteStream: ByteStream {
         let roots = try await session.root(direction: sendDirection, epoch: sendEpoch)
         if let failure = self.terminal { throw failure }
         material = try TransportV3Crypto.deriveStreamMaterial(streamRoot: roots.streamRoot,
-          h3: h3, logicalStreamID: id, direction: sendDirection, epoch: sendEpoch)
+          h3: h3, logicalStreamID: id, direction: sendDirection, epoch: sendEpoch, profile: wireProfile)
         sendMaterial = material
       }
       if type == .data { try RPCWriteAdmission.current?.commit() }
       let header = RecordHeaderV3(
         epoch: sendEpoch,
         sequence: sendSequence,
-        ciphertextLength: UInt32(inner.count + TransportV3Crypto.aeadTagBytes)
+        ciphertextLength: UInt32(inner.count + TransportV3Crypto.aeadTagBytes), profile: wireProfile
       )
       if sendSequence == UInt64.max {
         sendExhausted = true
@@ -2806,7 +2810,7 @@ private actor TransportV3ByteStream: ByteStream {
 
   private func readRecordUnlocked() async throws -> (InnerRecordTypeV3, Data) {
     let rawHeader = try await reader.readExact(TransportV3Crypto.recordHeaderBytes)
-    let header = try RecordHeaderV3(encoded: rawHeader)
+    let header = try RecordHeaderV3(encoded: rawHeader, profile: wireProfile)
     let priorACK =
       receivePriorACK && header.epoch == receivePriorEpoch
       && header.sequence == receivePriorSequence
@@ -2824,7 +2828,7 @@ private actor TransportV3ByteStream: ByteStream {
       let roots = try await session.root(direction: receiveDirection, epoch: header.epoch)
       if let terminal { throw terminal }
       material = try TransportV3Crypto.deriveStreamMaterial(streamRoot: roots.streamRoot,
-        h3: h3, logicalStreamID: id, direction: receiveDirection, epoch: header.epoch)
+        h3: h3, logicalStreamID: id, direction: receiveDirection, epoch: header.epoch, profile: wireProfile)
       if !priorACK { receiveMaterial = material }
     }
     let plaintext = try TransportV3Crypto.openRecord(

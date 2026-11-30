@@ -109,7 +109,7 @@ private enum HandshakeHexError: Error {
   case invalidByte
 }
 
-private func handshakeHex(_ value: String) throws -> Data {
+func handshakeHex(_ value: String) throws -> Data {
   guard value.utf8.count.isMultiple(of: 2) else { throw HandshakeHexError.invalidLength }
   var data = Data()
   data.reserveCapacity(value.utf8.count / 2)

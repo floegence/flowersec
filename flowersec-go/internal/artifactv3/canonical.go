@@ -28,6 +28,7 @@ const (
 
 type sessionContractCanonical struct {
 	AllowedSuites                 []uint16 `json:"allowed_suites"`
+	AuthMode                      string   `json:"auth_mode,omitempty"`
 	ChannelID                     string   `json:"channel_id"`
 	DefaultSuite                  uint16   `json:"default_suite"`
 	EstablishTimeoutSeconds       uint16   `json:"establish_timeout_seconds"`
@@ -40,17 +41,34 @@ type sessionContractCanonical struct {
 }
 
 func ComputeSessionContractHash(session SessionContract) ([32]byte, []byte, error) {
+	return TransportV5.ComputeSessionContractHash(session)
+}
+
+func (profile WireProfile) ComputeSessionContractHash(session SessionContract) ([32]byte, []byte, error) {
+	switch profile {
+	case TunnelAuthV1:
+		if (session.AuthMode != "responder" && session.AuthMode != "mutual") || len(session.AllowedSuites) != 1 || session.E2EEPSK != ([32]byte{}) {
+			return [32]byte{}, nil, ErrInvalidArtifact
+		}
+	case TransportV5:
+		if session.AuthMode != "" {
+			return [32]byte{}, nil, ErrInvalidArtifact
+		}
+	default:
+		return [32]byte{}, nil, ErrInvalidArtifact
+	}
 	if err := validateSessionFields(session); err != nil {
 		return [32]byte{}, nil, err
 	}
 	canonical, err := canonicalJSON(sessionContractCanonical{
 		AllowedSuites:                 session.AllowedSuites,
+		AuthMode:                      session.AuthMode,
 		ChannelID:                     session.ChannelID,
 		DefaultSuite:                  session.DefaultSuite,
 		EstablishTimeoutSeconds:       session.EstablishTimeoutSeconds,
 		IdleTimeoutSeconds:            session.IdleTimeoutSeconds,
 		MaxInboundStreams:             session.MaxInboundStreams,
-		Profile:                       Profile,
+		Profile:                       profile.Name(),
 		RekeyCompletionTimeoutSeconds: session.RekeyCompletionTimeoutSeconds,
 		RekeyPrepareTimeoutSeconds:    session.RekeyPrepareTimeoutSeconds,
 		SelectedFeatures:              session.SelectedFeatures,
@@ -58,7 +76,7 @@ func ComputeSessionContractHash(session SessionContract) ([32]byte, []byte, erro
 	if err != nil {
 		return [32]byte{}, nil, err
 	}
-	return hashCanonical(SessionContractHashLabelV3, canonical), canonical, nil
+	return hashCanonical(profile.domain("session-contract"), canonical), canonical, nil
 }
 
 func validateSessionFields(session SessionContract) error {
@@ -97,7 +115,11 @@ func validateSessionFields(session SessionContract) error {
 }
 
 func CanonicalizeCandidates(kind PathKind, candidates []Candidate) ([]CanonicalCandidate, []byte, [32]byte, error) {
-	if kind != PathDirect && kind != PathTunnel {
+	return TransportV5.CanonicalizeCandidates(kind, candidates)
+}
+
+func (profile WireProfile) CanonicalizeCandidates(kind PathKind, candidates []Candidate) ([]CanonicalCandidate, []byte, [32]byte, error) {
+	if !profile.accepts(kind) {
 		return nil, nil, [32]byte{}, fmt.Errorf("%w: path kind", ErrInvalidCandidate)
 	}
 	if len(candidates) < 1 || len(candidates) > MaxCandidates {
@@ -117,7 +139,7 @@ func CanonicalizeCandidates(kind PathKind, candidates []Candidate) ([]CanonicalC
 		if len(candidate.URL) < 1 || len(candidate.URL) > 2_048 {
 			return nil, nil, [32]byte{}, fmt.Errorf("%w: candidate URL length", ErrInvalidCandidate)
 		}
-		normalized, err := normalizeCandidateURL(kind, candidate.Carrier, candidate.URL)
+		normalized, err := profile.normalizeCandidateURL(kind, candidate.Carrier, candidate.URL)
 		if err != nil {
 			return nil, nil, [32]byte{}, err
 		}
@@ -127,7 +149,7 @@ func CanonicalizeCandidates(kind PathKind, candidates []Candidate) ([]CanonicalC
 		if candidate.NormalizedURL != "" && candidate.NormalizedURL != normalized {
 			return nil, nil, [32]byte{}, fmt.Errorf("%w: normalized URL mismatch", ErrInvalidCandidate)
 		}
-		wireProfile := "flowersec-" + string(kind) + "/5"
+		wireProfile := profile.CandidateProfile(kind)
 		if candidate.WireProfile != wireProfile {
 			return nil, nil, [32]byte{}, fmt.Errorf("%w: wire profile", ErrInvalidCandidate)
 		}
@@ -165,21 +187,29 @@ func CanonicalizeCandidates(kind PathKind, candidates []Candidate) ([]CanonicalC
 	if len(canonical) > MaxCanonicalCandidateSet {
 		return nil, nil, [32]byte{}, fmt.Errorf("%w: canonical candidate set too large", ErrInvalidCandidate)
 	}
-	return canonicalCandidates, canonical, hashCanonical(CandidatesHashLabelV3, canonical), nil
+	return canonicalCandidates, canonical, hashCanonical(profile.domain("candidates"), canonical), nil
 }
 
 // MatchesTunnelEndpoint compares a local ingress with the signed candidate using
 // the same URL rules used to compute its admission binding.
 func MatchesTunnelEndpoint(raw string, candidate Candidate) bool {
-	normalized, err := NormalizeTunnelEndpoint(candidate.Carrier, raw)
+	profile := TransportV5
+	if candidate.WireProfile == TunnelAuthProfile {
+		profile = TunnelAuthV1
+	}
+	normalized, err := profile.NormalizeTunnelEndpoint(candidate.Carrier, raw)
 	return err == nil && normalized == candidate.NormalizedURL
 }
 
 func NormalizeTunnelEndpoint(carrier Carrier, raw string) (string, error) {
+	return TransportV5.NormalizeTunnelEndpoint(carrier, raw)
+}
+
+func (profile WireProfile) NormalizeTunnelEndpoint(carrier Carrier, raw string) (string, error) {
 	if raw == "" || len(raw) > 2048 {
 		return "", ErrInvalidCandidate
 	}
-	return normalizeCandidateURL(PathTunnel, carrier, raw)
+	return profile.normalizeCandidateURL(PathTunnel, carrier, raw)
 }
 
 func NormalizeDirectEndpoint(carrier Carrier, raw string) (string, error) {
@@ -190,6 +220,10 @@ func NormalizeDirectEndpoint(carrier Carrier, raw string) (string, error) {
 }
 
 func normalizeCandidateURL(kind PathKind, carrier Carrier, raw string) (string, error) {
+	return TransportV5.normalizeCandidateURL(kind, carrier, raw)
+}
+
+func (profile WireProfile) normalizeCandidateURL(kind PathKind, carrier Carrier, raw string) (string, error) {
 	if strings.ContainsAny(raw, "\\?#%") {
 		return "", fmt.Errorf("%w: forbidden URL component", ErrInvalidCandidate)
 	}
@@ -218,7 +252,7 @@ func normalizeCandidateURL(kind PathKind, carrier Carrier, raw string) (string, 
 	switch carrier {
 	case CarrierWebSocket:
 		wantScheme = "wss"
-		wantPath = "/flowersec/v5/" + string(kind)
+		wantPath = "/flowersec" + profile.pathSuffix(kind)
 	case CarrierRawQUIC:
 		wantScheme = "quic"
 		if path != "" && path != "/" {
@@ -227,7 +261,7 @@ func normalizeCandidateURL(kind PathKind, carrier Carrier, raw string) (string, 
 		path = ""
 	case CarrierWebTransport:
 		wantScheme = "https"
-		wantPath = "/flowersec/webtransport/v5/" + string(kind)
+		wantPath = "/flowersec/webtransport" + profile.pathSuffix(kind)
 	default:
 		return "", fmt.Errorf("%w: carrier %q", ErrInvalidCandidate, carrier)
 	}

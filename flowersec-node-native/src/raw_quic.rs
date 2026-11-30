@@ -270,12 +270,17 @@ impl RawQuicSessionBinding {
         match self.session.profile() {
             PathProfile::Direct => "direct",
             PathProfile::Tunnel => "tunnel",
+            PathProfile::AuthenticatedTunnel => "authenticated_tunnel",
         }
     }
 
     #[napi(getter, js_name = "wireVersion")]
     pub fn wire_version(&self) -> u32 {
-        5
+        if self.session.profile() == PathProfile::AuthenticatedTunnel {
+            1
+        } else {
+            5
+        }
     }
 
     #[napi(getter, js_name = "inboundBidirectionalStreamCapacity")]
@@ -506,6 +511,7 @@ fn profile(value: &str) -> Result<PathProfile> {
     match value {
         "direct" => Ok(PathProfile::Direct),
         "tunnel" => Ok(PathProfile::Tunnel),
+        "authenticated_tunnel" => Ok(PathProfile::AuthenticatedTunnel),
         _ => Err(stable_error("invalid_path")),
     }
 }

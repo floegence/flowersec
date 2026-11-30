@@ -20,8 +20,9 @@ import (
 )
 
 const (
-	ALPNDirect = "flowersec-direct/5"
-	ALPNTunnel = "flowersec-tunnel/5"
+	ALPNDirect     = "flowersec-direct/5"
+	ALPNTunnel     = "flowersec-tunnel/5"
+	ALPNTunnelAuth = "flowersec-tunnel-auth/1"
 
 	streamResetCode        quic.StreamErrorCode      = 0xf502
 	closeCode              quic.ApplicationErrorCode = 0xf500
@@ -239,7 +240,7 @@ func newSession(conn *quic.Conn, transport *quic.Transport, packetConn net.Packe
 		return nil, carrier.ErrUnreliableUnavailable
 	}
 	path := carrier.PathDirect
-	if state.TLS.NegotiatedProtocol == ALPNTunnel {
+	if state.TLS.NegotiatedProtocol == ALPNTunnel || state.TLS.NegotiatedProtocol == ALPNTunnelAuth {
 		path = carrier.PathTunnel
 	}
 	return &Session{conn: conn, transport: transport, packetConn: packetConn, path: path, capacity: capacity}, nil
@@ -529,7 +530,9 @@ func hasServerCertificate(config *tls.Config) bool {
 	return false
 }
 
-func validALPN(value string) bool { return value == ALPNDirect || value == ALPNTunnel }
+func validALPN(value string) bool {
+	return value == ALPNDirect || value == ALPNTunnel || value == ALPNTunnelAuth
+}
 
 var _ carrier.Session = (*Session)(nil)
 var _ carrier.UnreliableTransport = (*Session)(nil)

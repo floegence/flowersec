@@ -1,4 +1,7 @@
 import type { Session } from "../public/contract.js";
+import { bindEndpointLease, bindEndpointSource, type TunnelAuthLease, type TunnelAuthOptions, type TunnelAuthSource } from "../tunnelAuth/artifact.js";
+import type { TunnelAuth } from "../tunnelAuth/credentials.js";
+import { endpointIngress } from "../v3/wireProfile.js";
 import { SDK_DEFAULTS } from "../defaults.js";
 import { connectorRPCLimits } from "../v3/connectorRPCLimits.js";
 import { createRPCRouter, freezeRPCHandlers, RPCHandlers, type SessionHandlerBinding } from "../public/sessionHandlers.js";
@@ -81,6 +84,14 @@ export async function createConnectionControllerV3(
   options: ConnectionControllerOptionsV3 = {},
 ): Promise<ConnectionControllerV3<Session>> {
   return createBrowserController(source, options);
+}
+
+export async function connectAuthenticatedTunnel(lease: TunnelAuthLease, auth: TunnelAuth, options: TunnelAuthOptions & Omit<SessionOptionsV3, "keyExchange" | "enableHybridKeyExchange"> = {}): Promise<Session> {
+  return connectV3(bindEndpointLease(lease, auth, options), { ...options, keyExchange: "classic" });
+}
+
+export async function newAuthenticatedTunnelController(source: TunnelAuthSource, auth: TunnelAuth, options: TunnelAuthOptions & Omit<ConnectionControllerOptionsV3, "keyExchange" | "enableHybridKeyExchange"> = {}): Promise<ConnectionControllerV3<Session>> {
+  return createBrowserController(bindEndpointSource(source, auth, options), { ...options, keyExchange: "classic" });
 }
 
 export async function createBrowserController(source: ArtifactSourceV3, options: ConnectionControllerOptionsV3, rotation?: RotationDriver<Session>): Promise<ConnectionControllerV3<Session>> {
@@ -276,7 +287,7 @@ function browserRuntime(
       if (candidate.carrier !== "websocket" || candidate.tls.mode !== "ca") {
         throw new TransportFailureV3("tls_unsupported");
       }
-      validateBrowserWebSocketURL(candidate.normalized_url, artifact.path.kind);
+      validateBrowserWebSocketURL(candidate.normalized_url, artifact.path.kind, artifact.v === 1);
       return await dialBrowserWebSocket(candidate, artifact, candidate.normalized_url, signal);
     },
   };
@@ -317,7 +328,7 @@ async function dialBrowserWebSocket(
     WebSocket?: new (url: string, protocols?: string | string[]) => WebSocketLikeV3;
   }).WebSocket;
   if (Constructor === undefined) throw new TransportFailureV3("tls_unsupported");
-  const protocol = artifact.path.kind === "direct" ? "flowersec.direct.v5" : "flowersec.tunnel.v5";
+  const protocol = artifact.v === 1 ? endpointIngress.subprotocol : artifact.path.kind === "direct" ? "flowersec.direct.v5" : "flowersec.tunnel.v5";
   let socket: WebSocketLikeV3;
   try { socket = new Constructor(targetURL, protocol); } catch (error) {
     throw new TransportFailureV3("connection_failed", undefined, error);
@@ -341,10 +352,10 @@ function profileWebSocketURL(candidateURL: string, profileOrigin: string): strin
   }
 }
 
-function validateBrowserWebSocketURL(raw: string, path: "direct" | "tunnel"): void {
+function validateBrowserWebSocketURL(raw: string, path: "direct" | "tunnel", authenticated: boolean): void {
   let parsed: URL;
   try { parsed = new URL(raw); } catch { throw new TransportFailureV3("invalid_artifact"); }
-  const expectedPath = path === "direct" ? "/flowersec/v5/direct" : "/flowersec/v5/tunnel";
+  const expectedPath = authenticated ? endpointIngress.websocket : `/flowersec/v5/${path}`;
   if (parsed.href !== raw || parsed.protocol !== "wss:" || parsed.username !== "" || parsed.password !== "" ||
       parsed.pathname !== expectedPath || parsed.search !== "" || parsed.hash !== "") {
     throw new TransportFailureV3("invalid_artifact");

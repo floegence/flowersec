@@ -3,6 +3,8 @@ export { RPCHandlers } from "../public/sessionHandlers.js";
 export type { RPCHandler, RPCHandlerResult, NotificationHandler, SessionHandlerBinding } from "../public/sessionHandlers.js";
 export {
   connectV3 as connect,
+  connectAuthenticatedTunnel,
+  newAuthenticatedTunnelController,
   createConnectionControllerV3 as createConnectionController,
   connectPrivateLoopbackV1,
   connectHTTPDirectV1,

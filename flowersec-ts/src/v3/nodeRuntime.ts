@@ -11,6 +11,7 @@ import tls, {
 } from "node:tls";
 
 import type { WebSocketLike } from "../ws-client/binaryTransport.js";
+import { endpointIngress, tunnelAuthProfile } from "./wireProfile.js";
 import type { CanonicalArtifactCandidateV3 } from "./artifact.js";
 import { defineRuntimeCapabilityDescriptorV3, type RuntimeCapabilityTupleV3 } from "./capability.js";
 import { snapshotTransportSecurityPolicyV3, TransportFailureV3, type TransportSecuritySnapshotV3 } from "./security.js";
@@ -273,7 +274,7 @@ export async function connectNodeWebSocketV3(
     ? websocketSubprotocolForPathV3("direct")
     : candidate.wire_profile === FLOWERSEC_V3_WIRE_PROFILES.tunnel
       ? websocketSubprotocolForPathV3("tunnel")
-      : invalidProfile();
+      : candidate.wire_profile === tunnelAuthProfile ? endpointIngress.subprotocol : invalidProfile();
   let webSocket: NodeWebSocketV3;
   try {
     webSocket = new Constructor(candidate.normalized_url, [subprotocol], {
@@ -376,6 +377,7 @@ function tuplesFor(carrier: "websocket" | "raw_quic" | "webtransport", datagrams
 }
 
 function pathFromProfile(profile: string): string {
+  if (profile === tunnelAuthProfile) return endpointIngress.websocket;
   if (profile === FLOWERSEC_V3_WIRE_PROFILES.direct) return FLOWERSEC_V3_PATHS.websocket.direct;
   if (profile === FLOWERSEC_V3_WIRE_PROFILES.tunnel) return FLOWERSEC_V3_PATHS.websocket.tunnel;
   throw new TransportFailureV3("invalid_artifact");

@@ -49,47 +49,67 @@ type RecordMaterial struct {
 }
 
 func DeriveEpochZero(sessionPRK [32]byte, direction Direction) (EpochRoots, error) {
+	return TransportV5.DeriveEpochZero(sessionPRK, direction)
+}
+
+func (profile Profile) DeriveEpochZero(sessionPRK [32]byte, direction Direction) (EpochRoots, error) {
 	if err := direction.validate(); err != nil {
 		return EpochRoots{}, err
 	}
-	epochSecret := expand32(sessionPRK, labelWith("flowersec v5 epoch zero", []byte{byte(direction)}))
-	return DeriveEpochRoots(epochSecret)
+	epochSecret := expand32(sessionPRK, labelWith(profile.keyPrefix+"epoch zero", []byte{byte(direction)}))
+	return profile.DeriveEpochRoots(epochSecret)
 }
 
 func DeriveNextEpoch(rekeyRoot, h3 [32]byte, direction Direction, nextEpoch uint32) ([32]byte, error) {
+	return TransportV5.DeriveNextEpoch(rekeyRoot, h3, direction, nextEpoch)
+}
+
+func (profile Profile) DeriveNextEpoch(rekeyRoot, h3 [32]byte, direction Direction, nextEpoch uint32) ([32]byte, error) {
 	if err := direction.validate(); err != nil {
 		return [32]byte{}, err
 	}
 	var epoch [4]byte
 	binary.BigEndian.PutUint32(epoch[:], nextEpoch)
-	return expand32(rekeyRoot, labelWith("flowersec v5 next epoch", h3[:], []byte{byte(direction)}, epoch[:])), nil
+	return expand32(rekeyRoot, labelWith(profile.keyPrefix+"next epoch", h3[:], []byte{byte(direction)}, epoch[:])), nil
 }
 
 // DeriveEpochRoots expands a previously derived epoch secret into the roots
 // shared by the control, stream, setup-MAC, and rekey protocols.
 func DeriveEpochRoots(epochSecret [32]byte) (EpochRoots, error) {
+	return TransportV5.DeriveEpochRoots(epochSecret)
+}
+
+func (profile Profile) DeriveEpochRoots(epochSecret [32]byte) (EpochRoots, error) {
 	roots := EpochRoots{EpochSecret: epochSecret}
 	internalhkdf.ExpandBlocksSHA256(epochSecret,
-		internalhkdf.BlockSHA256{Info: labelWith("flowersec v5 control root"), Output: &roots.ControlRoot},
-		internalhkdf.BlockSHA256{Info: labelWith("flowersec v5 stream root"), Output: &roots.StreamRoot},
-		internalhkdf.BlockSHA256{Info: labelWith("flowersec v5 setup root"), Output: &roots.SetupMACRoot},
-		internalhkdf.BlockSHA256{Info: labelWith("flowersec v5 rekey root"), Output: &roots.RekeyRoot},
+		internalhkdf.BlockSHA256{Info: labelWith(profile.keyPrefix + "control root"), Output: &roots.ControlRoot},
+		internalhkdf.BlockSHA256{Info: labelWith(profile.keyPrefix + "stream root"), Output: &roots.StreamRoot},
+		internalhkdf.BlockSHA256{Info: labelWith(profile.keyPrefix + "setup root"), Output: &roots.SetupMACRoot},
+		internalhkdf.BlockSHA256{Info: labelWith(profile.keyPrefix + "rekey root"), Output: &roots.RekeyRoot},
 	)
 	return roots, nil
 }
 
 func DeriveStreamMaterial(streamRoot, h3 [32]byte, logicalStreamID uint64, direction Direction, epoch uint32) (RecordMaterial, error) {
+	return TransportV5.DeriveStreamMaterial(streamRoot, h3, logicalStreamID, direction, epoch)
+}
+
+func (profile Profile) DeriveStreamMaterial(streamRoot, h3 [32]byte, logicalStreamID uint64, direction Direction, epoch uint32) (RecordMaterial, error) {
 	if logicalStreamID == 0 {
 		return RecordMaterial{}, ErrInvalidSetupPreface
 	}
-	return deriveRecordMaterial(streamRoot, "flowersec v5 stream", h3, logicalStreamID, direction, epoch)
+	return profile.deriveRecordMaterial(streamRoot, "stream", h3, logicalStreamID, direction, epoch)
 }
 
 func DeriveControlMaterial(controlRoot, h3 [32]byte, direction Direction, epoch uint32) (RecordMaterial, error) {
-	return deriveRecordMaterial(controlRoot, "flowersec v5 control", h3, 0, direction, epoch)
+	return TransportV5.DeriveControlMaterial(controlRoot, h3, direction, epoch)
 }
 
-func deriveRecordMaterial(root [32]byte, secretLabel string, h3 [32]byte, logicalStreamID uint64, direction Direction, epoch uint32) (RecordMaterial, error) {
+func (profile Profile) DeriveControlMaterial(controlRoot, h3 [32]byte, direction Direction, epoch uint32) (RecordMaterial, error) {
+	return profile.deriveRecordMaterial(controlRoot, "control", h3, 0, direction, epoch)
+}
+
+func (profile Profile) deriveRecordMaterial(root [32]byte, secretLabel string, h3 [32]byte, logicalStreamID uint64, direction Direction, epoch uint32) (RecordMaterial, error) {
 	if err := direction.validate(); err != nil {
 		return RecordMaterial{}, err
 	}
@@ -97,18 +117,22 @@ func deriveRecordMaterial(root [32]byte, secretLabel string, h3 [32]byte, logica
 	var epochBytes [4]byte
 	binary.BigEndian.PutUint64(id[:], logicalStreamID)
 	binary.BigEndian.PutUint32(epochBytes[:], epoch)
-	secret := expand32(root, labelWith(secretLabel, h3[:], id[:], []byte{byte(direction)}, epochBytes[:]))
-	key, prefix := recordKeyAndNonce(secret, "flowersec v5 record key", "flowersec v5 nonce")
+	secret := expand32(root, labelWith(profile.keyPrefix+secretLabel, h3[:], id[:], []byte{byte(direction)}, epochBytes[:]))
+	key, prefix := recordKeyAndNonce(secret, profile.keyPrefix+"record key", profile.keyPrefix+"nonce")
 	return RecordMaterial{Secret: secret, RecordKey: key, NoncePrefix: prefix}, nil
 }
 
 func ComputeSetupMAC(setupRoot, h3 [32]byte, preface SetupPreface) ([32]byte, error) {
-	raw, err := preface.MarshalBinary()
+	return TransportV5.ComputeSetupMAC(setupRoot, h3, preface)
+}
+
+func (profile Profile) ComputeSetupMAC(setupRoot, h3 [32]byte, preface SetupPreface) ([32]byte, error) {
+	raw, err := profile.MarshalSetupPreface(preface)
 	if err != nil {
 		return [32]byte{}, err
 	}
 	mac := hmac.New(sha256.New, setupRoot[:])
-	_, _ = mac.Write(labelWith("flowersec-v5-setup"))
+	_, _ = mac.Write(labelWith(profile.hashPrefix + "setup"))
 	_, _ = mac.Write(h3[:])
 	_, _ = mac.Write(raw[:24])
 	var out [32]byte
@@ -117,7 +141,11 @@ func ComputeSetupMAC(setupRoot, h3 [32]byte, preface SetupPreface) ([32]byte, er
 }
 
 func VerifySetupMAC(setupRoot, h3 [32]byte, preface SetupPreface) bool {
-	want, err := ComputeSetupMAC(setupRoot, h3, preface)
+	return TransportV5.VerifySetupMAC(setupRoot, h3, preface)
+}
+
+func (profile Profile) VerifySetupMAC(setupRoot, h3 [32]byte, preface SetupPreface) bool {
+	want, err := profile.ComputeSetupMAC(setupRoot, h3, preface)
 	if err != nil {
 		return false
 	}
@@ -125,20 +153,29 @@ func VerifySetupMAC(setupRoot, h3 [32]byte, preface SetupPreface) bool {
 }
 
 type RecordCipher struct {
+	profile     Profile
 	aead        cipher.AEAD
 	noncePrefix [4]byte
 }
 
 func NewRecordCipher(suite Suite, key [32]byte, prefix [4]byte) (*RecordCipher, error) {
+	return TransportV5.NewRecordCipher(suite, key, prefix)
+}
+
+func (profile Profile) NewRecordCipher(suite Suite, key [32]byte, prefix [4]byte) (*RecordCipher, error) {
 	aead, err := newAEAD(suite, key)
 	if err != nil {
 		return nil, err
 	}
-	return &RecordCipher{aead: aead, noncePrefix: prefix}, nil
+	return &RecordCipher{profile: profile, aead: aead, noncePrefix: prefix}, nil
 }
 
 func SealRecord(suite Suite, key [32]byte, noncePrefix [4]byte, h3 [32]byte, logicalStreamID uint64, direction Direction, header RecordHeader, plaintext []byte) ([]byte, error) {
-	codec, err := NewRecordCipher(suite, key, noncePrefix)
+	return TransportV5.SealRecord(suite, key, noncePrefix, h3, logicalStreamID, direction, header, plaintext)
+}
+
+func (profile Profile) SealRecord(suite Suite, key [32]byte, noncePrefix [4]byte, h3 [32]byte, logicalStreamID uint64, direction Direction, header RecordHeader, plaintext []byte) ([]byte, error) {
+	codec, err := profile.NewRecordCipher(suite, key, noncePrefix)
 	if err != nil {
 		return nil, err
 	}
@@ -152,17 +189,21 @@ func (codec *RecordCipher) Seal(h3 [32]byte, logicalStreamID uint64, direction D
 	if uint64(len(plaintext))+AEADTagBytes != uint64(header.CiphertextLength) {
 		return nil, ErrInvalidRecordHeader
 	}
-	rawHeader, err := header.MarshalBinary()
+	rawHeader, err := codec.profile.MarshalRecordHeader(header)
 	if err != nil {
 		return nil, err
 	}
 	nonce := recordNonce(codec.noncePrefix, header.Sequence)
-	aad := recordAAD(h3, logicalStreamID, direction, rawHeader)
+	aad := codec.profile.recordAAD(h3, logicalStreamID, direction, rawHeader)
 	return codec.aead.Seal(nil, nonce[:], plaintext, aad), nil
 }
 
 func OpenRecord(suite Suite, key [32]byte, noncePrefix [4]byte, h3 [32]byte, logicalStreamID uint64, direction Direction, header RecordHeader, ciphertext []byte) ([]byte, error) {
-	codec, err := NewRecordCipher(suite, key, noncePrefix)
+	return TransportV5.OpenRecord(suite, key, noncePrefix, h3, logicalStreamID, direction, header, ciphertext)
+}
+
+func (profile Profile) OpenRecord(suite Suite, key [32]byte, noncePrefix [4]byte, h3 [32]byte, logicalStreamID uint64, direction Direction, header RecordHeader, ciphertext []byte) ([]byte, error) {
+	codec, err := profile.NewRecordCipher(suite, key, noncePrefix)
 	if err != nil {
 		return nil, err
 	}
@@ -176,12 +217,12 @@ func (codec *RecordCipher) Open(h3 [32]byte, logicalStreamID uint64, direction D
 	if len(ciphertext) != int(header.CiphertextLength) {
 		return nil, ErrInvalidRecordHeader
 	}
-	rawHeader, err := header.MarshalBinary()
+	rawHeader, err := codec.profile.MarshalRecordHeader(header)
 	if err != nil {
 		return nil, err
 	}
 	nonce := recordNonce(codec.noncePrefix, header.Sequence)
-	aad := recordAAD(h3, logicalStreamID, direction, rawHeader)
+	aad := codec.profile.recordAAD(h3, logicalStreamID, direction, rawHeader)
 	plaintext, err := codec.aead.Open(nil, nonce[:], ciphertext, aad)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrAuthentication, err)
@@ -212,9 +253,13 @@ func recordNonce(prefix [4]byte, sequence uint64) [12]byte {
 }
 
 func recordAAD(h3 [32]byte, logicalStreamID uint64, direction Direction, rawHeader []byte) []byte {
+	return TransportV5.recordAAD(h3, logicalStreamID, direction, rawHeader)
+}
+
+func (profile Profile) recordAAD(h3 [32]byte, logicalStreamID uint64, direction Direction, rawHeader []byte) []byte {
 	var id [8]byte
 	binary.BigEndian.PutUint64(id[:], logicalStreamID)
-	out := labelWith("flowersec-v5-record", h3[:], id[:], []byte{byte(direction)}, rawHeader)
+	out := labelWith(profile.hashPrefix+"record", h3[:], id[:], []byte{byte(direction)}, rawHeader)
 	return out
 }
 

@@ -100,6 +100,9 @@ pub(crate) async fn dial(
     let profile = match alpn {
         ALPN_DIRECT_V3 => NativePathProfile::Direct,
         ALPN_TUNNEL_V3 => NativePathProfile::Tunnel,
+        value if value == crate::artifact_v3::ENDPOINT_PROFILE.as_bytes() => {
+            NativePathProfile::AuthenticatedTunnel
+        }
         _ => return Err(RawQuicDialFailureV3::Invalid),
     };
     let parsed = url::Url::parse(url).map_err(|_| RawQuicDialFailureV3::Invalid)?;

@@ -1525,6 +1525,167 @@
             "kind": "method",
             "expr": "(*flowersec.InvitationExchangeError).Error",
             "doc_token": "`flowersec.InvitationExchangeError`"
+          },
+          {
+            "kind": "func",
+            "expr": "flowersec.ConnectAuthenticatedTunnel",
+            "doc_token": "`flowersec.ConnectAuthenticatedTunnel`"
+          },
+          {
+            "kind": "func",
+            "expr": "flowersec.GenerateEndpointIdentity",
+            "doc_token": "`flowersec.GenerateEndpointIdentity`"
+          },
+          {
+            "kind": "func",
+            "expr": "flowersec.ImportEndpointPrivate",
+            "doc_token": "`flowersec.ImportEndpointPrivate`"
+          },
+          {
+            "kind": "func",
+            "expr": "flowersec.ImportEndpointPublic",
+            "doc_token": "`flowersec.ImportEndpointPublic`"
+          },
+          {
+            "kind": "func",
+            "expr": "flowersec.NewAuthenticatedRawQUICTunnelListener",
+            "doc_token": "`flowersec.NewAuthenticatedRawQUICTunnelListener`"
+          },
+          {
+            "kind": "func",
+            "expr": "flowersec.NewAuthenticatedTunnelController",
+            "doc_token": "`flowersec.NewAuthenticatedTunnelController`"
+          },
+          {
+            "kind": "func",
+            "expr": "flowersec.NewAuthenticatedWebTransportTunnelListener",
+            "doc_token": "`flowersec.NewAuthenticatedWebTransportTunnelListener`"
+          },
+          {
+            "kind": "func",
+            "expr": "flowersec.NewTunnelAuthInitiator",
+            "doc_token": "`flowersec.NewTunnelAuthInitiator`"
+          },
+          {
+            "kind": "func",
+            "expr": "flowersec.NewTunnelAuthLease",
+            "doc_token": "`flowersec.NewTunnelAuthLease`"
+          },
+          {
+            "kind": "func",
+            "expr": "flowersec.NewTunnelAuthLeaseWithRetirement",
+            "doc_token": "`flowersec.NewTunnelAuthLeaseWithRetirement`"
+          },
+          {
+            "kind": "func",
+            "expr": "flowersec.NewTunnelAuthMutualInitiator",
+            "doc_token": "`flowersec.NewTunnelAuthMutualInitiator`"
+          },
+          {
+            "kind": "func",
+            "expr": "flowersec.NewTunnelAuthMutualResponder",
+            "doc_token": "`flowersec.NewTunnelAuthMutualResponder`"
+          },
+          {
+            "kind": "func",
+            "expr": "flowersec.NewTunnelAuthResponder",
+            "doc_token": "`flowersec.NewTunnelAuthResponder`"
+          },
+          {
+            "kind": "func",
+            "expr": "flowersec.ParseTunnelAuthArtifact",
+            "doc_token": "`flowersec.ParseTunnelAuthArtifact`"
+          },
+          {
+            "kind": "type",
+            "expr": "flowersec.EndpointIdentity",
+            "doc_token": "`flowersec.EndpointIdentity`"
+          },
+          {
+            "kind": "type",
+            "expr": "flowersec.EndpointPublicKey",
+            "doc_token": "`flowersec.EndpointPublicKey`"
+          },
+          {
+            "kind": "type",
+            "expr": "flowersec.TunnelAuth",
+            "doc_token": "`flowersec.TunnelAuth`"
+          },
+          {
+            "kind": "type",
+            "expr": "flowersec.TunnelAuthArtifact",
+            "doc_token": "`flowersec.TunnelAuthArtifact`"
+          },
+          {
+            "kind": "type",
+            "expr": "flowersec.TunnelAuthArtifactSource",
+            "doc_token": "`flowersec.TunnelAuthArtifactSource`"
+          },
+          {
+            "kind": "type",
+            "expr": "flowersec.TunnelAuthControllerOptions",
+            "doc_token": "`flowersec.TunnelAuthControllerOptions`"
+          },
+          {
+            "kind": "type",
+            "expr": "flowersec.TunnelAuthLease",
+            "doc_token": "`flowersec.TunnelAuthLease`"
+          },
+          {
+            "kind": "type",
+            "expr": "flowersec.TunnelAuthOptions",
+            "doc_token": "`flowersec.TunnelAuthOptions`"
+          },
+          {
+            "kind": "const",
+            "expr": "flowersec.ConnectEndpointAuthFailed",
+            "doc_token": "`flowersec.ConnectEndpointAuthFailed`"
+          },
+          {
+            "kind": "const",
+            "expr": "flowersec.ConnectEndpointAuthUnsupported",
+            "doc_token": "`flowersec.ConnectEndpointAuthUnsupported`"
+          },
+          {
+            "kind": "const",
+            "expr": "flowersec.WebSocketTunnelAuthPath",
+            "doc_token": "`flowersec.WebSocketTunnelAuthPath`"
+          },
+          {
+            "kind": "method",
+            "expr": "flowersec.TunnelAuthArtifact.Format",
+            "doc_token": "`flowersec.TunnelAuthArtifact`"
+          },
+          {
+            "kind": "method",
+            "expr": "flowersec.TunnelAuthArtifact.LookupKey",
+            "doc_token": "`flowersec.TunnelAuthArtifact`"
+          },
+          {
+            "kind": "method",
+            "expr": "flowersec.TunnelAuthLease.Format",
+            "doc_token": "`flowersec.TunnelAuthLease`"
+          },
+          {
+            "kind": "method",
+            "expr": "(*flowersec.EndpointIdentity).PublicKey",
+            "doc_token": "`flowersec.EndpointIdentity`"
+          },
+          {
+            "kind": "method",
+            "expr": "(*flowersec.EndpointIdentity).ExportPrivate",
+            "doc_token": "`flowersec.EndpointIdentity`"
+          },
+          {
+            "kind": "method",
+            "expr": "(*flowersec.EndpointPublicKey).ExportPublic",
+            "doc_token": "`flowersec.EndpointPublicKey`"
+          },
+          {
+            "kind": "interface_method",
+            "expr": "flowersec.TunnelAuthArtifactSource.Acquire",
+            "doc_token": "`flowersec.TunnelAuthArtifactSource`",
+            "signature": "func(flowersec.TunnelAuthArtifactSource, context.Context) (flowersec.TunnelAuthLease, *flowersec.ArtifactSourceError)"
           }
         ]
       },
@@ -2028,6 +2189,116 @@
             "kind": "method",
             "expr": "controlplane.TunnelAuthorizationResponse.MarshalJSON",
             "doc_token": "`controlplane.TunnelAuthorizationResponse.MarshalJSON()`"
+          },
+          {
+            "kind": "func",
+            "expr": "controlplane.AuthorizeAuthenticatedTunnelRuntime",
+            "doc_token": "`controlplane.AuthorizeAuthenticatedTunnelRuntime`"
+          },
+          {
+            "kind": "func",
+            "expr": "controlplane.ParseAuthenticatedTunnelRecord",
+            "doc_token": "`controlplane.ParseAuthenticatedTunnelRecord`"
+          },
+          {
+            "kind": "func",
+            "expr": "controlplane.ParseAuthenticatedTunnelRequest",
+            "doc_token": "`controlplane.ParseAuthenticatedTunnelRequest`"
+          },
+          {
+            "kind": "type",
+            "expr": "controlplane.AuthenticatedTunnelIssueOptions",
+            "doc_token": "`controlplane.AuthenticatedTunnelIssueOptions`"
+          },
+          {
+            "kind": "type",
+            "expr": "controlplane.AuthenticatedTunnelRecord",
+            "doc_token": "`controlplane.AuthenticatedTunnelRecord`"
+          },
+          {
+            "kind": "type",
+            "expr": "controlplane.AuthenticatedTunnelRequest",
+            "doc_token": "`controlplane.AuthenticatedTunnelRequest`"
+          },
+          {
+            "kind": "type",
+            "expr": "controlplane.AuthenticatedTunnelSessionOptions",
+            "doc_token": "`controlplane.AuthenticatedTunnelSessionOptions`"
+          },
+          {
+            "kind": "type",
+            "expr": "controlplane.IssuedAuthenticatedTunnelArtifact",
+            "doc_token": "`controlplane.IssuedAuthenticatedTunnelArtifact`"
+          },
+          {
+            "kind": "type",
+            "expr": "controlplane.IssuedAuthenticatedTunnelPair",
+            "doc_token": "`controlplane.IssuedAuthenticatedTunnelPair`"
+          },
+          {
+            "kind": "type",
+            "expr": "controlplane.TunnelAuthMode",
+            "doc_token": "`controlplane.TunnelAuthMode`"
+          },
+          {
+            "kind": "const",
+            "expr": "controlplane.TunnelAuthMutual",
+            "doc_token": "`controlplane.TunnelAuthMutual`"
+          },
+          {
+            "kind": "const",
+            "expr": "controlplane.TunnelAuthResponder",
+            "doc_token": "`controlplane.TunnelAuthResponder`"
+          },
+          {
+            "kind": "method",
+            "expr": "controlplane.AuthenticatedTunnelRecord.Encode",
+            "doc_token": "`controlplane.AuthenticatedTunnelRecord`"
+          },
+          {
+            "kind": "method",
+            "expr": "controlplane.AuthenticatedTunnelRecord.Format",
+            "doc_token": "`controlplane.AuthenticatedTunnelRecord`"
+          },
+          {
+            "kind": "method",
+            "expr": "controlplane.AuthenticatedTunnelRecord.LookupKey",
+            "doc_token": "`controlplane.AuthenticatedTunnelRecord`"
+          },
+          {
+            "kind": "method",
+            "expr": "controlplane.AuthenticatedTunnelRequest.Format",
+            "doc_token": "`controlplane.AuthenticatedTunnelRequest`"
+          },
+          {
+            "kind": "method",
+            "expr": "controlplane.AuthenticatedTunnelRequest.LookupKey",
+            "doc_token": "`controlplane.AuthenticatedTunnelRequest`"
+          },
+          {
+            "kind": "method",
+            "expr": "controlplane.IssuedAuthenticatedTunnelArtifact.ArtifactJSON",
+            "doc_token": "`controlplane.IssuedAuthenticatedTunnelArtifact`"
+          },
+          {
+            "kind": "method",
+            "expr": "controlplane.IssuedAuthenticatedTunnelArtifact.AuthorizationRecord",
+            "doc_token": "`controlplane.IssuedAuthenticatedTunnelArtifact`"
+          },
+          {
+            "kind": "method",
+            "expr": "controlplane.IssuedAuthenticatedTunnelArtifact.Format",
+            "doc_token": "`controlplane.IssuedAuthenticatedTunnelArtifact`"
+          },
+          {
+            "kind": "method",
+            "expr": "controlplane.IssuedAuthenticatedTunnelArtifact.LookupKey",
+            "doc_token": "`controlplane.IssuedAuthenticatedTunnelArtifact`"
+          },
+          {
+            "kind": "method",
+            "expr": "(*controlplane.Issuer).IssueAuthenticatedTunnelPair",
+            "doc_token": "`controlplane.Issuer`"
           }
         ]
       },
@@ -2133,15 +2404,21 @@
           "ArtifactLeaseError",
           "ConnectError",
           "ConnectionControllerError",
+          "EndpointIdentity",
+          "EndpointPublicKey",
           "HandlerRegistrationError",
           "SessionError",
           "StreamHandlers",
           "StreamMetadataError",
+          "TunnelAuth",
+          "TunnelAuthArtifact",
+          "TunnelAuthLease",
           "UnreliableMessageError",
           "connectionDiagnostic",
           "createArtifactLease",
           "createStreamMetadata",
-          "parseArtifact"
+          "parseArtifact",
+          "parseTunnelAuthArtifact"
         ],
         "type_exports": [
           "Artifact",
@@ -2180,6 +2457,13 @@
           "StreamMetadata",
           "StreamMetadataError",
           "StreamOpenOptions",
+          "EndpointIdentity",
+          "EndpointPublicKey",
+          "TunnelAuth",
+          "TunnelAuthArtifact",
+          "TunnelAuthLease",
+          "TunnelAuthOptions",
+          "TunnelAuthSource",
           "UnreliableMessageChannel",
           "UnreliableMessageError",
           "UnreliableMessageErrorCode",
@@ -2216,6 +2500,8 @@
           "ArtifactLeaseError",
           "ConnectError",
           "ConnectionControllerError",
+          "EndpointIdentity",
+          "EndpointPublicKey",
           "HandlerRegistrationError",
           "ProxyServer",
           "ProxyServerError",
@@ -2225,6 +2511,9 @@
           "SessionHandlers",
           "StreamHandlers",
           "StreamMetadataError",
+          "TunnelAuth",
+          "TunnelAuthArtifact",
+          "TunnelAuthLease",
           "TunnelAuthorizationGrant",
           "TunnelRuntime",
           "UnreliableMessageError",
@@ -2238,7 +2527,10 @@
           "createStreamMetadata",
           "createTunnelRuntime",
           "createTunnelVerificationRecord",
+          "connectAuthenticatedTunnel",
+          "newAuthenticatedTunnelController",
           "parseArtifact",
+          "parseTunnelAuthArtifact",
           "verifyTunnelAuthorizationGrant"
         ],
         "type_exports": [
@@ -2300,6 +2592,13 @@
           "StreamMetadata",
           "StreamMetadataError",
           "StreamOpenOptions",
+          "EndpointIdentity",
+          "EndpointPublicKey",
+          "TunnelAuth",
+          "TunnelAuthArtifact",
+          "TunnelAuthLease",
+          "TunnelAuthOptions",
+          "TunnelAuthSource",
           "TunnelAuthorizationDecision",
           "TunnelAuthorizationGrant",
           "TunnelAuthorizationGrantOptions",
@@ -2340,6 +2639,8 @@
           "ArtifactLeaseError",
           "ConnectError",
           "ConnectionControllerError",
+          "EndpointIdentity",
+          "EndpointPublicKey",
           "HTTPDirectArtifactErrorV1",
           "HTTP_DIRECT_PROFILE_V1",
           "HandlerRegistrationError",
@@ -2351,6 +2652,10 @@
           "StreamMetadataError",
           "UnreliableMessageError",
           "connect",
+          "TunnelAuth",
+          "TunnelAuthArtifact",
+          "TunnelAuthLease",
+          "connectAuthenticatedTunnel",
           "connectHTTPDirectV1",
           "connectPrivateLoopbackV1",
           "connectionDiagnostic",
@@ -2363,7 +2668,9 @@
           "createStreamMetadata",
           "parseArtifact",
           "parseHTTPDirectArtifactV1",
-          "parsePrivateLoopbackArtifactV1"
+          "parsePrivateLoopbackArtifactV1",
+          "parseTunnelAuthArtifact",
+          "newAuthenticatedTunnelController"
         ],
         "type_exports": [
           "Artifact",
@@ -2422,6 +2729,13 @@
           "StreamMetadata",
           "StreamMetadataError",
           "StreamOpenOptions",
+          "EndpointIdentity",
+          "EndpointPublicKey",
+          "TunnelAuth",
+          "TunnelAuthArtifact",
+          "TunnelAuthLease",
+          "TunnelAuthOptions",
+          "TunnelAuthSource",
           "UnreliableMessageChannel",
           "UnreliableMessageError",
           "UnreliableMessageErrorCode",

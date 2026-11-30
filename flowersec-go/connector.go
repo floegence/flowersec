@@ -21,6 +21,7 @@ import (
 	"github.com/floegence/flowersec/flowersec-go/v8/internal/protocolv3"
 	internalrpc "github.com/floegence/flowersec/flowersec-go/v8/internal/rpc"
 	sessionv3 "github.com/floegence/flowersec/flowersec-go/v8/internal/sessionv3"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/tunnelauth"
 )
 
 var (
@@ -38,6 +39,8 @@ const (
 	ConnectTransportSecurityFailed      ConnectErrorCode = "transport_security_failed"
 	ConnectConnectionFailed             ConnectErrorCode = "connection_failed"
 	ConnectHybridUnavailable            ConnectErrorCode = "hybrid_unavailable"
+	ConnectEndpointAuthFailed           ConnectErrorCode = "endpoint_auth_failed"
+	ConnectEndpointAuthUnsupported      ConnectErrorCode = "endpoint_auth_unsupported"
 )
 
 type KeyExchangeMode string
@@ -247,7 +250,7 @@ func (err *ConnectError) Code() ConnectErrorCode {
 	}
 	switch err.code {
 	case ConnectArtifactInvalid, ConnectExpired, ConnectTransportSecurityUnsupported,
-		ConnectTransportSecurityFailed, ConnectConnectionFailed, ConnectHybridUnavailable:
+		ConnectTransportSecurityFailed, ConnectConnectionFailed, ConnectHybridUnavailable, ConnectEndpointAuthFailed, ConnectEndpointAuthUnsupported:
 		return err.code
 	default:
 		return ConnectConnectionFailed
@@ -373,6 +376,9 @@ func matchesKeyExchange(lease ArtifactLease, options ConnectorOptions) bool {
 	if artifact == nil {
 		return false
 	}
+	if lease.auth != nil || artifact.Profile == artifactv3.TunnelAuthProfile {
+		return lease.auth != nil && lease.auth.matches(artifact)
+	}
 	if artifact.Path.Kind == artifactv3.PathTunnel && artifact.Path.Role == 2 {
 		return options.KeyExchange == KeyExchangeClassic
 	}
@@ -424,6 +430,9 @@ func newConnectorWithFilter(lease ArtifactLease, options ConnectorOptions, filte
 	}
 	connectorOptions := []connectv3.ConnectorOption{connectv3.WithRPCOptions(internalrpc.ServerOptions{FrameLimits: internalrpc.FrameLimits(options.RPCFrameLimits), MaxConcurrentRequests: options.MaxConcurrentRPCRequests})}
 	connectorOptions = append(connectorOptions, connectv3.WithHybridResponder(options.EnableHybridKeyExchange))
+	if lease.auth != nil {
+		connectorOptions = append(connectorOptions, connectv3.WithEndpointAuth(lease.auth.auth.credentials))
+	}
 	if options.RPCHandlers != nil {
 		connectorOptions = append(connectorOptions, connectv3.WithRPCRouter(newRPCRouter(options.RPCHandlers.freeze())))
 	}
@@ -770,6 +779,9 @@ func redactConnectError(err error) error {
 	}
 	if errors.Is(err, protocolv3.ErrHybridUnavailable) {
 		return &ConnectError{code: ConnectHybridUnavailable, disposition: terminalDisposition()}
+	}
+	if errors.Is(err, tunnelauth.ErrHandshake) {
+		return &ConnectError{code: ConnectEndpointAuthFailed, disposition: terminalDisposition()}
 	}
 	code := ConnectConnectionFailed
 	var internal *fserrors.Error

@@ -6,18 +6,20 @@ import {
   AdmissionStatusV3,
   admissionBindingV3,
   buildFSB3RequestV3,
-  canonicalizeCandidatesV3,
+  buildEndpointAdmission,
   decodeFSA3ResponseV3,
   encodeFSB3RequestV3,
-  validateArtifactV3,
-  type ArtifactV3,
+  validatedCandidates,
+  type ConnectionArtifact,
   type CanonicalArtifactCandidateV3,
 } from "./artifact.js";
 import { selectTunnelIngress } from "./tunnelIngress.js";
+import { requireEndpointCrypto } from "../tunnelAuth/hpke.js";
 import {
   artifactLeaseStateV3,
   claimConnectionLeaseV3,
   claimedArtifactV3,
+  claimedTunnelAuth,
   commitArtifactLeaseSpendV3,
   retireArtifactLeaseV3,
   type ClaimedArtifactLeaseV3,
@@ -43,10 +45,13 @@ import {
 import {
   establishSessionV3,
   HybridUnavailableV3,
+  SessionV3Error,
   type SessionConfigV3,
   type SessionDeadlineFactoryV3,
   type SessionProtocolRuntimeV3,
 } from "./session.js";
+import { transportV5, tunnelAuthV1 } from "./wireProfile.js";
+import type { TunnelAuth } from "../tunnelAuth/credentials.js";
 import {
   supportsCandidateSecurityV3,
   validateRuntimeCapabilityDescriptorV3,
@@ -76,7 +81,7 @@ export type ReadyAdmissionTransportV3 = Readonly<{
 
 export type CandidateDialerV3 = (
   candidate: CanonicalArtifactCandidateV3,
-  artifact: ArtifactV3,
+  artifact: ConnectionArtifact,
   attemptNowUnixSeconds: number,
   capability: RuntimeCapabilityDescriptorV3,
   signal: AbortSignal,
@@ -176,7 +181,7 @@ async function connectClaimedArtifactLeaseV3(
   signal?: AbortSignal,
   deadlineStarted = false,
 ): Promise<Session> {
-  let artifact: ArtifactV3;
+  let artifact: ConnectionArtifact;
   try {
     artifact = claimedArtifactV3(claim);
   } catch {
@@ -188,9 +193,8 @@ async function connectClaimedArtifactLeaseV3(
   try {
     capability = runtime.capabilitySnapshot();
     validateRuntimeCapabilityDescriptorV3(capability);
-    validateArtifactV3(artifact);
+    candidates = validatedCandidates(artifact).candidates;
     assertArtifactFresh(artifact, now);
-    candidates = canonicalizeCandidatesV3(artifact.path.kind, artifact.path.candidates).candidates;
   } catch (error) {
     await retireArtifactLeaseV3(claim);
     throw publicPreSpendError(error);
@@ -270,6 +274,12 @@ async function attemptClaimedArtifactLeaseWithinDeadlineV3(
   context: LeaseAttemptContextV3,
   runtime: SessionConnectorRuntimeV3,
 ): Promise<LeaseAttemptResultV3<Session>> {
+  if (context.artifact.v === 1) {
+    const capability = requireEndpointCrypto().catch(() => {
+      throw new ConnectErrorV3("endpoint_auth_unsupported", { kind: "terminal" });
+    });
+    await raceAbort(capability, context.signal);
+  }
   const role = context.artifact.path.kind === "tunnel" && context.artifact.path.role === 2
     ? "server"
     : "client";
@@ -376,8 +386,8 @@ async function attemptClaimedArtifactLeaseWithinDeadlineV3(
 
   try {
     context.assertArtifactFresh();
-    const rawFSB3 = encodeFSB3RequestV3(buildFSB3RequestV3(context.artifact, winner.candidate.id));
-    const config = sessionConfigFromArtifactV3(context.artifact, rawFSB3, runtime);
+    const rawFSB3 = context.artifact.v === 1 ? buildEndpointAdmission(context.artifact, winner.candidate.id) : encodeFSB3RequestV3(buildFSB3RequestV3(context.artifact, winner.candidate.id));
+    const config = sessionConfigFromArtifactV3(context.artifact, rawFSB3, runtime, claimedTunnelAuth(context.claim));
     const channel = await raceAbort(winner.openAdmissionChannel(context.signal), context.signal);
     try {
       context.assertArtifactFresh();
@@ -386,7 +396,7 @@ async function attemptClaimedArtifactLeaseWithinDeadlineV3(
       const response = channel.framing === "message"
         ? await exchangeMessage(channel, rawFSB3, context.signal)
         : await exchangeStream(channel.stream, rawFSB3, context.signal);
-      const fsa3 = decodeFSA3ResponseV3(response);
+      const fsa3 = decodeFSA3ResponseV3(response, context.artifact.v === 1 ? tunnelAuthV1 : transportV5);
       if (fsa3.status !== AdmissionStatusV3.Success) {
         throw new ConnectErrorV3("connection_failed", {
           kind: fsa3.status === AdmissionStatusV3.Retryable ? "retryable" : "terminal",
@@ -398,6 +408,9 @@ async function attemptClaimedArtifactLeaseWithinDeadlineV3(
         return { kind: "established", session: projectSessionV3(session) };
       } catch (error) {
         carrier.abort({ code: 6, reason: "session establishment failed" });
+        if (config.endpointAuth && error instanceof SessionV3Error && (error.code === "protocol" || error.code === "endpoint_auth_failed")) {
+          throw new ConnectErrorV3("endpoint_auth_failed", { kind: "terminal" });
+        }
         if (error instanceof HybridUnavailableV3 && config.role === "client") throw new VerifiedHybridRefusalV3();
         throw error instanceof ConnectErrorV3
           ? error
@@ -423,22 +436,23 @@ async function attemptClaimedArtifactLeaseWithinDeadlineV3(
 }
 
 function sessionConfigFromArtifactV3(
-  artifact: ArtifactV3,
+  artifact: ConnectionArtifact,
   rawFSB3: Uint8Array,
   runtime: SessionConnectorRuntimeV3,
+  auth?: TunnelAuth,
 ): SessionConfigV3 {
-  const localBinding = admissionBindingV3(rawFSB3);
+  const localBinding = admissionBindingV3(rawFSB3, artifact.v === 1 ? tunnelAuthV1 : transportV5);
+  if (artifact.v === 1 && (!auth || auth.role !== artifact.path.role || auth.mode !== artifact.session.auth_mode)) throw new ConnectErrorV3("artifact_invalid", {kind: "terminal"});
   const tunnel = artifact.path.kind === "tunnel" ? artifact.path : undefined;
   return {
     role: tunnel?.role === 2 ? "server" : "client",
-    enableHybridKeyExchange: runtime.enableHybridKeyExchange === true,
+    enableHybridKeyExchange: artifact.v === 1 ? artifact.session.default_suite === 3 : runtime.enableHybridKeyExchange === true,
     path: artifact.path.kind,
     channelID: artifact.session.channel_id,
     sessionContractHash: base64urlDecode(artifact.session.contract_hash_b64u),
     suite: artifact.session.default_suite,
-    psk: base64urlDecode(artifact.session.e2ee_psk_b64u),
+    ...(artifact.v === 1 ? { endpointAuth: auth!, rendezvousGroupID: artifact.path.rendezvous_group_id, listenerAudience: artifact.path.listener_audience } : { psk: base64urlDecode(artifact.session.e2ee_psk_b64u), sessionContract: artifact.session }),
     maxInboundStreams: artifact.session.max_inbound_streams,
-    sessionContract: artifact.session,
     ...(runtime.createRPCRouter === undefined ? {} : { rpcRouter: runtime.createRPCRouter() }),
     rpcServerOptions: {
       ...(runtime.maxRpcFrameBytes === undefined ? {} : { maxFrameBytes: runtime.maxRpcFrameBytes }),
@@ -545,7 +559,7 @@ function readAttemptNow(now: (() => number) | undefined): number {
   return value;
 }
 
-function assertArtifactFresh(artifact: ArtifactV3, now: () => number): void {
+function assertArtifactFresh(artifact: ConnectionArtifact, now: () => number): void {
   const value = now();
   if (!Number.isSafeInteger(value) || value < 0) throw new ConnectErrorV3("artifact_invalid", { kind: "terminal" });
   if (value >= artifact.session.init_expire_at_unix_s) {

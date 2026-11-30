@@ -82,11 +82,11 @@ func (cache *streamCipherCache) forEpoch(session *engineSession, root [32]byte, 
 	if cache.codec != nil && cache.epoch == epoch {
 		return cache.codec, nil
 	}
-	material, err := protocolv3.DeriveStreamMaterial(root, session.h3, id, direction, epoch)
+	material, err := session.profile.DeriveStreamMaterial(root, session.h3, id, direction, epoch)
 	if err != nil {
 		return nil, err
 	}
-	codec, err := protocolv3.NewRecordCipher(session.config.Suite, material.RecordKey, material.NoncePrefix)
+	codec, err := session.profile.NewRecordCipher(session.config.Suite, material.RecordKey, material.NoncePrefix)
 	if err == nil && !cache.retired {
 		cache.codec, cache.epoch = codec, epoch
 	}
@@ -214,12 +214,12 @@ func (s *engineSession) openStream(ctx context.Context, kind string, metadata Me
 	preface := protocolv3.SetupPreface{
 		OpenerRole: s.role, LogicalStreamID: logicalID, InitialEpoch: sendEpoch,
 	}
-	preface.SetupMAC, err = protocolv3.ComputeSetupMAC(setupRoot, s.h3, preface)
+	preface.SetupMAC, err = s.profile.ComputeSetupMAC(setupRoot, s.h3, preface)
 	if err != nil {
 		_ = carrierStream.Reset()
 		return nil, err
 	}
-	rawPreface, err := preface.MarshalBinary()
+	rawPreface, err := s.profile.MarshalSetupPreface(preface)
 	if err != nil {
 		_ = carrierStream.Reset()
 		return nil, err
@@ -237,7 +237,7 @@ func (s *engineSession) openStream(ctx context.Context, kind string, metadata Me
 		_ = s.commitOutboundReset(logicalID)
 		return nil, ErrGoingAway
 	}
-	fss3Hash, err := protocolv3.ComputeFSS3Hash(rawPreface)
+	fss3Hash, err := s.profile.ComputeFSS3Hash(rawPreface)
 	if err != nil {
 		_ = carrierStream.Reset()
 		return nil, err
@@ -249,7 +249,7 @@ func (s *engineSession) openStream(ctx context.Context, kind string, metadata Me
 		_ = carrierStream.Reset()
 		return nil, err
 	}
-	state, err := protocolv3.NewOutboundLogicalStreamState(logicalID, fss3Hash)
+	state, err := s.profile.NewOutboundLogicalStreamState(logicalID, fss3Hash)
 	if err != nil {
 		_ = carrierStream.Reset()
 		return nil, err
@@ -350,7 +350,7 @@ func (s *engineSession) acceptCarrierStream(carrierStream carrier.Stream) {
 		_ = carrierStream.Reset()
 		return
 	}
-	preface, err := protocolv3.ParseSetupPreface(rawPreface)
+	preface, err := s.profile.ParseSetupPreface(rawPreface)
 	if err != nil || !validPeerLogicalID(s.role, preface.LogicalStreamID) {
 		_ = carrierStream.Reset()
 		return
@@ -373,7 +373,7 @@ func (s *engineSession) acceptCarrierStream(carrierStream carrier.Stream) {
 	receiveEpoch := s.recvSessionEpoch
 	roots, ok := s.recvRoots[preface.InitialEpoch]
 	s.cryptoMu.RUnlock()
-	if !ok || preface.InitialEpoch != receiveEpoch || !protocolv3.VerifySetupMAC(roots.SetupMACRoot, s.h3, preface) {
+	if !ok || preface.InitialEpoch != receiveEpoch || !s.profile.VerifySetupMAC(roots.SetupMACRoot, s.h3, preface) {
 		_ = carrierStream.Reset()
 		return
 	}
@@ -399,7 +399,7 @@ func (s *engineSession) acceptCarrierStream(carrierStream carrier.Stream) {
 		return
 	}
 
-	fss3Hash, err := protocolv3.ComputeFSS3Hash(rawPreface)
+	fss3Hash, err := s.profile.ComputeFSS3Hash(rawPreface)
 	if err != nil {
 		_ = carrierStream.Reset()
 		return
@@ -410,7 +410,7 @@ func (s *engineSession) acceptCarrierStream(carrierStream carrier.Stream) {
 		return
 	}
 	s.ledgerMu.Lock()
-	state, err := protocolv3.NewInboundLogicalStreamState(s.ledger, preface.LogicalStreamID, fss3Hash)
+	state, err := s.profile.NewInboundLogicalStreamState(s.ledger, preface.LogicalStreamID, fss3Hash)
 	if err != nil {
 		s.ledgerMu.Unlock()
 		s.resetInboundBeforeDelivery(preface.LogicalStreamID, carrierStream)
@@ -464,7 +464,7 @@ func (s *engineSession) acceptCarrierStream(carrierStream carrier.Stream) {
 		}
 	}
 	s.registerStream(stream)
-	openHash, err := protocolv3.ComputeOpenHash(openRaw)
+	openHash, err := s.profile.ComputeOpenHash(openRaw)
 	if err != nil {
 		stream.localReset(err)
 		return
@@ -506,7 +506,7 @@ func (s *engineSession) resetInboundBeforeDelivery(id uint64, stream carrier.Str
 }
 
 func (s *engineSession) rejectInbound(carrierStream carrier.Stream, state *protocolv3.LogicalStreamState, id uint64, openRaw []byte, reason protocolv3.OpenRejectReason) {
-	openHash, err := protocolv3.ComputeOpenHash(openRaw)
+	openHash, err := s.profile.ComputeOpenHash(openRaw)
 	if err != nil {
 		s.resetInboundBeforeDelivery(id, carrierStream)
 		return
@@ -546,7 +546,7 @@ func (s *engineSession) readStreamRecordAny(stream carrier.Stream, logicalID uin
 	if _, err := io.ReadFull(stream, rawHeader); err != nil {
 		return 0, nil, protocolv3.RecordHeader{}, err
 	}
-	header, err := protocolv3.ParseRecordHeader(rawHeader)
+	header, err := s.profile.ParseRecordHeader(rawHeader)
 	if err != nil {
 		return 0, nil, protocolv3.RecordHeader{}, ErrSessionProtocol
 	}
@@ -1190,11 +1190,11 @@ func (s *encryptedStream) receiveStreamKeyUpdateLocked(payload []byte) error {
 	if !ok {
 		return ErrSessionProtocol
 	}
-	nextSecret, err := protocolv3.DeriveNextEpoch(currentRoots.RekeyRoot, s.session.h3, s.session.recvDir, nextEpoch)
+	nextSecret, err := s.session.profile.DeriveNextEpoch(currentRoots.RekeyRoot, s.session.h3, s.session.recvDir, nextEpoch)
 	if err != nil {
 		return err
 	}
-	nextRoots, err := protocolv3.DeriveEpochRoots(nextSecret)
+	nextRoots, err := s.session.profile.DeriveEpochRoots(nextSecret)
 	if err != nil {
 		return err
 	}
@@ -1373,7 +1373,7 @@ func (s *encryptedStream) appendRecordLocked(destination []byte, typ protocolv3.
 	if err != nil {
 		return nil, err
 	}
-	rawHeader, err := header.MarshalBinary()
+	rawHeader, err := s.session.profile.MarshalRecordHeader(header)
 	if err != nil {
 		return nil, err
 	}

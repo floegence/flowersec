@@ -46,6 +46,7 @@ pub enum MessageError {
 
 pub const DIRECT: &str = "/flowersec/webtransport/v5/direct";
 pub const TUNNEL: &str = "/flowersec/webtransport/v5/tunnel";
+pub const TUNNEL_AUTH: &str = "/flowersec/webtransport/tunnel-auth/v1";
 const DRAFT: u64 = 0x2b603742;
 const MAX_HEADERS: usize = 16 * 1024;
 const MAX_SETTINGS: usize = 512;
@@ -144,7 +145,7 @@ impl Listener {
         timeout: Duration,
     ) -> io::Result<Self> {
         let actual = socket.local_addr()?;
-        if actual != bind || timeout.is_zero() || !matches!(path, DIRECT | TUNNEL) {
+        if actual != bind || timeout.is_zero() || !matches!(path, DIRECT | TUNNEL | TUNNEL_AUTH) {
             return Err(invalid());
         }
         let authority = if actual.port() == 443 {
@@ -346,7 +347,7 @@ async fn dial_inner(
     use DialFailure as Failure;
     let url = Url::parse(raw).map_err(|_| Failure::InvalidArtifact)?;
     if url.scheme() != "https"
-        || !matches!(url.path(), DIRECT | TUNNEL)
+        || !matches!(url.path(), DIRECT | TUNNEL | TUNNEL_AUTH)
         || !valid_origin(origin)
         || !url.username().is_empty()
         || url.password().is_some()

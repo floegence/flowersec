@@ -500,7 +500,7 @@ func validateAuthorization(decoded *artifactv3.DecodedRequest, authorization Aut
 	request := decoded.Request
 	claims := authorization.Claims
 	if claims.AuthorityScope == "" || len(claims.AuthorityScope) > 128 || claims.CredentialID == "" || claims.ChannelID != request.ChannelID ||
-		claims.Profile != request.Profile || claims.Profile != artifactv3.Profile ||
+		claims.Profile != request.Profile || (claims.Profile != artifactv3.Profile && claims.Profile != artifactv3.TunnelAuthProfile) ||
 		claims.RendezvousGroupID != request.RendezvousGroupID ||
 		claims.SessionContractHash != request.SessionContractHash ||
 		claims.CandidateSetHash != request.CandidateSetHash ||

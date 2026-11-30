@@ -47,7 +47,8 @@ assert.equal(JSON.parse(issuer.artifact_json).profile, registry.profiles.session
 assert.ok(issuer.fsb5_hex.startsWith("4653423505"));
 assert.match(read("docs/TRANSPORT_V5_ARCHITECTURE.md"), /Flowersec 8 endpoints speak `flowersec\/5`/u);
 for (const [file, definition] of [
-  ["flowersec-go/internal/protocolv3/handshake_wire.go", /message\.Profile != "flowersec\/5"/u],
+  ["flowersec-go/internal/protocolv3/handshake_wire.go", /message\.Profile != profile\.name/u],
+  ["flowersec-go/internal/protocolv3/profile.go", /TransportV5\s*= Profile\{"flowersec\/5", 5, "FSC5", "FSH5", "FSS5", "FSR5", "FSD5"/u],
   ["flowersec-ts/src/v3/transportConstants.ts", /FLOWERSEC_V3_PROFILE = "flowersec\/5"/u],
   ["flowersec-rust/src/transport_v3.rs", /SESSION_PROFILE_V3: &str = "flowersec\/5"/u],
   ["flowersec-swift/Sources/Flowersec/TransportV3.swift", /sessionProfile = "flowersec\/5"/u],

@@ -35,11 +35,15 @@ func (exchange *clientExchange) Commit(ctx context.Context, rawFSB3 []byte) erro
 }
 
 func CommitClientRole(ctx context.Context, conn *gorillaws.Conn, rawFSB3 []byte) (carrierws.Role, error) {
-	decoded, err := artifactv3.ParseRequest(rawFSB3)
+	profile := artifactv3.TransportV5
+	if conn != nil && conn.Subprotocol() == carrierws.SubprotocolTunnelAuth {
+		profile = artifactv3.TunnelAuthV1
+	}
+	decoded, err := profile.ParseRequest(rawFSB3)
 	if err != nil {
 		return 0, err
 	}
-	if _, err := commit(ctx, conn, decoded.Raw, decoded, artifactv3.ParseClientResponse); err != nil {
+	if _, err := commit(ctx, conn, decoded.Raw, decoded, profile.ParseClientResponse); err != nil {
 		return 0, err
 	}
 	if decoded.Request.PathKind == artifactv3.PathTunnel && decoded.Request.Role == 2 {
@@ -91,6 +95,9 @@ func commit(ctx context.Context, conn *gorillaws.Conn, rawFSB3 []byte, decoded *
 		return response, err
 	}
 	if decoded == nil {
+		if conn.Subprotocol() == carrierws.SubprotocolTunnelAuth {
+			return response, carrierws.ErrInvalidSubprotocol
+		}
 		decoded, err = artifactv3.ParseRequest(rawFSB3)
 		if err != nil {
 			return response, invalidAdmissionMessage(err)
@@ -183,6 +190,9 @@ func serve(
 	if validate == nil {
 		return nil, carrierws.ErrInvalidSubprotocol
 	}
+	if conn.Subprotocol() == carrierws.SubprotocolTunnelAuth {
+		return nil, carrierws.ErrInvalidSubprotocol
+	}
 	if err := validate(conn, conn.Subprotocol()); err != nil {
 		return nil, err
 	}
@@ -240,7 +250,7 @@ func pathKindForSubprotocol(subprotocol string) (artifactv3.PathKind, error) {
 	switch subprotocol {
 	case carrierws.SubprotocolDirect:
 		return artifactv3.PathDirect, nil
-	case carrierws.SubprotocolTunnel:
+	case carrierws.SubprotocolTunnel, carrierws.SubprotocolTunnelAuth:
 		return artifactv3.PathTunnel, nil
 	default:
 		return "", carrierws.ErrInvalidSubprotocol

@@ -64,6 +64,7 @@ Do not edit it manually. License decisions are reviewed by the repository source
 - group 0.14.0 (Declared: MIT OR Apache-2.0; selected: MIT; source: https://github.com/zkcrypto/group)
 - hkdf 0.13.0 (Declared: MIT OR Apache-2.0; selected: MIT; source: https://github.com/RustCrypto/KDFs/)
 - hmac 0.13.0 (Declared: MIT OR Apache-2.0; selected: MIT; source: https://github.com/RustCrypto/MACs)
+- hpke 0.15.2 (Declared: MIT OR Apache-2.0; selected: MIT; source: https://github.com/rozbb/rust-hpke)
 - http 1.5.0 (Declared: MIT OR Apache-2.0; selected: MIT; source: https://github.com/hyperium/http)
 - http-body 1.1.0 (Declared: MIT; selected: MIT; source: https://github.com/hyperium/http-body)
 - http-body-util 0.1.5 (Declared: MIT; selected: MIT; source: https://github.com/hyperium/http-body)

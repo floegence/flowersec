@@ -112,33 +112,45 @@ func ComputeHandshakeH0(controlPrefaceRaw, clientInitRaw []byte) ([32]byte, erro
 }
 
 func ParseClientInitWithH0(controlPrefaceRaw, clientInitRaw []byte) (ClientInit, [32]byte, error) {
-	if err := ParseControlPreface(controlPrefaceRaw); err != nil {
+	return TransportV5.ParseClientInitWithH0(controlPrefaceRaw, clientInitRaw)
+}
+
+func (profile Profile) ParseClientInitWithH0(controlPrefaceRaw, clientInitRaw []byte) (ClientInit, [32]byte, error) {
+	if err := profile.ParseControlPreface(controlPrefaceRaw); err != nil {
 		return ClientInit{}, [32]byte{}, err
 	}
-	message, err := ParseClientInit(clientInitRaw)
+	message, err := profile.ParseClientInit(clientInitRaw)
 	if err != nil {
 		return ClientInit{}, [32]byte{}, err
 	}
-	return message, hashClientInit(controlPrefaceRaw, clientInitRaw), nil
+	return message, profile.hashClientInit(controlPrefaceRaw, clientInitRaw), nil
 }
 
 func MarshalClientInitWithH0(controlPrefaceRaw []byte, message ClientInit) ([]byte, [32]byte, error) {
-	if err := ParseControlPreface(controlPrefaceRaw); err != nil {
+	return TransportV5.MarshalClientInitWithH0(controlPrefaceRaw, message)
+}
+
+func (profile Profile) MarshalClientInitWithH0(controlPrefaceRaw []byte, message ClientInit) ([]byte, [32]byte, error) {
+	if err := profile.ParseControlPreface(controlPrefaceRaw); err != nil {
 		return nil, [32]byte{}, err
 	}
-	raw, err := MarshalClientInit(message)
+	raw, err := profile.MarshalClientInit(message)
 	if err != nil {
 		return nil, [32]byte{}, err
 	}
-	return raw, hashClientInit(controlPrefaceRaw, raw), nil
+	return raw, profile.hashClientInit(controlPrefaceRaw, raw), nil
 }
 
-func hashClientInit(controlPrefaceRaw, clientInitRaw []byte) [32]byte {
-	return hashTranscript([]byte("flowersec-v5-handshake\x00"), controlPrefaceRaw, lengthPrefixed(clientInitRaw))
+func (profile Profile) hashClientInit(controlPrefaceRaw, clientInitRaw []byte) [32]byte {
+	return hashTranscript([]byte(profile.hashPrefix+"handshake\x00"), controlPrefaceRaw, lengthPrefixed(clientInitRaw))
 }
 
 func ComputeHandshakeH1(h0 [32]byte, serverCoreFrame []byte) ([32]byte, error) {
-	frame, err := ParseHandshakeFrame(serverCoreFrame)
+	return TransportV5.ComputeHandshakeH1(h0, serverCoreFrame)
+}
+
+func (profile Profile) ComputeHandshakeH1(h0 [32]byte, serverCoreFrame []byte) ([32]byte, error) {
+	frame, err := profile.ParseHandshakeFrame(serverCoreFrame)
 	if err != nil || frame.Type != HandshakeServerFinished {
 		return [32]byte{}, ErrInvalidTranscript
 	}
@@ -146,23 +158,35 @@ func ComputeHandshakeH1(h0 [32]byte, serverCoreFrame []byte) ([32]byte, error) {
 }
 
 func ComputeServerConfirm(handshakePRK, h1 [32]byte) ([32]byte, [32]byte, error) {
-	info := append([]byte("flowersec v5 server finished"), h1[:]...)
+	return TransportV5.ComputeServerConfirm(handshakePRK, h1)
+}
+
+func (profile Profile) ComputeServerConfirm(handshakePRK, h1 [32]byte) ([32]byte, [32]byte, error) {
+	info := append([]byte(profile.keyPrefix+"server finished"), h1[:]...)
 	key := expand32(handshakePRK, info)
 	confirm := confirmHMAC(key, h1)
 	return key, confirm, nil
 }
 
 func VerifyServerConfirm(handshakePRK, h1, got [32]byte) bool {
-	_, want, err := ComputeServerConfirm(handshakePRK, h1)
+	return TransportV5.VerifyServerConfirm(handshakePRK, h1, got)
+}
+
+func (profile Profile) VerifyServerConfirm(handshakePRK, h1, got [32]byte) bool {
+	_, want, err := profile.ComputeServerConfirm(handshakePRK, h1)
 	return err == nil && hmac.Equal(want[:], got[:])
 }
 
 func ComputeHandshakeH2(h1 [32]byte, serverFinishedRaw, clientCoreFrame []byte) ([32]byte, error) {
-	serverFrame, err := ParseHandshakeFrame(serverFinishedRaw)
+	return TransportV5.ComputeHandshakeH2(h1, serverFinishedRaw, clientCoreFrame)
+}
+
+func (profile Profile) ComputeHandshakeH2(h1 [32]byte, serverFinishedRaw, clientCoreFrame []byte) ([32]byte, error) {
+	serverFrame, err := profile.ParseHandshakeFrame(serverFinishedRaw)
 	if err != nil || serverFrame.Type != HandshakeServerFinished {
 		return [32]byte{}, ErrInvalidTranscript
 	}
-	clientFrame, err := ParseHandshakeFrame(clientCoreFrame)
+	clientFrame, err := profile.ParseHandshakeFrame(clientCoreFrame)
 	if err != nil || clientFrame.Type != HandshakeClientFinished {
 		return [32]byte{}, ErrInvalidTranscript
 	}
@@ -170,19 +194,31 @@ func ComputeHandshakeH2(h1 [32]byte, serverFinishedRaw, clientCoreFrame []byte) 
 }
 
 func ComputeClientConfirm(handshakePRK, h2 [32]byte) ([32]byte, [32]byte, error) {
-	info := append([]byte("flowersec v5 client finished"), h2[:]...)
+	return TransportV5.ComputeClientConfirm(handshakePRK, h2)
+}
+
+func (profile Profile) ComputeClientConfirm(handshakePRK, h2 [32]byte) ([32]byte, [32]byte, error) {
+	info := append([]byte(profile.keyPrefix+"client finished"), h2[:]...)
 	key := expand32(handshakePRK, info)
 	confirm := confirmHMAC(key, h2)
 	return key, confirm, nil
 }
 
 func VerifyClientConfirm(handshakePRK, h2, got [32]byte) bool {
-	_, want, err := ComputeClientConfirm(handshakePRK, h2)
+	return TransportV5.VerifyClientConfirm(handshakePRK, h2, got)
+}
+
+func (profile Profile) VerifyClientConfirm(handshakePRK, h2, got [32]byte) bool {
+	_, want, err := profile.ComputeClientConfirm(handshakePRK, h2)
 	return err == nil && hmac.Equal(want[:], got[:])
 }
 
 func ComputeHandshakeH3(h2 [32]byte, clientFinishedRaw []byte) ([32]byte, error) {
-	if _, err := ParseClientFinished(clientFinishedRaw); err != nil {
+	return TransportV5.ComputeHandshakeH3(h2, clientFinishedRaw)
+}
+
+func (profile Profile) ComputeHandshakeH3(h2 [32]byte, clientFinishedRaw []byte) ([32]byte, error) {
+	if _, err := profile.ParseClientFinished(clientFinishedRaw); err != nil {
 		return [32]byte{}, err
 	}
 	return hashTranscript(h2[:], lengthPrefixed(clientFinishedRaw)), nil

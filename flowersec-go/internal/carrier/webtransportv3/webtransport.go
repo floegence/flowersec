@@ -28,8 +28,9 @@ import (
 )
 
 const (
-	PathDirect = "/flowersec/webtransport/v5/direct"
-	PathTunnel = "/flowersec/webtransport/v5/tunnel"
+	PathDirect     = "/flowersec/webtransport/v5/direct"
+	PathTunnel     = "/flowersec/webtransport/v5/tunnel"
+	PathTunnelAuth = "/flowersec/webtransport/tunnel-auth/v1"
 
 	MaxH3IncomingUniStreams int64 = 16
 	streamResetCode               = wt.StreamErrorCode(0xf502)
@@ -344,7 +345,7 @@ func (server *Server) Upgrade(writer http.ResponseWriter, request *http.Request)
 func validUpgradeRequest(request *http.Request) bool {
 	return request != nil && request.URL != nil && request.Method == http.MethodConnect &&
 		(request.Proto == "webtransport-h3" || request.Proto == "webtransport") &&
-		(request.URL.Path == PathDirect || request.URL.Path == PathTunnel) &&
+		(request.URL.Path == PathDirect || request.URL.Path == PathTunnel || request.URL.Path == PathTunnelAuth) &&
 		request.URL.RawPath == "" && request.URL.RawQuery == ""
 }
 
@@ -484,7 +485,7 @@ func pathForConnectPath(path string) (carrier.Path, error) {
 	switch path {
 	case PathDirect:
 		return carrier.PathDirect, nil
-	case PathTunnel:
+	case PathTunnel, PathTunnelAuth:
 		return carrier.PathTunnel, nil
 	default:
 		return "", ErrInvalidURL
@@ -669,7 +670,7 @@ func parseURL(rawURL string) (*url.URL, error) {
 	parsed, err := url.Parse(rawURL)
 	if err != nil || parsed.Scheme != "https" || parsed.Host == "" || parsed.User != nil ||
 		parsed.RawQuery != "" || parsed.ForceQuery || parsed.Fragment != "" || parsed.RawFragment != "" ||
-		(parsed.Path != PathDirect && parsed.Path != PathTunnel) || parsed.RawPath != "" || parsed.Opaque != "" {
+		(parsed.Path != PathDirect && parsed.Path != PathTunnel && parsed.Path != PathTunnelAuth) || parsed.RawPath != "" || parsed.Opaque != "" {
 		return nil, ErrInvalidURL
 	}
 	if err := validateHostPort(parsed); err != nil {

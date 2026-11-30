@@ -1,4 +1,6 @@
 import type { NodeConnectionPath } from "./connectionPath.js";
+import { bindEndpointLease, bindEndpointSource, type TunnelAuthLease, type TunnelAuthOptions, type TunnelAuthSource } from "../tunnelAuth/artifact.js";
+import type { TunnelAuth } from "../tunnelAuth/credentials.js";
 import type { Session } from "../public/contract.js";
 import { SDK_DEFAULTS } from "../defaults.js";
 import { connectorRPCLimits } from "../v3/connectorRPCLimits.js";
@@ -102,6 +104,14 @@ export function createConnectionControllerV3(
 function validateWebTransportOptIn(options: { readonly webTransport?: boolean }): void {
   if ("webTransportProfile" in options) throw new TypeError("webTransportProfile was removed; use webTransport: true for draft02, or use a raw_quic candidate for Go-initiated connections");
   if (options.webTransport !== undefined && typeof options.webTransport !== "boolean") throw new TypeError("webTransport must be a boolean");
+}
+
+export async function connectAuthenticatedTunnel(lease: TunnelAuthLease, auth: TunnelAuth, options: TunnelAuthOptions & Omit<SessionOptionsV3, "keyExchange" | "enableHybridKeyExchange"> = {}): Promise<Session> {
+  return connectV3(bindEndpointLease(lease, auth, options), { ...options, keyExchange: "classic" });
+}
+
+export function newAuthenticatedTunnelController(source: TunnelAuthSource, auth: TunnelAuth, options: TunnelAuthOptions & Omit<ConnectionControllerOptionsV3, "keyExchange" | "enableHybridKeyExchange"> = {}): ConnectionControllerV3<Session> {
+  return createConnectionControllerV3(bindEndpointSource(source, auth, options), { ...options, keyExchange: "classic" });
 }
 
 function nodeRuntime(options: Readonly<{

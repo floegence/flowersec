@@ -16,7 +16,9 @@ import type {
 } from "./contract.js";
 import { CarrierError, type CarrierSessionV3, type CarrierStreamV3 } from "./carrier.js";
 import type { SessionContractV3 } from "./artifact.js";
-import { FLOWERSEC_V3_PROFILE } from "./transportConstants.js";
+import { transportV5, tunnelAuthV1, type WireProfile } from "./wireProfile.js";
+import { hasTunnelAuth, initiateTunnelAuth, respondTunnelAuth, type TunnelAuth } from "../tunnelAuth/credentials.js";
+import { EndpointHandshakeError, type Binding } from "../tunnelAuth/hpke.js";
 import {
   computeClientConfirmV3,
   computeHandshakeH0V3,
@@ -49,6 +51,7 @@ import {
 } from "./handshake.js";
 import {
   DirectionV3,
+  ProtocolV3Error,
   InnerTypeV3,
   computeValidatedFSS3HashV3Internal,
   computeValidatedOpenHashV3Internal,
@@ -131,7 +134,6 @@ export type SessionConfigV3 = Readonly<{
   channelID: string;
   sessionContractHash: Uint8Array;
   suite: CipherSuiteV3;
-  psk: Uint8Array;
   maxInboundStreams: number;
   localAdmissionBinding: Uint8Array;
   peerAdmissionBinding: Uint8Array;
@@ -145,7 +147,9 @@ export type SessionConfigV3 = Readonly<{
   idleTimeoutMs?: number;
   closeTimeoutMs?: number;
   runtime: SessionProtocolRuntimeV3;
-}>;
+}> & (Readonly<{ psk: Uint8Array; endpointAuth?: never }> | Readonly<{
+  endpointAuth: TunnelAuth; rendezvousGroupID: string; listenerAudience: string; psk?: never;
+}>);
 
 export type SessionProtocolRuntimeV3 = Readonly<{
   entropy(length: number): Uint8Array;
@@ -159,6 +163,7 @@ export class SessionV3Error extends Error {
       | "closed"
       | "going_away"
       | "handshake"
+      | "endpoint_auth_failed"
       | "open_rejected"
       | "protocol"
       | "rekey_failed"
@@ -236,6 +241,10 @@ export async function establishSessionV3(
   } catch (error) {
     control?.abort(asError(error));
     carrier.abort({ code: 6, reason: "handshake failed" });
+    if (config.endpointAuth && (error instanceof ProtocolV3Error || error instanceof EndpointHandshakeError ||
+        (error instanceof SessionV3Error && error.code === "protocol"))) {
+      throw new SessionV3Error("endpoint_auth_failed", "tunnel endpoint authentication failed");
+    }
     if (error instanceof SessionV3Error || error instanceof HybridUnavailableV3) throw error;
     throw new SessionV3Error("handshake", `Flowersec v5 handshake failed: ${errorMessage(error)}`);
   } finally {
@@ -327,6 +336,7 @@ export class SessionV3 implements SessionV3Contract {
   private readonly terminationState = deferred<SessionTerminationV3>();
   private readonly terminationController = new AbortController();
   private readonly suite: CipherSuiteV3;
+  readonly wireProfile: WireProfile;
   private readonly runtime: SessionProtocolRuntimeV3;
   private readonly deadlines: SessionDeadlinesV3 | undefined;
   private readonly idleTimeoutMs: number;
@@ -343,6 +353,7 @@ export class SessionV3 implements SessionV3Contract {
   ) {
     this.path = config.path;
     this.suite = config.suite;
+    this.wireProfile = config.endpointAuth ? tunnelAuthV1 : transportV5;
     this.runtime = config.runtime;
     this.deadlines = config.deadlines;
     this.idleTimeoutMs = sessionIdleTimeoutMs(config);
@@ -356,11 +367,12 @@ export class SessionV3 implements SessionV3Contract {
     this.peerLedger = new StreamLifetimeLedgerV3(this.role === 1 ? 2 : 1);
     this.outboundLedger = new StreamLifetimeLedgerV3(this.role);
     this.h3 = material.h3.slice();
-    this.sendRoots.set(0, deriveEpochZero(material.sessionPRK, this.sendDirection));
-    this.receiveRoots.set(0, deriveEpochZero(material.sessionPRK, this.receiveDirection));
+    this.sendRoots.set(0, deriveEpochZero(material.sessionPRK, this.sendDirection, this.wireProfile));
+    this.receiveRoots.set(0, deriveEpochZero(material.sessionPRK, this.receiveDirection, this.wireProfile));
     this.unreliableMessages = (material.selectedFeatures & UNRELIABLE_MESSAGES_FEATURE_V3) !== 0
       ? createInternalUnreliableMessageChannelV3({
           transport: requireUnreliableDatagrams(carrier),
+          profile: this.wireProfile,
           suite: this.suite,
           h3: this.h3,
           sendDirection: this.sendDirection,
@@ -518,7 +530,7 @@ export class SessionV3 implements SessionV3Contract {
     const roots = this.rootForSend(stream.sendEpoch);
     const material = stream.sendMaterial(roots, this.h3, this.sendDirection);
     const wire = sealRecordWireV3Internal(
-      this.suite, material, this.h3, stream.id, this.sendDirection, stream.sendEpoch, stream.sendSequence, type, payload,
+      this.suite, material, this.h3, stream.id, this.sendDirection, stream.sendEpoch, stream.sendSequence, type, payload, this.wireProfile,
     );
     stream.sendSequence += 1n;
     await writeAll(stream.carrier, wire, signal);
@@ -531,7 +543,7 @@ export class SessionV3 implements SessionV3Contract {
     header: RecordHeaderV3;
   }>> {
     const rawHeader = await stream.reader.readExactly(24);
-    const header = decodeRecordHeader(rawHeader);
+    const header = decodeRecordHeader(rawHeader, this.wireProfile);
     const priorACK = stream.priorACK !== undefined &&
       header.epoch === stream.priorACK.epoch && header.sequence === stream.priorACK.sequence;
     if (!priorACK && (header.epoch !== stream.receiveEpoch || header.sequence !== stream.receiveSequence)) {
@@ -549,6 +561,7 @@ export class SessionV3 implements SessionV3Contract {
       header,
       rawHeader,
       ciphertext,
+      this.wireProfile,
     ));
     if (priorACK) {
       if (inner.type !== InnerTypeV3.StreamKeyUpdateACK) throw protocolError("late old-epoch record is not rekey ACK");
@@ -657,8 +670,8 @@ export class SessionV3 implements SessionV3Contract {
       } as const;
       const prefaceRaw = encodeSetupPreface({
         ...unsigned,
-        setupMAC: computeSetupMAC(roots.setupRoot, this.h3, unsigned),
-      });
+        setupMAC: computeSetupMAC(roots.setupRoot, this.h3, unsigned, this.wireProfile),
+      }, this.wireProfile);
       await writeAll(carrierStream, prefaceRaw, options.signal);
       if (!this.localOpeningAllowedAfterGoAway(id)) {
         throw new SessionV3Error("going_away", "logical stream is beyond the peer GOAWAY boundary");
@@ -679,7 +692,7 @@ export class SessionV3 implements SessionV3Contract {
         releasePermit,
       );
       this.streams.set(id, stream);
-      stream.setOpenHash(computeValidatedOpenHashV3Internal(openRaw));
+      stream.setOpenHash(computeValidatedOpenHashV3Internal(openRaw, this.wireProfile));
       await stream.send(InnerTypeV3.Open, openRaw, options.signal);
       stream.startPump();
       await raceAbort(stream.opened.promise, options.signal);
@@ -728,14 +741,14 @@ export class SessionV3 implements SessionV3Contract {
       let prefaceRaw: Uint8Array;
       let preface: ReturnType<typeof decodeSetupPrefaceV3>;
       prefaceRaw = await reader.readExactly(56);
-      preface = decodeSetupPrefaceV3(prefaceRaw);
+      preface = decodeSetupPrefaceV3(prefaceRaw, this.wireProfile);
       const peerRole = this.role === 1 ? 2 : 1;
       if (preface.openerRole !== peerRole || preface.initialSendEpoch !== this.receiveEpoch) {
         await carrierStream.reset().catch(() => undefined);
         return;
       }
       const receiveRoots = this.rootForReceive(preface.initialSendEpoch);
-      if (!verifySetupMAC(receiveRoots.setupRoot, this.h3, preface) || !this.acceptsPeerStreamAfterGoAway(preface.logicalStreamID)) {
+      if (!verifySetupMAC(receiveRoots.setupRoot, this.h3, preface, this.wireProfile) || !this.acceptsPeerStreamAfterGoAway(preface.logicalStreamID)) {
         await carrierStream.reset().catch(() => undefined);
         return;
       }
@@ -784,7 +797,7 @@ export class SessionV3 implements SessionV3Contract {
       const first = await this.readStreamRecord(temporary);
       if (first.type !== InnerTypeV3.Open) throw protocolError("OPEN must be first");
       const open = decodeOpenPayload(first.payload);
-      const openHash = computeValidatedOpenHashV3Internal(first.payload);
+      const openHash = computeValidatedOpenHashV3Internal(first.payload, this.wireProfile);
       if (open.logicalStreamID !== preface.logicalStreamID ||
           !bytesEqual(open.fss3Hash, computeValidatedFSS3HashV3Internal(prefaceRaw))) {
         throw protocolError("OPEN binding mismatch");
@@ -954,9 +967,10 @@ export class SessionV3 implements SessionV3Contract {
       this.h3,
       this.sendDirection,
       this.controlSendEpoch,
+      this.wireProfile,
     );
     const wire = sealRecordWireV3Internal(
-      this.suite, material, this.h3, 0n, this.sendDirection, this.controlSendEpoch, this.controlSendSequence, type, payload,
+      this.suite, material, this.h3, 0n, this.sendDirection, this.controlSendEpoch, this.controlSendSequence, type, payload, this.wireProfile,
     );
     this.controlSendSequence += 1n;
     await writeAll(this.control, wire);
@@ -965,7 +979,7 @@ export class SessionV3 implements SessionV3Contract {
 
   private async readControl(): Promise<Readonly<{ type: InnerTypeV3; payload: Uint8Array }>> {
     const rawHeader = await this.controlReader.readExactly(24);
-    const header = decodeRecordHeader(rawHeader);
+    const header = decodeRecordHeader(rawHeader, this.wireProfile);
     const cutover = header.epoch === this.controlReceiveEpoch + 1 &&
       header.epoch <= this.receiveEpoch && header.sequence === 0n;
     if (!cutover && (header.epoch !== this.controlReceiveEpoch || header.sequence !== this.controlReceiveSequence)) {
@@ -973,12 +987,12 @@ export class SessionV3 implements SessionV3Contract {
     }
     const ciphertext = await this.controlReader.readExactly(header.ciphertextLength, undefined, true);
     const material = (!cutover ? this.controlReceiveKey : undefined) ?? deriveControlRecordKey(
-      this.rootForReceive(header.epoch), this.h3, this.receiveDirection, header.epoch,
+      this.rootForReceive(header.epoch), this.h3, this.receiveDirection, header.epoch, this.wireProfile,
     );
     let inner;
     try {
       inner = decodeInnerRecordV3(openRecordWithRawHeaderV3Internal(
-        this.suite, material, this.h3, 0n, this.receiveDirection, header, rawHeader, ciphertext,
+        this.suite, material, this.h3, 0n, this.receiveDirection, header, rawHeader, ciphertext, this.wireProfile,
       ));
     } catch (error) {
       wipeRecordKey(material);
@@ -1186,7 +1200,8 @@ export class SessionV3 implements SessionV3Contract {
         this.h3,
         this.sendDirection,
         nextEpoch,
-      ));
+        this.wireProfile,
+      ), this.wireProfile);
       this.sendRoots.set(nextEpoch, nextRoots);
       this.preparingSendEpoch = nextEpoch;
       const watermark = this.nextLogicalID > 2n ? this.nextLogicalID - 2n : 0n;
@@ -1348,7 +1363,8 @@ export class SessionV3 implements SessionV3Contract {
         this.h3,
         this.receiveDirection,
         nextEpoch,
-      )));
+        this.wireProfile,
+      ), this.wireProfile));
     }
     const streams = [...this.streams.values()];
     await Promise.all(streams.map(async (stream) => await stream.waitReceiveRekey(transition, nextEpoch, signal)));
@@ -1861,7 +1877,7 @@ class EncryptedStreamV3 implements ByteStreamV3 {
   sendMaterial(roots: EpochRootsV3, h3: Uint8Array, direction: DirectionV3): RecordMaterialV3 {
     let material = this.sendMaterials.get(this.sendEpoch);
     if (material === undefined) {
-      material = deriveStreamMaterial(roots.streamRoot, h3, this.id, direction, this.sendEpoch);
+      material = deriveStreamMaterial(roots.streamRoot, h3, this.id, direction, this.sendEpoch, this.session.wireProfile);
       this.sendMaterials.set(this.sendEpoch, material);
     }
     return material;
@@ -1875,7 +1891,7 @@ class EncryptedStreamV3 implements ByteStreamV3 {
   ): RecordMaterialV3 {
     let material = this.receiveMaterials.get(epoch);
     if (material === undefined) {
-      material = deriveStreamMaterial(roots.streamRoot, h3, this.id, direction, epoch);
+      material = deriveStreamMaterial(roots.streamRoot, h3, this.id, direction, epoch, this.session.wireProfile);
       this.receiveMaterials.set(epoch, material);
     }
     return material;
@@ -2007,7 +2023,8 @@ class EncryptedStreamV3 implements ByteStreamV3 {
         this.session.transcriptHash(),
         this.session.receiveDirectionValue(),
         nextEpoch,
-      )));
+        this.session.wireProfile,
+      ), this.session.wireProfile));
     }
     if (this.pendingSendRekey?.transition === transition && this.pendingSendRekey.epoch === nextEpoch) {
       this.priorACK = { epoch: header.epoch, sequence: this.receiveSequence };
@@ -2072,56 +2089,67 @@ async function clientHandshake(
   offeredFeatures: number,
   signal?: AbortSignal,
 ): Promise<HandshakeMaterial> {
+  const profile = config.endpointAuth ? tunnelAuthV1 : transportV5;
+  let setup: Awaited<ReturnType<typeof initiateTunnelAuth>> | undefined;
   const key = generateEphemeralKeyV3(config.suite, (length) => config.runtime.entropy(length));
-  const controlPreface = encodeControlPrefaceV3();
-  const initRaw = encodeClientInitV3({
-    profile: FLOWERSEC_V3_PROFILE,
-    channelID: config.channelID,
-    sessionContractHash: config.sessionContractHash,
-    clientRole: 1,
-    suite: config.suite,
-    clientEphemeralPublic: key.publicKey,
-    nonceC: sessionRandomBytes(config, 32),
-    selectedFeatures: offeredFeatures,
-    maxInboundStreams: config.maxInboundStreams,
-    clientAdmissionBinding: config.localAdmissionBinding,
-    clientEndpointInstanceID: config.localEndpointInstanceID,
-  });
-  await writeAll(control, controlPreface, signal);
-  await writeAll(control, initRaw, signal);
-  const serverRaw = await readHandshakeFrame(reader, signal);
-  const h0 = computeHandshakeH0V3(controlPreface, initRaw);
-  if (serverRaw[5] === HandshakeMessageTypeV3.ServerUnavailable) {
-    verifyServerUnavailableV3(serverRaw, config.psk, h0, expectations(config, false));
-    await control.closeWrite();
-    throw new HybridUnavailableV3();
+  let handshakePRK: Uint8Array | undefined;
+  try {
+    setup = config.endpointAuth && await initiateTunnelAuth(config.endpointAuth, endpointBinding(config));
+    const controlPreface = encodeControlPrefaceV3(profile);
+    const initRaw = encodeClientInitV3({
+      profile: profile.name,
+      ...(setup ? { hpkeEnc: setup.enc } : {}),
+      channelID: config.channelID,
+      sessionContractHash: config.sessionContractHash,
+      clientRole: 1,
+      suite: config.suite,
+      clientEphemeralPublic: key.publicKey,
+      nonceC: sessionRandomBytes(config, 32),
+      selectedFeatures: offeredFeatures,
+      maxInboundStreams: config.maxInboundStreams,
+      clientAdmissionBinding: config.localAdmissionBinding,
+      clientEndpointInstanceID: config.localEndpointInstanceID,
+    }, profile);
+    await writeAll(control, controlPreface, signal);
+    await writeAll(control, initRaw, signal);
+    const serverRaw = await readHandshakeFrame(reader, signal, profile);
+    const h0 = computeHandshakeH0V3(controlPreface, initRaw, profile);
+    if (serverRaw[5] === HandshakeMessageTypeV3.ServerUnavailable) {
+      if (!config.psk) throw protocolError("unexpected handshake rejection");
+      verifyServerUnavailableV3(serverRaw, config.psk, h0, expectations(config, false));
+      await control.closeWrite();
+      throw new HybridUnavailableV3();
+    }
+    const server = decodeServerFinishedV3(serverRaw, config.suite, profile);
+    validateServerFinishedV3(server, expectations(config, false));
+    if ((server.core.selectedFeatures & ~offeredFeatures) !== 0) {
+      throw protocolError("server selected an unoffered feature");
+    }
+    const shared = clientSharedSecretV3(config.suite, key.privateKey, server.core.serverEphemeralPublic);
+    key.privateKey.fill(0);
+    handshakePRK = extractHandshakeKey(setup?.secret ?? config.psk, shared);
+    const h1 = computeHandshakeH1V3(h0, encodeServerFinishedCoreV3(server.core, config.suite, profile), profile);
+    if (!bytesEqual(server.serverConfirm, computeServerConfirmV3(handshakePRK, h1, profile))) {
+      throw protocolError("server confirm mismatch");
+    }
+    const clientCore = encodeClientFinishedCoreV3(server.core.handshakeID, profile);
+    const h2 = computeHandshakeH2V3(h1, serverRaw, clientCore, profile);
+    const clientRaw = encodeClientFinishedV3({
+      handshakeID: server.core.handshakeID,
+      clientConfirm: computeClientConfirmV3(handshakePRK, h2, profile),
+    }, profile);
+    await writeAll(control, clientRaw, signal);
+    const h3 = computeHandshakeH3V3(h2, clientRaw, profile);
+    return {
+      h3,
+      sessionPRK: deriveSessionPRKV3(h3, handshakePRK),
+      selectedFeatures: server.core.selectedFeatures,
+    };
+  } finally {
+    key.privateKey.fill(0);
+    setup?.secret.fill(0);
+    handshakePRK?.fill(0);
   }
-  const server = decodeServerFinishedV3(serverRaw, config.suite);
-  validateServerFinishedV3(server, expectations(config, false));
-  if ((server.core.selectedFeatures & ~offeredFeatures) !== 0) {
-    throw protocolError("server selected an unoffered feature");
-  }
-  const shared = clientSharedSecretV3(config.suite, key.privateKey, server.core.serverEphemeralPublic);
-  key.privateKey.fill(0);
-  const handshakePRK = deriveHandshakePRKV3(config.psk, shared);
-  shared.fill(0);
-  const h1 = computeHandshakeH1V3(h0, encodeServerFinishedCoreV3(server.core, config.suite));
-  if (!bytesEqual(server.serverConfirm, computeServerConfirmV3(handshakePRK, h1))) {
-    throw protocolError("server confirm mismatch");
-  }
-  const clientCore = encodeClientFinishedCoreV3(server.core.handshakeID);
-  const h2 = computeHandshakeH2V3(h1, serverRaw, clientCore);
-  const clientRaw = encodeClientFinishedV3({
-    handshakeID: server.core.handshakeID,
-    clientConfirm: computeClientConfirmV3(handshakePRK, h2),
-  });
-  await writeAll(control, clientRaw, signal);
-  const h3 = computeHandshakeH3V3(h2, clientRaw);
-  return {
-    h3,
-    sessionPRK: deriveSessionPRKV3(h3, handshakePRK),
-    selectedFeatures: server.core.selectedFeatures,
-  };
 }
 
 async function serverHandshake(
@@ -2131,51 +2159,79 @@ async function serverHandshake(
   localFeatures: number,
   signal?: AbortSignal,
 ): Promise<HandshakeMaterial> {
+  const profile = config.endpointAuth ? tunnelAuthV1 : transportV5;
   const controlPreface = await reader.readExactly(16, signal);
-  parseControlPrefaceV3(controlPreface);
-  const clientRaw = await readHandshakeFrame(reader, signal);
-  const client = decodeClientInitV3(clientRaw);
-  validateClientInitV3(client, expectations(config, true));
-  const h0 = computeHandshakeH0V3(controlPreface, clientRaw);
+  parseControlPrefaceV3(controlPreface, profile);
+  const clientRaw = await readHandshakeFrame(reader, signal, profile);
+  const client = decodeClientInitV3(clientRaw, profile);
+  validateClientInitV3(client, expectations(config, true), profile);
+  const h0 = computeHandshakeH0V3(controlPreface, clientRaw, profile);
   if (config.suite === CipherSuiteV3.XWing && config.enableHybridKeyExchange !== true) {
+    if (!config.psk) throw protocolError("endpoint suite unavailable");
     await writeAll(control, serverUnavailableV3(config.psk, h0, config.localAdmissionBinding, config.localEndpointInstanceID), signal);
     await control.closeWrite();
     await reader.readEOF(signal);
     throw new HybridUnavailableV3();
   }
-  const { publicKey, shared } = serverKeyShareV3(config.suite, client.clientEphemeralPublic, (length) => config.runtime.entropy(length));
-  const handshakePRK = deriveHandshakePRKV3(config.psk, shared);
-  shared.fill(0);
-  const core = {
-    suite: config.suite,
-    handshakeID: sessionRandomBytes(config, 16),
-    serverEphemeralPublic: publicKey,
-    nonceS: sessionRandomBytes(config, 32),
-    sessionContractHash: config.sessionContractHash,
-    selectedFeatures: client.selectedFeatures & localFeatures,
-    maxInboundStreams: config.maxInboundStreams,
-    serverAdmissionBinding: config.localAdmissionBinding,
-    serverEndpointInstanceID: config.localEndpointInstanceID,
-  } as const;
-  const h1 = computeHandshakeH1V3(h0, encodeServerFinishedCoreV3(core, config.suite));
-  const serverRaw = encodeServerFinishedV3({
-    core,
-    serverConfirm: computeServerConfirmV3(handshakePRK, h1),
-  }, config.suite);
-  await writeAll(control, serverRaw, signal);
-  const clientFinishedRaw = await readHandshakeFrame(reader, signal);
-  const clientFinished = decodeClientFinishedV3(clientFinishedRaw);
-  if (!bytesEqual(clientFinished.handshakeID, core.handshakeID)) throw protocolError("handshake ID mismatch");
-  const clientCore = encodeClientFinishedCoreV3(clientFinished.handshakeID);
-  const h2 = computeHandshakeH2V3(h1, serverRaw, clientCore);
-  if (!bytesEqual(clientFinished.clientConfirm, computeClientConfirmV3(handshakePRK, h2))) {
-    throw protocolError("client confirm mismatch");
+  const secret = config.endpointAuth && await respondTunnelAuth(config.endpointAuth, endpointBinding(config), client.hpkeEnc!);
+  let handshakePRK: Uint8Array | undefined;
+  try {
+    const { publicKey, shared } = serverKeyShareV3(config.suite, client.clientEphemeralPublic, (length) => config.runtime.entropy(length));
+    handshakePRK = extractHandshakeKey(secret ?? config.psk, shared);
+    const core = {
+      suite: config.suite,
+      handshakeID: sessionRandomBytes(config, 16),
+      serverEphemeralPublic: publicKey,
+      nonceS: sessionRandomBytes(config, 32),
+      sessionContractHash: config.sessionContractHash,
+      selectedFeatures: client.selectedFeatures & localFeatures,
+      maxInboundStreams: config.maxInboundStreams,
+      serverAdmissionBinding: config.localAdmissionBinding,
+      serverEndpointInstanceID: config.localEndpointInstanceID,
+    } as const;
+    const h1 = computeHandshakeH1V3(h0, encodeServerFinishedCoreV3(core, config.suite, profile), profile);
+    const serverRaw = encodeServerFinishedV3({
+      core,
+      serverConfirm: computeServerConfirmV3(handshakePRK, h1, profile),
+    }, config.suite, profile);
+    await writeAll(control, serverRaw, signal);
+    const clientFinishedRaw = await readHandshakeFrame(reader, signal, profile);
+    const clientFinished = decodeClientFinishedV3(clientFinishedRaw, profile);
+    if (!bytesEqual(clientFinished.handshakeID, core.handshakeID)) throw protocolError("handshake ID mismatch");
+    const clientCore = encodeClientFinishedCoreV3(clientFinished.handshakeID, profile);
+    const h2 = computeHandshakeH2V3(h1, serverRaw, clientCore, profile);
+    if (!bytesEqual(clientFinished.clientConfirm, computeClientConfirmV3(handshakePRK, h2, profile))) {
+      throw protocolError("client confirm mismatch");
+    }
+    const h3 = computeHandshakeH3V3(h2, clientFinishedRaw, profile);
+    return {
+      h3,
+      sessionPRK: deriveSessionPRKV3(h3, handshakePRK),
+      selectedFeatures: core.selectedFeatures,
+    };
+  } finally {
+    secret?.fill(0);
+    handshakePRK?.fill(0);
   }
-  const h3 = computeHandshakeH3V3(h2, clientFinishedRaw);
+}
+
+function extractHandshakeKey(salt: Uint8Array | undefined, shared: Uint8Array): Uint8Array {
+  try {
+    if (!salt) throw protocolError("missing handshake secret");
+    return deriveHandshakePRKV3(salt, shared);
+  } finally {
+    shared.fill(0);
+  }
+}
+
+function endpointBinding(config: SessionConfigV3 & { endpointAuth: TunnelAuth }): Binding {
+  const initiator = config.role === "client";
   return {
-    h3,
-    sessionPRK: deriveSessionPRKV3(h3, handshakePRK),
-    selectedFeatures: core.selectedFeatures,
+    mode: config.endpointAuth.mode, suite: config.suite, channelID: config.channelID,
+    rendezvousGroupID: config.rendezvousGroupID, listenerAudience: config.listenerAudience,
+    clientEndpointID: initiator ? config.localEndpointInstanceID : config.expectedPeerEndpointInstanceID,
+    serverEndpointID: initiator ? config.expectedPeerEndpointInstanceID : config.localEndpointInstanceID,
+    contractHash: config.sessionContractHash,
   };
 }
 
@@ -2191,12 +2247,12 @@ function expectations(config: SessionConfigV3, peerIsClient: boolean): Handshake
   };
 }
 
-async function readHandshakeFrame(reader: ExactReader, signal?: AbortSignal): Promise<Uint8Array> {
+async function readHandshakeFrame(reader: ExactReader, signal: AbortSignal | undefined, profile: WireProfile): Promise<Uint8Array> {
   const header = await reader.readExactly(12, signal);
   const length = new DataView(header.buffer, header.byteOffset, header.byteLength).getUint32(8, false);
   if (length < 1 || length > 8_192) throw protocolError("invalid handshake payload length");
   const raw = concat(header, await reader.readExactly(length, signal));
-  decodeHandshakeFrameV3(raw);
+  decodeHandshakeFrameV3(raw, profile);
   return raw;
 }
 
@@ -2496,11 +2552,18 @@ function validateConfig(carrier: CarrierSessionV3, config: SessionConfigV3): voi
   sessionCloseTimeoutMs(config);
   for (const [name, value] of [
     ["session contract hash", config.sessionContractHash],
-    ["PSK", config.psk],
     ["local admission binding", config.localAdmissionBinding],
     ["peer admission binding", config.peerAdmissionBinding],
   ] as const) {
     if (value.length !== 32) throw new SessionV3Error("handshake", `${name} must be 32 bytes`);
+  }
+  if (config.endpointAuth) {
+    if (!hasTunnelAuth(config.endpointAuth) || config.psk !== undefined || config.path !== "tunnel" || config.endpointAuth.role !== (config.role === "client" ? 1 : 2) ||
+        (config.suite === CipherSuiteV3.XWing && !config.enableHybridKeyExchange)) {
+      throw protocolError("invalid endpoint authentication configuration");
+    }
+  } else if (config.psk?.length !== 32) {
+    throw protocolError("invalid handshake PSK");
   }
   if (config.path === "direct") {
     if (config.localEndpointInstanceID !== "" || config.expectedPeerEndpointInstanceID !== "") {
@@ -2646,8 +2709,8 @@ function bytesEqual(left: Uint8Array, right: Uint8Array): boolean {
   return difference === 0;
 }
 
-function deriveControlRecordKey(roots: EpochRootsV3, h3: Uint8Array, direction: DirectionV3, epoch: number): RecordKeyV3 {
-  const { secret, recordKey, noncePrefix } = deriveControlMaterial(roots.controlRoot, h3, direction, epoch);
+function deriveControlRecordKey(roots: EpochRootsV3, h3: Uint8Array, direction: DirectionV3, epoch: number, profile: WireProfile): RecordKeyV3 {
+  const { secret, recordKey, noncePrefix } = deriveControlMaterial(roots.controlRoot, h3, direction, epoch, profile);
   secret.fill(0);
   return { recordKey, noncePrefix };
 }

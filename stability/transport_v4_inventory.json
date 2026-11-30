@@ -149,25 +149,25 @@
       "path": "flowersec-go/connection_controller.go",
       "action": "replace_before_v4_runtime",
       "first_matching_line": 11,
-      "matching_lines": 19
+      "matching_lines": 15
     },
     {
       "path": "flowersec-go/connector.go",
       "action": "replace_before_v4_runtime",
       "first_matching_line": 14,
-      "matching_lines": 94
+      "matching_lines": 96
     },
     {
       "path": "flowersec-go/controlplane/authorization.go",
       "action": "replace_before_v4_runtime",
       "first_matching_line": 16,
-      "matching_lines": 46
+      "matching_lines": 55
     },
     {
       "path": "flowersec-go/controlplane/endpoint_set.go",
       "action": "replace_before_v4_runtime",
       "first_matching_line": 13,
-      "matching_lines": 20
+      "matching_lines": 21
     },
     {
       "path": "flowersec-go/controlplane/http_direct.go",
@@ -179,7 +179,7 @@
       "path": "flowersec-go/controlplane/issue.go",
       "action": "replace_before_v4_runtime",
       "first_matching_line": 17,
-      "matching_lines": 30
+      "matching_lines": 34
     },
     {
       "path": "flowersec-go/controlplane/issuer_vector.go",
@@ -194,10 +194,16 @@
       "matching_lines": 1
     },
     {
+      "path": "flowersec-go/controlplane/tunnel_auth.go",
+      "action": "replace_before_v4_runtime",
+      "first_matching_line": 7,
+      "matching_lines": 5
+    },
+    {
       "path": "flowersec-go/internal/admissionv3/admission.go",
       "action": "replace_before_v4_runtime",
       "first_matching_line": 1,
-      "matching_lines": 30
+      "matching_lines": 35
     },
     {
       "path": "flowersec-go/internal/admissionv3/capacity.go",
@@ -209,13 +215,13 @@
       "path": "flowersec-go/internal/admissionv3/websocket/adapter.go",
       "action": "replace_before_v4_runtime",
       "first_matching_line": 12,
-      "matching_lines": 48
+      "matching_lines": 49
     },
     {
       "path": "flowersec-go/internal/artifactv3/admission.go",
       "action": "replace_before_v4_runtime",
       "first_matching_line": 1,
-      "matching_lines": 50
+      "matching_lines": 52
     },
     {
       "path": "flowersec-go/internal/artifactv3/artifact.go",
@@ -227,10 +233,16 @@
       "path": "flowersec-go/internal/artifactv3/canonical.go",
       "action": "replace_before_v4_runtime",
       "first_matching_line": 1,
-      "matching_lines": 5
+      "matching_lines": 3
     },
     {
       "path": "flowersec-go/internal/artifactv3/json.go",
+      "action": "replace_before_v4_runtime",
+      "first_matching_line": 1,
+      "matching_lines": 1
+    },
+    {
+      "path": "flowersec-go/internal/artifactv3/profile.go",
       "action": "replace_before_v4_runtime",
       "first_matching_line": 1,
       "matching_lines": 1
@@ -251,13 +263,13 @@
       "path": "flowersec-go/internal/candidatev3/dialers.go",
       "action": "replace_before_v4_runtime",
       "first_matching_line": 1,
-      "matching_lines": 49
+      "matching_lines": 57
     },
     {
       "path": "flowersec-go/internal/candidatev3/factory.go",
       "action": "replace_before_v4_runtime",
       "first_matching_line": 1,
-      "matching_lines": 33
+      "matching_lines": 34
     },
     {
       "path": "flowersec-go/internal/carrier/rawquicv3/rawquic.go",
@@ -298,7 +310,7 @@
     {
       "path": "flowersec-go/internal/cmd/flowersec-test/registry.go",
       "action": "replace_before_v4_runtime",
-      "first_matching_line": 50,
+      "first_matching_line": 55,
       "matching_lines": 41
     },
     {
@@ -335,7 +347,7 @@
       "path": "flowersec-go/internal/connectv3/connector.go",
       "action": "replace_before_v4_runtime",
       "first_matching_line": 1,
-      "matching_lines": 37
+      "matching_lines": 38
     },
     {
       "path": "flowersec-go/internal/httpdirectv1/profile.go",
@@ -386,6 +398,12 @@
       "matching_lines": 1
     },
     {
+      "path": "flowersec-go/internal/protocolv3/profile.go",
+      "action": "replace_before_v4_runtime",
+      "first_matching_line": 1,
+      "matching_lines": 1
+    },
+    {
       "path": "flowersec-go/internal/protocolv3/state.go",
       "action": "replace_before_v4_runtime",
       "first_matching_line": 1,
@@ -419,19 +437,19 @@
       "path": "flowersec-go/internal/sessionv3/control.go",
       "action": "replace_before_v4_runtime",
       "first_matching_line": 1,
-      "matching_lines": 60
+      "matching_lines": 51
     },
     {
       "path": "flowersec-go/internal/sessionv3/engine.go",
       "action": "replace_before_v4_runtime",
       "first_matching_line": 1,
-      "matching_lines": 37
+      "matching_lines": 44
     },
     {
       "path": "flowersec-go/internal/sessionv3/handshake.go",
       "action": "replace_before_v4_runtime",
       "first_matching_line": 1,
-      "matching_lines": 54
+      "matching_lines": 31
     },
     {
       "path": "flowersec-go/internal/sessionv3/rpc_peer.go",
@@ -449,7 +467,7 @@
       "path": "flowersec-go/internal/sessionv3/stream.go",
       "action": "replace_before_v4_runtime",
       "first_matching_line": 1,
-      "matching_lines": 84
+      "matching_lines": 70
     },
     {
       "path": "flowersec-go/internal/sessionv3/stream_budget.go",
@@ -461,7 +479,7 @@
       "path": "flowersec-go/internal/sessionv3/unreliable.go",
       "action": "replace_before_v4_runtime",
       "first_matching_line": 1,
-      "matching_lines": 18
+      "matching_lines": 15
     },
     {
       "path": "flowersec-go/internal/transportsecurity/policy.go",
@@ -572,6 +590,12 @@
       "matching_lines": 1
     },
     {
+      "path": "flowersec-go/internal/tunnelauth/testdata/vectors/main.go",
+      "action": "replace_before_v4_runtime",
+      "first_matching_line": 12,
+      "matching_lines": 17
+    },
+    {
       "path": "flowersec-go/internal/tunnelv3/broker.go",
       "action": "replace_before_v4_runtime",
       "first_matching_line": 1,
@@ -599,13 +623,13 @@
       "path": "flowersec-go/internal/tunnelv3/native_leg.go",
       "action": "replace_before_v4_runtime",
       "first_matching_line": 1,
-      "matching_lines": 8
+      "matching_lines": 12
     },
     {
       "path": "flowersec-go/internal/tunnelv3/websocket_leg.go",
       "action": "replace_before_v4_runtime",
       "first_matching_line": 1,
-      "matching_lines": 11
+      "matching_lines": 14
     },
     {
       "path": "flowersec-go/metadata.go",
@@ -638,10 +662,16 @@
       "matching_lines": 3
     },
     {
+      "path": "flowersec-go/tunnel_auth.go",
+      "action": "replace_before_v4_runtime",
+      "first_matching_line": 7,
+      "matching_lines": 5
+    },
+    {
       "path": "flowersec-go/tunnel_runtime.go",
       "action": "replace_before_v4_runtime",
-      "first_matching_line": 16,
-      "matching_lines": 30
+      "first_matching_line": 17,
+      "matching_lines": 39
     },
     {
       "path": "flowersec-go/websocket_server.go",
@@ -652,7 +682,7 @@
     {
       "path": "flowersec-native-transport/src/raw_quic.rs",
       "action": "replace_before_v4_runtime",
-      "first_matching_line": 54,
+      "first_matching_line": 55,
       "matching_lines": 14
     },
     {
@@ -665,7 +695,7 @@
       "path": "flowersec-rust/src/artifact_v3.rs",
       "action": "replace_before_v4_runtime",
       "first_matching_line": 27,
-      "matching_lines": 289
+      "matching_lines": 293
     },
     {
       "path": "flowersec-rust/src/connection_controller.rs",
@@ -683,7 +713,7 @@
       "path": "flowersec-rust/src/connector_v3.rs",
       "action": "replace_before_v4_runtime",
       "first_matching_line": 22,
-      "matching_lines": 261
+      "matching_lines": 263
     },
     {
       "path": "flowersec-rust/src/crypto_v3.rs",
@@ -712,8 +742,8 @@
     {
       "path": "flowersec-rust/src/protocol_v3.rs",
       "action": "replace_before_v4_runtime",
-      "first_matching_line": 23,
-      "matching_lines": 396
+      "first_matching_line": 21,
+      "matching_lines": 400
     },
     {
       "path": "flowersec-rust/src/protocol_v4_registry_generated.rs",
@@ -725,7 +755,7 @@
       "path": "flowersec-rust/src/raw_quic_v3.rs",
       "action": "replace_before_v4_runtime",
       "first_matching_line": 16,
-      "matching_lines": 67
+      "matching_lines": 68
     },
     {
       "path": "flowersec-rust/src/session_handlers.rs",
@@ -736,8 +766,8 @@
     {
       "path": "flowersec-rust/src/session_v3.rs",
       "action": "replace_before_v4_runtime",
-      "first_matching_line": 33,
-      "matching_lines": 1028
+      "first_matching_line": 16,
+      "matching_lines": 1040
     },
     {
       "path": "flowersec-rust/src/tls_v3.rs",
@@ -756,6 +786,12 @@
       "action": "replace_before_v4_runtime",
       "first_matching_line": 13,
       "matching_lines": 170
+    },
+    {
+      "path": "flowersec-rust/src/tunnel_auth.rs",
+      "action": "replace_before_v4_runtime",
+      "first_matching_line": 38,
+      "matching_lines": 3
     },
     {
       "path": "flowersec-rust/src/tunnel_runtime_v3.rs",
@@ -791,13 +827,13 @@
       "path": "flowersec-swift/Sources/Flowersec/ArtifactAdmissionV3.swift",
       "action": "replace_before_v4_runtime",
       "first_matching_line": 5,
-      "matching_lines": 67
+      "matching_lines": 66
     },
     {
       "path": "flowersec-swift/Sources/Flowersec/ArtifactV3.swift",
       "action": "replace_before_v4_runtime",
       "first_matching_line": 19,
-      "matching_lines": 89
+      "matching_lines": 91
     },
     {
       "path": "flowersec-swift/Sources/Flowersec/ConnectionController.swift",
@@ -808,7 +844,7 @@
     {
       "path": "flowersec-swift/Sources/Flowersec/Connector.swift",
       "action": "replace_before_v4_runtime",
-      "first_matching_line": 121,
+      "first_matching_line": 122,
       "matching_lines": 14
     },
     {
@@ -857,7 +893,7 @@
       "path": "flowersec-swift/Sources/Flowersec/SessionConnectorV3.swift",
       "action": "replace_before_v4_runtime",
       "first_matching_line": 3,
-      "matching_lines": 99
+      "matching_lines": 98
     },
     {
       "path": "flowersec-swift/Sources/Flowersec/StreamHandlers.swift",
@@ -887,13 +923,13 @@
       "path": "flowersec-swift/Sources/Flowersec/TransportV3Crypto.swift",
       "action": "replace_before_v4_runtime",
       "first_matching_line": 4,
-      "matching_lines": 168
+      "matching_lines": 156
     },
     {
       "path": "flowersec-swift/Sources/Flowersec/TransportV3Handshake.swift",
       "action": "replace_before_v4_runtime",
       "first_matching_line": 4,
-      "matching_lines": 84
+      "matching_lines": 81
     },
     {
       "path": "flowersec-swift/Sources/Flowersec/TransportV3Open.swift",
@@ -914,6 +950,12 @@
       "matching_lines": 1
     },
     {
+      "path": "flowersec-swift/Sources/Flowersec/TunnelEndpointAuth.swift",
+      "action": "replace_before_v4_runtime",
+      "first_matching_line": 147,
+      "matching_lines": 1
+    },
+    {
       "path": "flowersec-swift/Sources/Flowersec/WebSocketRelay.swift",
       "action": "replace_before_v4_runtime",
       "first_matching_line": 19,
@@ -928,8 +970,8 @@
     {
       "path": "flowersec-ts/src/browser/connectSessionV3.ts",
       "action": "replace_before_v4_runtime",
-      "first_matching_line": 3,
-      "matching_lines": 81
+      "first_matching_line": 4,
+      "matching_lines": 85
     },
     {
       "path": "flowersec-ts/src/browser/directWebSocketProfileV1.ts",
@@ -1000,8 +1042,8 @@
     {
       "path": "flowersec-ts/src/node/connectSessionV3.ts",
       "action": "replace_before_v4_runtime",
-      "first_matching_line": 4,
-      "matching_lines": 48
+      "first_matching_line": 6,
+      "matching_lines": 52
     },
     {
       "path": "flowersec-ts/src/node/index.ts",
@@ -1088,6 +1130,18 @@
       "matching_lines": 2
     },
     {
+      "path": "flowersec-ts/src/tunnelAuth/artifact.ts",
+      "action": "replace_before_v4_runtime",
+      "first_matching_line": 3,
+      "matching_lines": 12
+    },
+    {
+      "path": "flowersec-ts/src/tunnelAuth/hpke.ts",
+      "action": "replace_before_v4_runtime",
+      "first_matching_line": 6,
+      "matching_lines": 3
+    },
+    {
       "path": "flowersec-ts/src/v3/admissionError.ts",
       "action": "replace_before_v4_runtime",
       "first_matching_line": 1,
@@ -1097,13 +1151,13 @@
       "path": "flowersec-ts/src/v3/artifact.ts",
       "action": "replace_before_v4_runtime",
       "first_matching_line": 7,
-      "matching_lines": 201
+      "matching_lines": 208
     },
     {
       "path": "flowersec-ts/src/v3/artifactLease.ts",
       "action": "replace_before_v4_runtime",
       "first_matching_line": 1,
-      "matching_lines": 40
+      "matching_lines": 42
     },
     {
       "path": "flowersec-ts/src/v3/browserRuntime.ts",
@@ -1133,7 +1187,7 @@
       "path": "flowersec-ts/src/v3/connectionController.ts",
       "action": "replace_before_v4_runtime",
       "first_matching_line": 2,
-      "matching_lines": 239
+      "matching_lines": 230
     },
     {
       "path": "flowersec-ts/src/v3/connectorRPCLimits.ts",
@@ -1157,7 +1211,7 @@
       "path": "flowersec-ts/src/v3/handshake.ts",
       "action": "replace_before_v4_runtime",
       "first_matching_line": 10,
-      "matching_lines": 139
+      "matching_lines": 130
     },
     {
       "path": "flowersec-ts/src/v3/jcs.ts",
@@ -1174,7 +1228,7 @@
     {
       "path": "flowersec-ts/src/v3/nodeRuntime.ts",
       "action": "replace_before_v4_runtime",
-      "first_matching_line": 14,
+      "first_matching_line": 15,
       "matching_lines": 66
     },
     {
@@ -1186,8 +1240,8 @@
     {
       "path": "flowersec-ts/src/v3/protocol.ts",
       "action": "replace_before_v4_runtime",
-      "first_matching_line": 8,
-      "matching_lines": 163
+      "first_matching_line": 34,
+      "matching_lines": 147
     },
     {
       "path": "flowersec-ts/src/v3/publicApi.ts",
@@ -1211,7 +1265,7 @@
       "path": "flowersec-ts/src/v3/runtimeAdapters.ts",
       "action": "replace_before_v4_runtime",
       "first_matching_line": 2,
-      "matching_lines": 28
+      "matching_lines": 27
     },
     {
       "path": "flowersec-ts/src/v3/security.ts",
@@ -1229,13 +1283,13 @@
       "path": "flowersec-ts/src/v3/session.ts",
       "action": "replace_before_v4_runtime",
       "first_matching_line": 6,
-      "matching_lines": 355
+      "matching_lines": 358
     },
     {
       "path": "flowersec-ts/src/v3/sessionConnector.ts",
       "action": "replace_before_v4_runtime",
       "first_matching_line": 6,
-      "matching_lines": 174
+      "matching_lines": 170
     },
     {
       "path": "flowersec-ts/src/v3/streamLifetimeLedger.ts",
@@ -1265,7 +1319,7 @@
       "path": "flowersec-ts/src/v3/unreliableMessage.ts",
       "action": "replace_before_v4_runtime",
       "first_matching_line": 6,
-      "matching_lines": 57
+      "matching_lines": 50
     },
     {
       "path": "flowersec-ts/src/v3/webSocketCarrier.ts",
@@ -1278,6 +1332,12 @@
       "action": "replace_before_v4_runtime",
       "first_matching_line": 3,
       "matching_lines": 31
+    },
+    {
+      "path": "flowersec-ts/src/v3/wireProfile.ts",
+      "action": "replace_before_v4_runtime",
+      "first_matching_line": 1,
+      "matching_lines": 4
     }
   ]
 }

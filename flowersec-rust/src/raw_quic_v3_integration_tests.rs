@@ -496,12 +496,10 @@ fn interop_artifact_with_host(
         "id": "q-ca",
         "tls": {"mode": "ca"},
         "url": format!("quic://{host}:{}/", address.port()),
-        "wire_profile": match profile {
-            NativePathProfile::Direct => "flowersec-direct/5",
-            NativePathProfile::Tunnel => "flowersec-tunnel/5",
-        }
+        "wire_profile": profile.alpn()
     });
     let path = match profile {
+        NativePathProfile::AuthenticatedTunnel => panic!("v5 fixture requires a v5 profile"),
         NativePathProfile::Direct => json!({
             "candidates": [candidate],
             "kind": "direct",
@@ -617,6 +615,7 @@ fn session_config(
     local_binding: [u8; 32],
 ) -> SessionConfigV3 {
     let (path, peer_binding, local_endpoint, peer_endpoint) = match profile {
+        NativePathProfile::AuthenticatedTunnel => panic!("v5 fixture requires a v5 profile"),
         NativePathProfile::Direct => (PathKind::Direct, Some(local_binding), None, None),
         NativePathProfile::Tunnel if role == SessionRole::Client => (
             PathKind::Tunnel,
@@ -639,7 +638,7 @@ fn session_config(
         channel_id: CHANNEL_ID.into(),
         session_contract_hash: plan.session.session_contract_hash,
         suite: CipherSuiteV3::ChaCha20Poly1305,
-        psk: interop_psk(),
+        authentication: interop_psk().into(),
         max_inbound_streams: MAX_STREAMS,
         idle_timeout: Duration::from_secs(60),
         local_admission_binding: local_binding,
@@ -771,6 +770,7 @@ fn assert_go_output(output: std::process::Output) {
 
 fn profile_name(profile: NativePathProfile) -> &'static str {
     match profile {
+        NativePathProfile::AuthenticatedTunnel => panic!("v5 fixture requires a v5 profile"),
         NativePathProfile::Direct => "direct",
         NativePathProfile::Tunnel => "tunnel",
     }

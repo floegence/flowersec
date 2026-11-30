@@ -15,6 +15,7 @@ import (
 	"github.com/floegence/flowersec/flowersec-go/v8/internal/carrier"
 	"github.com/floegence/flowersec/flowersec-go/v8/internal/protocolv3"
 	"github.com/floegence/flowersec/flowersec-go/v8/internal/rpc"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/tunnelauth"
 )
 
 var (
@@ -53,27 +54,46 @@ const (
 // Config binds one endpoint's authenticated artifact and admission state to a
 // carrier-neutral flowersec v5 session handshake.
 type Config struct {
-	EnableHybridKeyExchange        bool
-	Role                           SessionRole
-	Path                           PathKind
-	ChannelID                      string
-	SessionContractHash            [32]byte
-	Suite                          protocolv3.Suite
-	PSK                            [32]byte
-	MaxInboundStreams              uint16
-	IdleTimeout                    time.Duration
-	EstablishTimeout               time.Duration
-	RekeyPrepareTimeout            time.Duration
-	RekeyCompletionTimeout         time.Duration
-	LocalAdmissionBinding          [32]byte
-	PeerAdmissionBinding           [32]byte
-	LocalEndpointInstanceID        string
-	ExpectedPeerEndpointInstanceID string
-	RPCRouter                      *rpc.Router
-	RPCServerOptions               rpc.ServerOptions
+	EndpointAuth                        *tunnelauth.Credentials
+	AuthMode                            tunnelauth.Mode
+	RendezvousGroupID, ListenerAudience string
+	EnableHybridKeyExchange             bool
+	Role                                SessionRole
+	Path                                PathKind
+	ChannelID                           string
+	SessionContractHash                 [32]byte
+	Suite                               protocolv3.Suite
+	PSK                                 [32]byte
+	MaxInboundStreams                   uint16
+	IdleTimeout                         time.Duration
+	EstablishTimeout                    time.Duration
+	RekeyPrepareTimeout                 time.Duration
+	RekeyCompletionTimeout              time.Duration
+	LocalAdmissionBinding               [32]byte
+	PeerAdmissionBinding                [32]byte
+	LocalEndpointInstanceID             string
+	ExpectedPeerEndpointInstanceID      string
+	RPCRouter                           *rpc.Router
+	RPCServerOptions                    rpc.ServerOptions
+}
+
+func (config Config) profile() protocolv3.Profile {
+	if config.EndpointAuth != nil {
+		return protocolv3.TunnelAuthV1
+	}
+	return protocolv3.TransportV5
+}
+
+func (config Config) authBinding() tunnelauth.Binding {
+	client, server := config.LocalEndpointInstanceID, config.ExpectedPeerEndpointInstanceID
+	if config.Role == RoleServer {
+		client, server = server, client
+	}
+	return tunnelauth.Binding{Mode: config.AuthMode, Suite: uint16(config.Suite), ChannelID: config.ChannelID, ContractHash: config.SessionContractHash, RendezvousGroupID: config.RendezvousGroupID, ListenerAudience: config.ListenerAudience, ClientEndpointID: client, ServerEndpointID: server}
 }
 
 type engineSession struct {
+	profile protocolv3.Profile
 	carrier carrier.Session
 	config  Config
 	role    protocolv3.Role
@@ -246,13 +266,21 @@ func Establish(ctx context.Context, carrierSession carrier.Session, config Confi
 	defer cancelEstablish()
 	control, material, err := performHandshake(establishContext, carrierSession, config)
 	if err != nil {
+		if config.EndpointAuth != nil && establishContext.Err() == nil && isEndpointHandshakeViolation(err) {
+			err = tunnelauth.ErrHandshake
+		}
 		if contextErr := establishContext.Err(); contextErr != nil && !errors.Is(err, contextErr) {
 			err = errors.Join(err, contextErr)
 		}
 		_ = closeCarrierWithin(establishContext, carrierSession, carrier.ApplicationError{Code: 6, Reason: "handshake failed"})
 		return nil, fmt.Errorf("%w: %w", ErrHandshake, err)
 	}
-	session, err := newEngineSession(carrierSession, control, config, material)
+	config.EndpointAuth = nil
+	profile := protocolv3.TransportV5
+	if config.AuthMode != "" {
+		profile = protocolv3.TunnelAuthV1
+	}
+	session, err := newProfileEngineSession(carrierSession, control, config, material, profile)
 	if err != nil {
 		_ = closeCarrierWithin(establishContext, carrierSession, carrier.ApplicationError{Code: 6, Reason: "session setup failed"})
 		return nil, err
@@ -275,6 +303,15 @@ func validateEngineConfig(carrierSession carrier.Session, config *Config) error 
 	}
 	if config.Role != RoleClient && config.Role != RoleServer {
 		return ErrInvalidConfig
+	}
+	if config.EndpointAuth != nil || config.AuthMode != "" {
+		role := uint8(1)
+		if config.Role == RoleServer {
+			role = 2
+		}
+		if config.Path != PathTunnel || config.PSK != ([32]byte{}) || config.LocalAdmissionBinding == ([32]byte{}) || !config.EndpointAuth.Matches(role, config.AuthMode) || (config.Suite == protocolv3.SuiteXWing && !config.EnableHybridKeyExchange) {
+			return ErrInvalidConfig
+		}
 	}
 	if config.Path != PathDirect && config.Path != PathTunnel {
 		return ErrInvalidConfig
@@ -307,6 +344,19 @@ func validateEngineConfig(carrierSession carrier.Session, config *Config) error 
 }
 
 func newEngineSession(carrierSession carrier.Session, control carrier.Stream, config Config, material handshakeMaterial) (*engineSession, error) {
+	return newProfileEngineSession(carrierSession, control, config, material, config.profile())
+}
+
+func isEndpointHandshakeViolation(err error) bool {
+	for _, violation := range []error{tunnelauth.ErrHandshake, protocolv3.ErrAuthentication, protocolv3.ErrInvalidControlPreface, protocolv3.ErrInvalidHandshakeFrame, protocolv3.ErrHandshakePayloadTooLarge, protocolv3.ErrInvalidHandshakeMessage, protocolv3.ErrHandshakeBinding, protocolv3.ErrInvalidEphemeralKey, protocolv3.ErrInvalidSharedSecret, protocolv3.ErrInvalidTranscript} {
+		if errors.Is(err, violation) {
+			return true
+		}
+	}
+	return false
+}
+
+func newProfileEngineSession(carrierSession carrier.Session, control carrier.Stream, config Config, material handshakeMaterial, profile protocolv3.Profile) (*engineSession, error) {
 	if config.RPCRouter == nil {
 		config.RPCRouter = rpc.NewRouter()
 	}
@@ -323,12 +373,12 @@ func newEngineSession(carrierSession carrier.Session, control carrier.Stream, co
 		nextID = 2
 		peerRole = protocolv3.RoleClient
 	}
-	sendRoots, err := protocolv3.DeriveEpochZero(material.sessionPRK, sendDirection)
+	sendRoots, err := profile.DeriveEpochZero(material.sessionPRK, sendDirection)
 	if err != nil {
 		cancel(err)
 		return nil, err
 	}
-	receiveRoots, err := protocolv3.DeriveEpochZero(material.sessionPRK, receiveDirection)
+	receiveRoots, err := profile.DeriveEpochZero(material.sessionPRK, receiveDirection)
 	if err != nil {
 		cancel(err)
 		return nil, err
@@ -337,6 +387,7 @@ func newEngineSession(carrierSession carrier.Session, control carrier.Stream, co
 	close(openChanged)
 	maxInbound := int(config.MaxInboundStreams)
 	session := &engineSession{
+		profile: profile,
 		carrier: carrierSession, config: config, role: role,
 		sendDir: sendDirection, recvDir: receiveDirection, h3: material.h3,
 		ctx: ctx, cancel: cancel, control: control,

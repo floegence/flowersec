@@ -25,6 +25,11 @@ func registry() []registeredTest {
 
 func registryForOS(goos string) []registeredTest {
 	tests := []registeredTest{
+		commandEntry("protocol/tunnel-auth-vectors-typescript", "acceptance", 5*time.Minute, "npm", "--prefix", "flowersec-ts", "test", "--", "--run", "src/tunnelAuth"),
+		commandEntry("protocol/tunnel-auth-models", "acceptance", 10*time.Minute, "python3", "scripts/check-v5-security-models.py"),
+		commandEntry("interop/tunnel-auth-rust", "acceptance", 8*time.Minute, "node", "scripts/test-tunnel-auth-interop.mjs", "rust"),
+		commandEntry("interop/tunnel-auth-node", "acceptance", 8*time.Minute, "node", "scripts/test-tunnel-auth-interop.mjs", "node"),
+		commandEntry("interop/tunnel-auth-browser", "acceptance", 8*time.Minute, "node", "scripts/test-tunnel-auth-interop.mjs", "browser"),
 		commandEntry("protocol/v5-credential-sqlite-go", "acceptance", 5*time.Minute, "go", "-C", "flowersec-go/adapters/sqlite", "test", "-timeout=5m", "-count=1", "."),
 		commandEntry("protocol/v4-admission-sqlite-go", "acceptance", 5*time.Minute, "go", "-C", "flowersec-go/internal/v4build", "test", "-timeout=5m", "-count=1", "-run", "^Test(SQLite|AcceptedAdmission|AdmissionFacts)", "../ledgerv4", "../sessionv4", "../protocolv4"),
 		commandEntry("protocol/v4-cbor-go", "acceptance", 5*time.Minute, "go", "-C", "flowersec-go", "test", "-timeout=5m", "-count=1", "-run", "^(TestCBOR|FuzzCBORReference)", "./internal/protocolv4"),
@@ -148,6 +153,7 @@ func registryForOS(goos string) []registeredTest {
 		flowersecWeaknetEntry("diagnostic/flowersec-weaknet/raw-quic/tunnel/representative", "raw-quic", "tunnel", "representative"),
 	)
 	if goos == "darwin" {
+		tests = append(tests, commandEntry("interop/tunnel-auth-swift", "acceptance", 8*time.Minute, "node", "scripts/test-tunnel-auth-interop.mjs", "swift"))
 		tests = append(tests,
 			commandEntry("protocol/v4-record-swift", "acceptance", 5*time.Minute, "python3", "scripts/test-swift-protocol.py", "TransportV4RecordTests"),
 			commandEntry("protocol/v4-ready-swift", "acceptance", 5*time.Minute, "python3", "scripts/test-swift-protocol.py", "TransportV4ReadyTests"),

@@ -321,7 +321,7 @@ func verifyNativeABI(repoRoot string, m *manifest) error {
 	for _, match := range regexp.MustCompile(`(?m)^export\s+(?:declare\s+)?function\s+(\w+)\s*\(`).FindAllStringSubmatch(source, -1) {
 		declared = append(declared, match[1])
 	}
-	if err := checkNativeExports("declaration", declared, m.NativeABI.RuntimeExports); err != nil {
+	if err := checkNativeExports("declaration", slices.Compact(slices.Sorted(slices.Values(declared))), m.NativeABI.RuntimeExports); err != nil {
 		return err
 	}
 	var implemented []string
@@ -356,21 +356,23 @@ func verifyNativeABI(repoRoot string, m *manifest) error {
 	if !strings.Contains(source, fmt.Sprintf("readonly wireVersion: %d;", m.NativeABI.WireVersion)) {
 		return fmt.Errorf("native ABI declaration must freeze wireVersion %d", m.NativeABI.WireVersion)
 	}
+	if !strings.Contains(source, `readonly path: "authenticated_tunnel";`) || !strings.Contains(source, "readonly wireVersion: 1;") {
+		return errors.New("native ABI declaration must specify authenticated tunnel wire version 1")
+	}
 	for _, getter := range []struct {
-		file, signature string
-		value           int
+		file, signature, body string
 	}{
-		{"lib.rs", "pub fn contract_version() -> u32", m.NativeABI.ContractVersion},
-		{"raw_quic.rs", "pub fn wire_version(&self) -> u32", m.NativeABI.WireVersion},
-		{"webtransport.rs", "pub fn wire_version(&self) -> u32", m.NativeABI.WireVersion},
+		{"lib.rs", "pub fn contract_version() -> u32", fmt.Sprint(m.NativeABI.ContractVersion)},
+		{"raw_quic.rs", "pub fn wire_version(&self) -> u32", fmt.Sprintf("if self.session.profile() == PathProfile::AuthenticatedTunnel { 1 } else { %d }", m.NativeABI.WireVersion)},
+		{"webtransport.rs", "pub fn wire_version(&self) -> u32", fmt.Sprintf(`if self.path == "authenticated_tunnel" { 1 } else { %d }`, m.NativeABI.WireVersion)},
 	} {
 		implementation, err := os.ReadFile(filepath.Join(repoRoot, "flowersec-node-native", "src", getter.file))
 		if err != nil {
 			return err
 		}
-		body := regexp.MustCompile(regexp.QuoteMeta(getter.signature) + fmt.Sprintf(`\s*\{\s*%d\s*\}`, getter.value))
-		if !body.Match(implementation) {
-			return fmt.Errorf("native ABI getter %s must return %d", getter.signature, getter.value)
+		normalized := strings.Join(strings.Fields(string(implementation)), " ")
+		if !strings.Contains(normalized, getter.signature+" { "+getter.body+" }") {
+			return fmt.Errorf("native ABI getter %s differs from the declared profile versions", getter.signature)
 		}
 	}
 	fmt.Printf("native ABI OK: contract=%d wire=%d exports=%d\n", m.NativeABI.ContractVersion, m.NativeABI.WireVersion, len(m.NativeABI.RuntimeExports))

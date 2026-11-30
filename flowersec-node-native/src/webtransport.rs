@@ -26,6 +26,7 @@ fn wire_path(path: &str) -> Result<&'static str> {
     match path {
         "direct" => Ok(wt::DIRECT),
         "tunnel" => Ok(wt::TUNNEL),
+        "authenticated_tunnel" => Ok(wt::TUNNEL_AUTH),
         _ => Err(failure("invalid_path")),
     }
 }
@@ -270,7 +271,11 @@ impl WebTransportSession {
     }
     #[napi(getter)]
     pub fn wire_version(&self) -> u32 {
-        5
+        if self.path == "authenticated_tunnel" {
+            1
+        } else {
+            5
+        }
     }
     #[napi(getter)]
     pub fn inbound_bidirectional_stream_capacity(&self) -> u32 {

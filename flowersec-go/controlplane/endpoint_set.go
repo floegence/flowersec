@@ -162,6 +162,10 @@ func NewEndpointSet(configs ...EndpointConfig) (EndpointSet, error) {
 }
 
 func (set EndpointSet) candidates(kind artifactv3.PathKind, issuanceNow time.Time) ([]artifactv3.Candidate, error) {
+	return set.profileCandidates(artifactv3.TransportV5, kind, issuanceNow)
+}
+
+func (set EndpointSet) profileCandidates(profile artifactv3.WireProfile, kind artifactv3.PathKind, issuanceNow time.Time) ([]artifactv3.Candidate, error) {
 	if len(set.endpoints) < 1 || len(set.endpoints) > artifactv3.MaxCandidates {
 		return nil, controlPlaneError(InvalidEndpointCount, "endpoints")
 	}
@@ -184,9 +188,9 @@ func (set EndpointSet) candidates(kind artifactv3.PathKind, issuanceNow time.Tim
 		}
 		candidate := artifactv3.Candidate{
 			ID: item.id, Carrier: item.carrier, URL: item.url, TLS: policy,
-			WireProfile: "flowersec-" + string(kind) + "/5",
+			WireProfile: profile.CandidateProfile(kind),
 		}
-		canonical, _, _, err := artifactv3.CanonicalizeCandidates(kind, []artifactv3.Candidate{candidate})
+		canonical, _, _, err := profile.CanonicalizeCandidates(kind, []artifactv3.Candidate{candidate})
 		if err != nil {
 			return nil, controlPlaneError(InvalidEndpointURL, prefix+".url")
 		}
@@ -200,7 +204,7 @@ func (set EndpointSet) candidates(kind artifactv3.PathKind, issuanceNow time.Tim
 		}
 		endpointKeys[key] = struct{}{}
 	}
-	if _, _, _, err := artifactv3.CanonicalizeCandidates(kind, candidates); err != nil {
+	if _, _, _, err := profile.CanonicalizeCandidates(kind, candidates); err != nil {
 		return nil, ErrInvalidControlPlaneInput
 	}
 	return candidates, nil

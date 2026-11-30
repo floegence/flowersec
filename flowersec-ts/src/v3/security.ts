@@ -27,6 +27,8 @@ export class TransportFailureV3 extends Error {
 }
 
 export type PublicConnectErrorCodeV3 =
+  | "endpoint_auth_failed"
+  | "endpoint_auth_unsupported"
   | "hybrid_unavailable"
   | "tunnel_ingress_mismatch"
   | "artifact_invalid"

@@ -19,6 +19,7 @@ import (
 	"github.com/floegence/flowersec/flowersec-go/v8/internal/runtimev3"
 	session "github.com/floegence/flowersec/flowersec-go/v8/internal/sessionv3"
 	"github.com/floegence/flowersec/flowersec-go/v8/internal/transportsecurity"
+	"github.com/floegence/flowersec/flowersec-go/v8/internal/tunnelauth"
 )
 
 var (
@@ -103,6 +104,8 @@ type ArtifactLease struct {
 }
 
 type Connector struct {
+	profile           artifactv3.WireProfile
+	endpointAuth      *tunnelauth.Credentials
 	hybridResponder   bool
 	lease             ArtifactLease
 	factory           CandidateFactory
@@ -117,6 +120,10 @@ type Connector struct {
 }
 
 type ConnectorOption func(*Connector)
+
+func WithEndpointAuth(auth *tunnelauth.Credentials) ConnectorOption {
+	return func(connector *Connector) { connector.profile = artifactv3.TunnelAuthV1; connector.endpointAuth = auth }
+}
 
 func WithHybridResponder(enabled bool) ConnectorOption {
 	return func(connector *Connector) { connector.hybridResponder = enabled }
@@ -156,7 +163,8 @@ func WithCandidateFilter(filter func(artifactv3.Candidate) bool) ConnectorOption
 
 func NewConnector(lease ArtifactLease, factory CandidateFactory, options ...ConnectorOption) *Connector {
 	connector := &Connector{
-		lease: lease, factory: factory,
+		profile: artifactv3.TransportV5,
+		lease:   lease, factory: factory,
 		loserCloseTimeout: defaultLoserCloseTimeout, now: time.Now,
 	}
 	for _, option := range options {
@@ -212,8 +220,11 @@ func (connector *Connector) Connect(ctx context.Context) (Result, error) {
 	if connector.lease.CommitSpend == nil {
 		return terminate(fserrors.StageValidate, fserrors.CodeInvalidOption, ErrInvalidArtifactLease, nil)
 	}
-	if err := artifactv3.ValidateArtifact(connector.lease.Artifact); err != nil {
+	if err := connector.profile.ValidateArtifact(connector.lease.Artifact); err != nil {
 		return terminate(fserrors.StageValidate, fserrors.CodeInvalidInput, err, nil)
+	}
+	if connector.profile == artifactv3.TunnelAuthV1 && !connector.endpointAuth.Matches(connector.lease.Artifact.Path.Role, tunnelauth.Mode(connector.lease.Artifact.Session.AuthMode)) {
+		return terminate(fserrors.StageValidate, fserrors.CodeInvalidInput, tunnelauth.ErrIdentity, nil)
 	}
 	attemptNow := connector.now()
 	expiry := time.Unix(connector.lease.Artifact.Session.InitExpireAtUnixSeconds, 0)
@@ -364,7 +375,7 @@ func (connector *Connector) Connect(ctx context.Context) (Result, error) {
 		return terminate(fserrors.StageAttach, contextCode(err, fserrors.CodeAttachFailed), errors.Join(err, connector.closePrepared(ctx, winner.prepared)), diagnostics)
 	}
 
-	fsb3, err := artifactv3.MarshalArtifactRequest(connector.lease.Artifact, winner.entry.candidate.ID)
+	fsb3, err := connector.profile.MarshalArtifactRequest(connector.lease.Artifact, winner.entry.candidate.ID)
 	if err != nil {
 		return terminate(fserrors.StageValidate, fserrors.CodeInvalidInput, errors.Join(err, connector.closePrepared(ctx, winner.prepared)), diagnostics)
 	}
@@ -427,7 +438,8 @@ func (connector *Connector) sessionConfig(rawFSB3 []byte) session.Config {
 	artifact := connector.lease.Artifact
 	path := session.PathDirect
 	role := session.RoleClient
-	peerBinding := artifactv3.AdmissionBinding(rawFSB3)
+	localBinding := connector.profile.AdmissionBinding(rawFSB3)
+	peerBinding := localBinding
 	if artifact.Path.Kind == artifactv3.PathTunnel {
 		path = session.PathTunnel
 		peerBinding = [32]byte{}
@@ -436,6 +448,7 @@ func (connector *Connector) sessionConfig(rawFSB3 []byte) session.Config {
 		}
 	}
 	return session.Config{
+		EndpointAuth: connector.endpointAuth, AuthMode: tunnelauth.Mode(artifact.Session.AuthMode), RendezvousGroupID: artifact.Path.RendezvousGroupID, ListenerAudience: artifact.Path.ListenerAudience,
 		EnableHybridKeyExchange:        connector.hybridResponder,
 		Role:                           role,
 		Path:                           path,
@@ -448,7 +461,7 @@ func (connector *Connector) sessionConfig(rawFSB3 []byte) session.Config {
 		EstablishTimeout:               time.Duration(artifact.Session.EstablishTimeoutSeconds) * time.Second,
 		RekeyPrepareTimeout:            time.Duration(artifact.Session.RekeyPrepareTimeoutSeconds) * time.Second,
 		RekeyCompletionTimeout:         time.Duration(artifact.Session.RekeyCompletionTimeoutSeconds) * time.Second,
-		LocalAdmissionBinding:          artifactv3.AdmissionBinding(rawFSB3),
+		LocalAdmissionBinding:          localBinding,
 		PeerAdmissionBinding:           peerBinding,
 		LocalEndpointInstanceID:        artifact.Path.LocalEndpointInstanceID,
 		ExpectedPeerEndpointInstanceID: artifact.Path.ExpectedPeerEndpointInstanceID,

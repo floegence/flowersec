@@ -46,7 +46,11 @@ type OpenReject struct {
 }
 
 func ComputeFSS3Hash(rawFSS3 []byte) ([32]byte, error) {
-	if _, err := ParseSetupPreface(rawFSS3); err != nil {
+	return TransportV5.ComputeFSS3Hash(rawFSS3)
+}
+
+func (profile Profile) ComputeFSS3Hash(rawFSS3 []byte) ([32]byte, error) {
+	if _, err := profile.ParseSetupPreface(rawFSS3); err != nil {
 		return [32]byte{}, err
 	}
 	return sha256.Sum256(rawFSS3), nil
@@ -105,11 +109,16 @@ func ParseOpenPayload(raw []byte) (OpenPayload, error) {
 }
 
 func ComputeOpenHash(rawOpenPayload []byte) ([32]byte, error) {
+	return TransportV5.ComputeOpenHash(rawOpenPayload)
+}
+
+func (profile Profile) ComputeOpenHash(rawOpenPayload []byte) ([32]byte, error) {
 	if _, err := ParseOpenPayload(rawOpenPayload); err != nil {
 		return [32]byte{}, err
 	}
-	preimage := make([]byte, 0, len("flowersec-v5-open\x00")+4+len(rawOpenPayload))
-	preimage = append(preimage, "flowersec-v5-open\x00"...)
+	label := profile.hashPrefix + "open\x00"
+	preimage := make([]byte, 0, len(label)+4+len(rawOpenPayload))
+	preimage = append(preimage, label...)
 	var size [4]byte
 	binary.BigEndian.PutUint32(size[:], uint32(len(rawOpenPayload)))
 	preimage = append(preimage, size[:]...)

@@ -3,7 +3,7 @@
   "dataLicense": "CC0-1.0",
   "SPDXID": "SPDXRef-DOCUMENT",
   "name": "flowersec-runtime-image",
-  "documentNamespace": "https://github.com/floegence/flowersec/sbom/flowersec-runtime-image/72a5d3308dd9f6391bc920b59c4af6f3c63656b8d54cbae272b2fb7933d859ce",
+  "documentNamespace": "https://github.com/floegence/flowersec/sbom/flowersec-runtime-image/758c98af9354f658a8f2be91c278680285d62f8a2c67eb59edb8814e2af18b98",
   "creationInfo": {
     "created": "2026-11-30T09:38:36Z",
     "creators": [
@@ -20,7 +20,7 @@
       "licenseConcluded": "NOASSERTION",
       "licenseDeclared": "NOASSERTION",
       "copyrightText": "NOASSERTION",
-      "comment": "Flowersec source inventory SHA-256: 72a5d3308dd9f6391bc920b59c4af6f3c63656b8d54cbae272b2fb7933d859ce",
+      "comment": "Flowersec source inventory SHA-256: 758c98af9354f658a8f2be91c278680285d62f8a2c67eb59edb8814e2af18b98",
       "externalRefs": [
         {
           "referenceCategory": "PACKAGE-MANAGER",

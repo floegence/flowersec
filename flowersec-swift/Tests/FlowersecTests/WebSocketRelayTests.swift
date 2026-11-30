@@ -18,7 +18,7 @@ private actor RelayTestStore {
     let record = try RelayAdmissionRecord(artifact: artifact, authorityScope: "issuer.tenant")
     let encoded = try JSONEncoder().encode(record)
     let text = String(decoding: encoded, as: UTF8.self)
-    XCTAssertFalse(text.contains(artifact.value.session.e2eePSKBase64URL))
+    XCTAssertFalse(text.contains(try XCTUnwrap(artifact.value.session.e2eePSKBase64URL)))
     XCTAssertFalse(text.contains(artifact.value.path.token!))
     records[record.lookupKey] = try JSONDecoder().decode(RelayAdmissionRecord.self, from: encoded)
   }

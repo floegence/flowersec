@@ -27,6 +27,7 @@ const (
 )
 
 type LogicalStreamState struct {
+	profile       Profile
 	logicalID     uint64
 	fss3Hash      [32]byte
 	localOpener   bool
@@ -44,17 +45,25 @@ type LogicalStreamState struct {
 }
 
 func NewOutboundLogicalStreamState(logicalID uint64, fss3Hash [32]byte) (*LogicalStreamState, error) {
+	return TransportV5.NewOutboundLogicalStreamState(logicalID, fss3Hash)
+}
+
+func (profile Profile) NewOutboundLogicalStreamState(logicalID uint64, fss3Hash [32]byte) (*LogicalStreamState, error) {
 	if logicalID == 0 {
 		return nil, ErrInvalidOpenPayload
 	}
-	return &LogicalStreamState{logicalID: logicalID, fss3Hash: fss3Hash, localOpener: true}, nil
+	return &LogicalStreamState{profile: profile, logicalID: logicalID, fss3Hash: fss3Hash, localOpener: true}, nil
 }
 
 func NewInboundLogicalStreamState(ledger *StreamLedger, logicalID uint64, fss3Hash [32]byte) (*LogicalStreamState, error) {
+	return TransportV5.NewInboundLogicalStreamState(ledger, logicalID, fss3Hash)
+}
+
+func (profile Profile) NewInboundLogicalStreamState(ledger *StreamLedger, logicalID uint64, fss3Hash [32]byte) (*LogicalStreamState, error) {
 	if ledger == nil || logicalID == 0 || ledger.State(logicalID) != LedgerOpenSeen {
 		return nil, ErrInvalidLedgerState
 	}
-	return &LogicalStreamState{logicalID: logicalID, fss3Hash: fss3Hash, ledger: ledger}, nil
+	return &LogicalStreamState{profile: profile, logicalID: logicalID, fss3Hash: fss3Hash, ledger: ledger}, nil
 }
 
 func (s *LogicalStreamState) SendOpen(raw []byte) error {
@@ -68,7 +77,7 @@ func (s *LogicalStreamState) SendOpen(raw []byte) error {
 	if err != nil || open.LogicalStreamID != s.logicalID || open.FSS3Hash != s.fss3Hash {
 		return ErrInvalidOpenPayload
 	}
-	hash, err := ComputeOpenHash(raw)
+	hash, err := s.profile.ComputeOpenHash(raw)
 	if err != nil {
 		return err
 	}
@@ -89,7 +98,7 @@ func (s *LogicalStreamState) ReceiveOpen(raw []byte) error {
 	if err != nil || open.LogicalStreamID != s.logicalID || open.FSS3Hash != s.fss3Hash {
 		return s.failProtocol("invalid OPEN payload")
 	}
-	hash, err := ComputeOpenHash(raw)
+	hash, err := s.profile.ComputeOpenHash(raw)
 	if err != nil {
 		return s.failProtocol("invalid OPEN hash preimage")
 	}

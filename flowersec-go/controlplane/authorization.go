@@ -50,6 +50,7 @@ type restoredAuthorizationArtifact struct {
 }
 
 type authorizationRecordWire struct {
+	TunnelProfile     string `json:"tunnel_profile,omitempty"`
 	DirectProfile     string `json:"direct_profile,omitempty"`
 	AuthorityScope    string `json:"authority_scope,omitempty"`
 	SchemaVersion     int    `json:"schema_version"`
@@ -104,12 +105,19 @@ func (record AuthorizationRecord) Encode() ([]byte, error) {
 		LookupKey: record.lookupKey, DirectUpstream: record.directUpstream,
 		AllowReplacement: record.allowReplacement,
 	}
+	if record.artifact.Profile == artifactv3.TunnelAuthProfile {
+		wire.TunnelProfile = artifactv3.TunnelAuthProfile
+	}
 	return json.Marshal(wire)
 }
 
 // ParseAuthorizationRecord restores a record produced by Encode and rejects
 // unknown fields, malformed artifacts, and mismatched lookup keys.
 func ParseAuthorizationRecord(encoded []byte) (AuthorizationRecord, error) {
+	return parseProfileRecord(artifactv3.TransportV5, encoded)
+}
+
+func parseProfileRecord(profile artifactv3.WireProfile, encoded []byte) (AuthorizationRecord, error) {
 	if len(encoded) == 0 || len(encoded) > maxAuthorizationRecordBytes {
 		return AuthorizationRecord{}, ErrInvalidControlPlaneInput
 	}
@@ -117,11 +125,14 @@ func ParseAuthorizationRecord(encoded []byte) (AuthorizationRecord, error) {
 	if err := decodeStrict(encoded, &wire); err != nil || wire.SchemaVersion != 1 {
 		return AuthorizationRecord{}, ErrInvalidControlPlaneInput
 	}
+	if (profile == artifactv3.TunnelAuthV1 && wire.TunnelProfile != artifactv3.TunnelAuthProfile) || (profile == artifactv3.TransportV5 && wire.TunnelProfile != "") {
+		return AuthorizationRecord{}, ErrInvalidControlPlaneInput
+	}
 	artifactJSON, err := base64.RawURLEncoding.DecodeString(wire.ArtifactBase64URL)
 	if err != nil {
 		return AuthorizationRecord{}, ErrInvalidControlPlaneInput
 	}
-	artifact, err := artifactv3.ParseArtifactJSON(artifactJSON)
+	artifact, err := profile.ParseArtifactJSON(artifactJSON)
 	if err != nil {
 		return AuthorizationRecord{}, ErrInvalidControlPlaneInput
 	}
@@ -160,7 +171,11 @@ func (record AuthorizationRecord) validate() error {
 		}
 	} else {
 		var err error
-		parsed, err = artifactv3.ParseArtifactJSON(record.artifactJSON)
+		profile := artifactv3.TransportV5
+		if parsed.Profile == artifactv3.TunnelAuthProfile {
+			profile = artifactv3.TunnelAuthV1
+		}
+		parsed, err = profile.ParseArtifactJSON(record.artifactJSON)
 		if err != nil {
 			return ErrInvalidControlPlaneInput
 		}
@@ -226,18 +241,35 @@ type runtimeAuthorizationRequestWire struct {
 // ParseRuntimeAuthorizationRequest validates the strict runtime request and
 // ensures its separately observed carrier matches the selected FSB3 candidate.
 func ParseRuntimeAuthorizationRequest(encoded []byte) (RuntimeAuthorizationRequest, error) {
+	return parseProfileRuntimeRequest(artifactv3.TransportV5, encoded)
+}
+
+func parseProfileRuntimeRequest(profile artifactv3.WireProfile, encoded []byte) (RuntimeAuthorizationRequest, error) {
 	if len(encoded) == 0 || len(encoded) > 64*1024 {
 		return RuntimeAuthorizationRequest{}, ErrInvalidControlPlaneInput
 	}
 	var wire runtimeAuthorizationRequestWire
-	if err := decodeStrict(encoded, &wire); err != nil || !validObservedText(wire.RemoteAddress, 512) {
+	if profile == artifactv3.TunnelAuthV1 {
+		var auth struct {
+			Admission     string `json:"ftb1_base64url"`
+			Carrier       string `json:"carrier"`
+			RemoteAddress string `json:"remote_address"`
+		}
+		if err := decodeStrict(encoded, &auth); err != nil {
+			return RuntimeAuthorizationRequest{}, ErrInvalidControlPlaneInput
+		}
+		wire.FSB3Base64URL, wire.Carrier, wire.RemoteAddress = auth.Admission, auth.Carrier, auth.RemoteAddress
+	} else if err := decodeStrict(encoded, &wire); err != nil {
+		return RuntimeAuthorizationRequest{}, ErrInvalidControlPlaneInput
+	}
+	if !validObservedText(wire.RemoteAddress, 512) {
 		return RuntimeAuthorizationRequest{}, ErrInvalidControlPlaneInput
 	}
 	raw, err := base64.RawURLEncoding.DecodeString(wire.FSB3Base64URL)
 	if err != nil {
 		return RuntimeAuthorizationRequest{}, ErrInvalidControlPlaneInput
 	}
-	decoded, err := artifactv3.ParseRequest(raw)
+	decoded, err := profile.ParseRequest(raw)
 	if err != nil {
 		return RuntimeAuthorizationRequest{}, ErrInvalidControlPlaneInput
 	}
@@ -262,7 +294,7 @@ func ParseRuntimeAuthorizationRequest(encoded []byte) (RuntimeAuthorizationReque
 	if credential == "" {
 		return RuntimeAuthorizationRequest{}, ErrInvalidControlPlaneInput
 	}
-	return RuntimeAuthorizationRequest{decoded: decoded, lookupKey: artifactv3.CredentialLookupKey(credential), carrier: carrier, directProfile: wire.DirectProfile}, nil
+	return RuntimeAuthorizationRequest{decoded: decoded, lookupKey: profile.LookupKey(credential), carrier: carrier, directProfile: wire.DirectProfile}, nil
 }
 
 // LookupKey is the non-secret key used to retrieve the matching record before
@@ -411,6 +443,10 @@ func AuthorizeTunnelRuntime(request RuntimeAuthorizationRequest, record Authoriz
 }
 
 func authorizeTunnelRuntimeAt(request RuntimeAuthorizationRequest, record AuthorizationRecord, leaseID string, now time.Time) (TunnelAuthorizationResponse, error) {
+	return authorizeProfileTunnelAt(artifactv3.TransportV5, request, record, leaseID, now)
+}
+
+func authorizeProfileTunnelAt(profile artifactv3.WireProfile, request RuntimeAuthorizationRequest, record AuthorizationRecord, leaseID string, now time.Time) (TunnelAuthorizationResponse, error) {
 	if request.decoded == nil || request.decoded.Request.PathKind != artifactv3.PathTunnel ||
 		request.lookupKey == "" || !leaseIDPattern.MatchString(leaseID) || record.validate() != nil ||
 		record.artifact.Path.Kind != artifactv3.PathTunnel ||
@@ -418,7 +454,7 @@ func authorizeTunnelRuntimeAt(request RuntimeAuthorizationRequest, record Author
 		return TunnelAuthorizationResponse{}, ErrInvalidControlPlaneInput
 	}
 	artifact := record.artifact
-	expectedRaw, err := artifactv3.MarshalArtifactRequest(*artifact, request.decoded.Request.ChosenCandidateID)
+	expectedRaw, err := profile.MarshalArtifactRequest(*artifact, request.decoded.Request.ChosenCandidateID)
 	if err != nil || subtle.ConstantTimeCompare(expectedRaw, request.decoded.Raw) != 1 {
 		return TunnelAuthorizationResponse{}, ErrInvalidControlPlaneInput
 	}

@@ -51,6 +51,7 @@ func (Artifact) MarshalJSON() ([]byte, error) { return []byte("{}"), nil }
 // ArtifactLease binds an opaque artifact to the application's durable spend
 // callback. It exposes neither the artifact payload nor the callback.
 type ArtifactLease struct {
+	auth     *tunnelAuthPolicy
 	artifact Artifact
 	state    *artifactLeaseState
 }

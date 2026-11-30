@@ -110,10 +110,10 @@ struct OpenPayloadV3: Equatable, Sendable {
   }
 }
 
-func computeOpenHashV3(_ rawOpenPayload: Data) throws -> Data {
+func computeOpenHashV3(_ rawOpenPayload: Data, profile: ArtifactProfile = .transportV5) throws -> Data {
   _ = try OpenPayloadV3.decode(rawOpenPayload)
   guard rawOpenPayload.count <= UInt32.max else { throw OpenPayloadErrorV3.invalidPayload }
-  var preimage = Data(TransportV3Contract.openDomain.utf8)
+  var preimage = Data(profile.label(TransportV3Contract.openDomain).utf8)
   preimage.appendUInt32BE(UInt32(rawOpenPayload.count))
   preimage.append(rawOpenPayload)
   return Data(SHA256.hash(data: preimage))

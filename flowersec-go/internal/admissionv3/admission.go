@@ -45,52 +45,57 @@ type ClientExchange interface {
 }
 
 type streamClientExchange struct {
-	stream carrier.Stream
-	path   artifactv3.PathKind
+	profile artifactv3.WireProfile
+	stream  carrier.Stream
+	path    artifactv3.PathKind
 }
 
 // NewStreamClientExchange binds the admission protocol to one native stream.
 func NewStreamClientExchange(stream carrier.Stream, path artifactv3.PathKind) ClientExchange {
-	return &streamClientExchange{stream: stream, path: path}
+	return NewProfileStreamClientExchange(stream, path, artifactv3.TransportV5)
+}
+
+func NewProfileStreamClientExchange(stream carrier.Stream, path artifactv3.PathKind, profile artifactv3.WireProfile) ClientExchange {
+	return &streamClientExchange{stream: stream, path: path, profile: profile}
 }
 
 func (exchange *streamClientExchange) Commit(ctx context.Context, rawFSB3 []byte) error {
 	if exchange == nil || exchange.stream == nil {
 		return io.ErrClosedPipe
 	}
-	decoded, err := artifactv3.ParseRequest(rawFSB3)
+	decoded, err := exchange.profile.ParseRequest(rawFSB3)
 	if err != nil {
 		return err
 	}
 	if decoded.Request.PathKind != exchange.path {
 		return fmt.Errorf("admission path %q does not match carrier path %q", decoded.Request.PathKind, exchange.path)
 	}
-	_, err = CommitClient(ctx, exchange.stream, rawFSB3)
+	_, err = commit(ctx, exchange.stream, rawFSB3, exchange.profile, exchange.profile.ReadClientResponse)
 	return err
 }
 
 // CommitClient writes the one-shot credential and accepts any syntactically
 // valid bounded rejection reason without making it runtime configuration.
 func CommitClient(ctx context.Context, stream carrier.Stream, rawFSB3 []byte) (response artifactv3.AdmissionResponse, err error) {
-	return commit(ctx, stream, rawFSB3, artifactv3.ReadClientResponse)
+	return commit(ctx, stream, rawFSB3, artifactv3.TransportV5, artifactv3.ReadClientResponse)
 }
 
 // Commit writes the one-shot credential frame and reads an exact FSA3 response.
 // Callers must mark the artifact spent before invoking this function.
 func Commit(ctx context.Context, stream carrier.Stream, rawFSB3 []byte, reasons artifactv3.ReasonRegistry) (response artifactv3.AdmissionResponse, err error) {
-	return commit(ctx, stream, rawFSB3, func(reader io.Reader) (artifactv3.AdmissionResponse, error) {
+	return commit(ctx, stream, rawFSB3, artifactv3.TransportV5, func(reader io.Reader) (artifactv3.AdmissionResponse, error) {
 		return artifactv3.ReadResponse(reader, reasons)
 	})
 }
 
-func commit(ctx context.Context, stream carrier.Stream, rawFSB3 []byte, readResponse func(io.Reader) (artifactv3.AdmissionResponse, error)) (response artifactv3.AdmissionResponse, err error) {
+func commit(ctx context.Context, stream carrier.Stream, rawFSB3 []byte, profile artifactv3.WireProfile, readResponse func(io.Reader) (artifactv3.AdmissionResponse, error)) (response artifactv3.AdmissionResponse, err error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
 	if stream == nil {
 		return response, io.ErrClosedPipe
 	}
-	if _, err := artifactv3.ParseRequest(rawFSB3); err != nil {
+	if _, err := profile.ParseRequest(rawFSB3); err != nil {
 		return response, err
 	}
 	succeeded := false
@@ -161,6 +166,10 @@ func Serve(ctx context.Context, stream carrier.Stream, reasons artifactv3.Reason
 // response. Tunnel pairing uses this split phase to hold SUCCESS until both
 // independently authorized legs are ready.
 func Receive(ctx context.Context, stream carrier.Stream) (decoded *artifactv3.DecodedRequest, err error) {
+	return ReceiveProfile(ctx, stream, artifactv3.TransportV5)
+}
+
+func ReceiveProfile(ctx context.Context, stream carrier.Stream, profile artifactv3.WireProfile) (decoded *artifactv3.DecodedRequest, err error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -175,7 +184,7 @@ func Receive(ctx context.Context, stream carrier.Stream) (decoded *artifactv3.De
 	}()
 	stopInterrupt := interruptOnCancellation(ctx, stream)
 	defer stopInterrupt()
-	decoded, err = artifactv3.ReadRequest(stream)
+	decoded, err = profile.ReadRequest(stream)
 	if err != nil {
 		return nil, preferContextError(ctx, err)
 	}
@@ -191,6 +200,10 @@ func Receive(ctx context.Context, stream carrier.Stream) (decoded *artifactv3.De
 
 // Respond writes exactly one FSA3 response and closes the response direction.
 func Respond(ctx context.Context, stream carrier.Stream, response artifactv3.AdmissionResponse, reasons artifactv3.ReasonRegistry) (err error) {
+	return RespondProfile(ctx, stream, response, reasons, artifactv3.TransportV5)
+}
+
+func RespondProfile(ctx context.Context, stream carrier.Stream, response artifactv3.AdmissionResponse, reasons artifactv3.ReasonRegistry, profile artifactv3.WireProfile) (err error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -205,7 +218,7 @@ func Respond(ctx context.Context, stream carrier.Stream, response artifactv3.Adm
 	}()
 	stopInterrupt := interruptOnCancellation(ctx, stream)
 	defer stopInterrupt()
-	rawResponse, err := artifactv3.MarshalResponse(response, reasons)
+	rawResponse, err := profile.MarshalResponse(response, reasons)
 	if err != nil {
 		return err
 	}

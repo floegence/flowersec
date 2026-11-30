@@ -23,8 +23,9 @@ import (
 )
 
 const (
-	SubprotocolDirect = "flowersec.direct.v5"
-	SubprotocolTunnel = "flowersec.tunnel.v5"
+	SubprotocolDirect     = "flowersec.direct.v5"
+	SubprotocolTunnel     = "flowersec.tunnel.v5"
+	SubprotocolTunnelAuth = "flowersec.tunnel-auth.v1"
 
 	closeStatusCode      = 4000
 	maxCloseReasonBytes  = 123
@@ -268,7 +269,7 @@ func (session *Session) MaxIncomingStreams() uint16   { return session.capacity 
 func (session *Session) Termination() <-chan struct{} { return session.mux.CloseChan() }
 
 func pathForSubprotocol(subprotocol string) carrier.Path {
-	if subprotocol == SubprotocolTunnel {
+	if subprotocol == SubprotocolTunnel || subprotocol == SubprotocolTunnelAuth {
 		return carrier.PathTunnel
 	}
 	return carrier.PathDirect
@@ -562,7 +563,7 @@ func validateApplicationError(applicationError carrier.ApplicationError) error {
 }
 
 func validSubprotocol(value string) bool {
-	return value == SubprotocolDirect || value == SubprotocolTunnel
+	return value == SubprotocolDirect || value == SubprotocolTunnel || value == SubprotocolTunnelAuth
 }
 
 var _ carrier.Session = (*Session)(nil)

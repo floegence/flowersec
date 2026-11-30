@@ -10,6 +10,7 @@ import type { PathKind } from "../v3/contract.js";
 export const NATIVE_TRANSPORT_CONTRACT_VERSION = 5;
 const NATIVE_PACKAGE = "@floegence/flowersec-node-native";
 const SERVER_PARITY_NATIVE_ADDON = "FLOWERSEC_SERVER_PARITY_NATIVE_ADDON";
+type NativePathProfile = PathKind | "authenticated_tunnel";
 
 export type NativeRawQuicBindOptions = Readonly<{
   host: string;
@@ -25,7 +26,7 @@ type NativeRawQuicConnectOptionsBase = Readonly<{
   host: string;
   port: number;
   serverName: string;
-  path: PathKind;
+  path: NativePathProfile;
   inboundBidirectionalStreamCapacity: number;
   handshakeTimeoutMs: number;
 }>;
@@ -77,8 +78,8 @@ type NativeRawQuicStreamBinding = Readonly<{
 
 type NativeRawQuicSessionBinding = Readonly<{
   kind: "raw_quic" | "webtransport";
-  path: PathKind;
-  wireVersion: 5;
+  path: NativePathProfile;
+  wireVersion: 1 | 5;
   inboundBidirectionalStreamCapacity: number;
   maxDatagramSize?: number;
   localAddress(): Readonly<{ host: string; port: number }>;
@@ -210,8 +211,9 @@ export function createNativeWebTransportDriver(addon: NativeTransportAddonBindin
 }
 export type NativeWebTransportDriver = NonNullable<ReturnType<typeof createNativeWebTransportDriver>>;
 
-function wrapSession(native: NativeRawQuicSessionBinding, kind: NativeRawQuicSessionBinding["kind"], path: PathKind): NativeCarrierSessionV3 {
-  if (native.wireVersion !== 5 || native.kind !== kind || native.path !== path) {
+function wrapSession(native: NativeRawQuicSessionBinding, kind: NativeRawQuicSessionBinding["kind"], path: NativePathProfile): NativeCarrierSessionV3 {
+  const version = path === "authenticated_tunnel" ? 1 : 5;
+  if (native.wireVersion !== version || native.kind !== kind || native.path !== path) {
     native.abort();
     throw new NativeTransportUnavailableError();
   }
@@ -245,7 +247,7 @@ function wrapSession(native: NativeRawQuicSessionBinding, kind: NativeRawQuicSes
       });
   return Object.freeze({
     kind: native.kind,
-    path: native.path,
+    path: path === "authenticated_tunnel" ? "tunnel" : path,
     inboundBidirectionalStreamCapacity: native.inboundBidirectionalStreamCapacity,
     ...(unreliableDatagrams === undefined ? {} : { unreliableDatagrams }),
     async openStream(options = {}) {
