@@ -35,6 +35,17 @@ func runAuthenticatedTunnel() async throws {
     let reply = try await session.rpc.call(7002, "swift-to-go", as: String.self, timeout: .seconds(4))
     guard reply == "swift-to-go" else { throw ExampleConfigurationError.invalidRPCResponse }
     FileHandle.standardOutput.write(Data("ready\n".utf8))
+    let incoming = try await session.acceptStream()
+    guard incoming.kind == "endpoint.echo" else { throw ExampleConfigurationError.invalidConfiguration }
+    var bytes = Data()
+    while let chunk = try await incoming.stream.read(maxBytes: 4) {
+      bytes.append(chunk)
+      guard bytes.count <= 3 else { throw ExampleConfigurationError.invalidConfiguration }
+    }
+    guard bytes == Data([0, 255, 42]),
+      try await incoming.stream.write(Data([42, 255, 0])) == 3
+    else { throw ExampleConfigurationError.invalidConfiguration }
+    try await incoming.stream.closeWrite()
     _ = await session.waitTermination()
   } catch {
     try? await session.close()

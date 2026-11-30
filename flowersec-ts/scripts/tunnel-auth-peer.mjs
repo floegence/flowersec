@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { verifyEndpointStream } from "./tunnel-auth-byte-stream.mjs";
 import { connectAuthenticatedTunnel, EndpointIdentity, EndpointPublicKey, parseTunnelAuthArtifact, RPCHandlers, TunnelAuth, TunnelAuthLease } from "../dist/node/index.js";
 
 const request = JSON.parse(readFileSync(0, "utf8"));
@@ -24,6 +25,7 @@ try {
   const result = await session.rpc.call(7002, "node-to-go", payload => payload);
   if (!result.ok || result.payload !== "node-to-go") throw new Error("RPC round trip failed");
   process.stdout.write("ready\n");
+  await verifyEndpointStream(session);
   await session.waitTermination({ signal: AbortSignal.timeout(8000) });
 } finally {
   await session.close();

@@ -1,6 +1,5 @@
 import { X509Certificate, createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { chromium } from "playwright";
 
@@ -8,7 +7,10 @@ const request = JSON.parse(readFileSync(0, "utf8"));
 const spki = new X509Certificate(request.root).publicKey.export({ type: "spki", format: "der" });
 const thumbprint = createHash("sha256").update(spki).digest("base64");
 const bundle = await build({
-  entryPoints: [fileURLToPath(new URL("../src/browser/index.ts", import.meta.url))],
+  stdin: {
+    contents: 'export * from "../src/browser/index.ts"; export { verifyEndpointStream } from "./tunnel-auth-byte-stream.mjs";',
+    resolveDir: import.meta.dirname,
+  },
   bundle: true, write: false, globalName: "sdk", format: "iife", platform: "browser", logLevel: "silent",
 });
 const browser = await chromium.launch({
@@ -45,6 +47,7 @@ try {
       const result = await session.rpc.call(7002, "browser-to-go", payload => payload);
       if (!result.ok || result.payload !== "browser-to-go") throw new Error("browser RPC failed");
       await globalThis.confirmRPC();
+      await globalThis.sdk.verifyEndpointStream(session);
       await session.waitTermination({ signal: AbortSignal.timeout(8000) });
     } finally {
       await session.close();

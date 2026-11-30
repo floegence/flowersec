@@ -2,6 +2,8 @@
 
 ## Application-authenticated tunnels
 
+See the [tunnel wire profile](TUNNEL_AUTH_V1.md) for the artifact, handshake and record conventions.
+
 `flowersec-tunnel-auth/1` lets an application pin its peer independently of the tunnel issuer. The application supplies the local identity and trusted peer key to the SDK. An admitted relay forwards the three handshake messages. The endpoints derive and confirm fresh session keys before exposing the ordinary `Session` interface. The application owns key distribution, any QR or link presentation, user sign-in, and RPC authorization. A responder-only connection authenticates the responder and leaves the initiator anonymous to the responder. Mutual mode authenticates both configured keys. Possession of an admission token alone proves neither identity.
 
 | Endpoint | Application-selected inputs | Admission client carriers |

@@ -1170,6 +1170,23 @@ async fn run_authenticated_tunnel() {
     assert_eq!(result, payload);
     println!("ready");
     io::stdout().flush().unwrap();
+    let incoming = session.accept_stream().await.unwrap();
+    assert_eq!(incoming.kind(), "endpoint.echo");
+    let stream = incoming.stream();
+    let mut request = Vec::new();
+    while let Some(bytes) = stream.read().await.unwrap() {
+        request.extend_from_slice(&bytes);
+        assert!(request.len() <= 3);
+    }
+    assert_eq!(request, [0, 255, 42]);
+    assert_eq!(
+        stream
+            .write(Bytes::from_static(&[42, 255, 0]))
+            .await
+            .unwrap(),
+        3
+    );
+    stream.close_write().await.unwrap();
     session.wait_termination().await;
     session.close().await.unwrap();
 }

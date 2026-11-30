@@ -2836,7 +2836,7 @@
       "`StreamHandlers`",
       "`RetryDisposition`"
     ],
-    "signature_sha256": "c59a95ceddacc68d50b2d22f2b1511a080c0bf45ece0b1cf4719c2fe443d02a8",
+    "signature_sha256": "192cb81e25df2e040f00fd807ff520bcebe3e9f23628a4ec318e76f197fee890",
     "symbols": [
       {
         "kind": "swift.class",
@@ -2915,6 +2915,11 @@
       },
       {
         "kind": "swift.enum",
+        "name": "EndpointAuthError",
+        "doc_token": ""
+      },
+      {
+        "kind": "swift.enum",
         "name": "HandlerRegistrationError",
         "doc_token": ""
       },
@@ -2981,6 +2986,16 @@
       {
         "kind": "swift.enum.case",
         "name": "ConnectErrorCode.connectionFailed",
+        "doc_token": ""
+      },
+      {
+        "kind": "swift.enum.case",
+        "name": "ConnectErrorCode.endpointAuthFailed",
+        "doc_token": ""
+      },
+      {
+        "kind": "swift.enum.case",
+        "name": "ConnectErrorCode.endpointAuthUnsupported",
         "doc_token": ""
       },
       {
@@ -3081,6 +3096,16 @@
       {
         "kind": "swift.enum.case",
         "name": "ConnectionState.waiting",
+        "doc_token": ""
+      },
+      {
+        "kind": "swift.enum.case",
+        "name": "EndpointAuthError.authenticationFailed",
+        "doc_token": ""
+      },
+      {
+        "kind": "swift.enum.case",
+        "name": "EndpointAuthError.invalidIdentity",
         "doc_token": ""
       },
       {
@@ -3235,6 +3260,11 @@
       },
       {
         "kind": "swift.func",
+        "name": "connectAuthenticatedTunnel(lease:auth:options:)",
+        "doc_token": ""
+      },
+      {
+        "kind": "swift.func",
         "name": "connectHTTPDirectV1(lease:options:)",
         "doc_token": ""
       },
@@ -3245,12 +3275,22 @@
       },
       {
         "kind": "swift.func",
+        "name": "newAuthenticatedTunnelController(source:auth:options:maximumAttempts:)",
+        "doc_token": ""
+      },
+      {
+        "kind": "swift.func",
         "name": "parseArtifact(_:)",
         "doc_token": ""
       },
       {
         "kind": "swift.func",
         "name": "parseHTTPDirectArtifactV1(_:)",
+        "doc_token": ""
+      },
+      {
+        "kind": "swift.func",
+        "name": "parseTunnelAuthArtifact(_:)",
         "doc_token": ""
       },
       {
@@ -3410,6 +3450,16 @@
       },
       {
         "kind": "swift.init",
+        "name": "TunnelAuthLease.init(artifact:commitSpend:retire:)",
+        "doc_token": ""
+      },
+      {
+        "kind": "swift.init",
+        "name": "TunnelAuthOptions.init(connector:suite:expectedChannel:expectedAudience:)",
+        "doc_token": ""
+      },
+      {
+        "kind": "swift.init",
         "name": "WebSocketRelayIngress.init(bindAddress:port:endpoint:allowedOrigins:certificateChainPEM:privateKeyPEM:)",
         "doc_token": ""
       },
@@ -3496,6 +3546,21 @@
       {
         "kind": "swift.method",
         "name": "DirectWebSocketListener.waitClosedAndCheckReleases()",
+        "doc_token": ""
+      },
+      {
+        "kind": "swift.method",
+        "name": "EndpointIdentity.exportPrivate()",
+        "doc_token": ""
+      },
+      {
+        "kind": "swift.method",
+        "name": "EndpointIdentity.publicKey()",
+        "doc_token": ""
+      },
+      {
+        "kind": "swift.method",
+        "name": "EndpointPublicKey.exportPublic()",
         "doc_token": ""
       },
       {
@@ -3591,6 +3656,11 @@
       {
         "kind": "swift.method",
         "name": "TLSChannelProvider.openChannel(trustRootsPEM:initializer:)",
+        "doc_token": ""
+      },
+      {
+        "kind": "swift.method",
+        "name": "TunnelAuthArtifactSource.acquireArtifact()",
         "doc_token": ""
       },
       {
@@ -3845,6 +3915,26 @@
       },
       {
         "kind": "swift.property",
+        "name": "EndpointIdentity.customMirror",
+        "doc_token": ""
+      },
+      {
+        "kind": "swift.property",
+        "name": "EndpointIdentity.description",
+        "doc_token": ""
+      },
+      {
+        "kind": "swift.property",
+        "name": "EndpointPublicKey.customMirror",
+        "doc_token": ""
+      },
+      {
+        "kind": "swift.property",
+        "name": "EndpointPublicKey.description",
+        "doc_token": ""
+      },
+      {
+        "kind": "swift.property",
         "name": "HTTPDirectArtifactLeaseV1.customMirror",
         "doc_token": ""
       },
@@ -4020,6 +4110,61 @@
       },
       {
         "kind": "swift.property",
+        "name": "TunnelAuth.customMirror",
+        "doc_token": ""
+      },
+      {
+        "kind": "swift.property",
+        "name": "TunnelAuth.description",
+        "doc_token": ""
+      },
+      {
+        "kind": "swift.property",
+        "name": "TunnelAuthArtifact.customMirror",
+        "doc_token": ""
+      },
+      {
+        "kind": "swift.property",
+        "name": "TunnelAuthArtifact.description",
+        "doc_token": ""
+      },
+      {
+        "kind": "swift.property",
+        "name": "TunnelAuthArtifact.lookupKey",
+        "doc_token": ""
+      },
+      {
+        "kind": "swift.property",
+        "name": "TunnelAuthLease.customMirror",
+        "doc_token": ""
+      },
+      {
+        "kind": "swift.property",
+        "name": "TunnelAuthLease.description",
+        "doc_token": ""
+      },
+      {
+        "kind": "swift.property",
+        "name": "TunnelAuthOptions.connector",
+        "doc_token": ""
+      },
+      {
+        "kind": "swift.property",
+        "name": "TunnelAuthOptions.expectedAudience",
+        "doc_token": ""
+      },
+      {
+        "kind": "swift.property",
+        "name": "TunnelAuthOptions.expectedChannel",
+        "doc_token": ""
+      },
+      {
+        "kind": "swift.property",
+        "name": "TunnelAuthOptions.suite",
+        "doc_token": ""
+      },
+      {
+        "kind": "swift.property",
         "name": "WebSocketRelay.ports",
         "doc_token": ""
       },
@@ -4051,6 +4196,11 @@
       {
         "kind": "swift.protocol",
         "name": "Session",
+        "doc_token": ""
+      },
+      {
+        "kind": "swift.protocol",
+        "name": "TunnelAuthArtifactSource",
         "doc_token": ""
       },
       {
@@ -4101,6 +4251,16 @@
       {
         "kind": "swift.struct",
         "name": "DirectAdmissionRequest",
+        "doc_token": ""
+      },
+      {
+        "kind": "swift.struct",
+        "name": "EndpointIdentity",
+        "doc_token": ""
+      },
+      {
+        "kind": "swift.struct",
+        "name": "EndpointPublicKey",
         "doc_token": ""
       },
       {
@@ -4175,6 +4335,26 @@
       },
       {
         "kind": "swift.struct",
+        "name": "TunnelAuth",
+        "doc_token": ""
+      },
+      {
+        "kind": "swift.struct",
+        "name": "TunnelAuthArtifact",
+        "doc_token": ""
+      },
+      {
+        "kind": "swift.struct",
+        "name": "TunnelAuthLease",
+        "doc_token": ""
+      },
+      {
+        "kind": "swift.struct",
+        "name": "TunnelAuthOptions",
+        "doc_token": ""
+      },
+      {
+        "kind": "swift.struct",
         "name": "WebSocketRelayIngress",
         "doc_token": ""
       },
@@ -4186,6 +4366,41 @@
       {
         "kind": "swift.type.method",
         "name": "DirectWebSocketListener.listen(bindAddress:port:endpoint:allowedOrigins:certificateChainPEM:privateKeyPEM:maxConnections:maxAdmissions:admissionTimeout:rpcFrameLimits:maxConcurrentRPCRequests:authorize:onSession:)",
+        "doc_token": ""
+      },
+      {
+        "kind": "swift.type.method",
+        "name": "EndpointIdentity.generate()",
+        "doc_token": ""
+      },
+      {
+        "kind": "swift.type.method",
+        "name": "EndpointIdentity.importPrivate(_:)",
+        "doc_token": ""
+      },
+      {
+        "kind": "swift.type.method",
+        "name": "EndpointPublicKey.importPublic(_:)",
+        "doc_token": ""
+      },
+      {
+        "kind": "swift.type.method",
+        "name": "TunnelAuth.initiator(_:)",
+        "doc_token": ""
+      },
+      {
+        "kind": "swift.type.method",
+        "name": "TunnelAuth.mutualInitiator(_:_:)",
+        "doc_token": ""
+      },
+      {
+        "kind": "swift.type.method",
+        "name": "TunnelAuth.mutualResponder(_:_:)",
+        "doc_token": ""
+      },
+      {
+        "kind": "swift.type.method",
+        "name": "TunnelAuth.responder(_:)",
         "doc_token": ""
       },
       {
@@ -4206,6 +4421,16 @@
       {
         "kind": "swift.type.property",
         "name": "ConnectError.connectionFailed",
+        "doc_token": ""
+      },
+      {
+        "kind": "swift.type.property",
+        "name": "ConnectError.endpointAuthFailed",
+        "doc_token": ""
+      },
+      {
+        "kind": "swift.type.property",
+        "name": "ConnectError.endpointAuthUnsupported",
         "doc_token": ""
       },
       {
@@ -4333,6 +4558,23 @@
       "`TunnelAuthorizer`"
     ],
     "compile_entries": [
+      "let _ = flowersec::EndpointIdentity::generate",
+      "let _ = flowersec::EndpointIdentity::import_private",
+      "let _ = flowersec::EndpointIdentity::export_private",
+      "let _ = flowersec::EndpointIdentity::public_key",
+      "let _ = flowersec::EndpointPublicKey::import_public",
+      "let _ = flowersec::EndpointPublicKey::export_public",
+      "let _ = flowersec::TunnelAuth::initiator",
+      "let _ = flowersec::TunnelAuth::responder",
+      "let _ = flowersec::TunnelAuth::mutual_initiator",
+      "let _ = flowersec::TunnelAuth::mutual_responder",
+      "let _: fn(Vec<u8>) -> Result<flowersec::TunnelAuthArtifact, flowersec::ArtifactError> = flowersec::parse_tunnel_auth_artifact",
+      "let _ = flowersec::TunnelAuthArtifact::credential_lookup_key",
+      "let _ = flowersec::TunnelAuthOptions::new",
+      "let _ = std::mem::size_of::<flowersec::TunnelAuthLease>()",
+      "let _ = std::mem::size_of::<std::sync::Arc<dyn flowersec::TunnelAuthArtifactSource>>()",
+      "let _ = flowersec::connect_authenticated_tunnel",
+      "let _ = flowersec::new_authenticated_tunnel_controller",
       "let _ = std::mem::size_of::<flowersec::AcceptedSession>()",
       "let _ = flowersec::AcceptedSession::session",
       "let _ = flowersec::AcceptedSession::serve",

@@ -1,20 +1,20 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:01a22e44-8117-54e2-8c4e-f77563234672",
+  "serialNumber": "urn:uuid:5ba14ddb-bc19-5774-8cec-63088d6d72ab",
   "version": 1,
   "metadata": {
     "component": {
       "type": "library",
       "name": "flowersec",
-      "version": "8.1.0",
-      "purl": "pkg:cargo/flowersec@8.1.0",
-      "bom-ref": "pkg:cargo/flowersec@8.1.0"
+      "version": "8.2.0",
+      "purl": "pkg:cargo/flowersec@8.2.0",
+      "bom-ref": "pkg:cargo/flowersec@8.2.0"
     },
     "properties": [
       {
         "name": "flowersec:source-inventory-sha256",
-        "value": "758c98af9354f658a8f2be91c278680285d62f8a2c67eb59edb8814e2af18b98"
+        "value": "6d785a4ab94ca6d7ec556899c9746f172ffabc9acc7af7afc00753842307e383"
       }
     ]
   },
@@ -6418,7 +6418,7 @@
   ],
   "dependencies": [
     {
-      "ref": "pkg:cargo/flowersec@8.1.0",
+      "ref": "pkg:cargo/flowersec@8.2.0",
       "dependsOn": [
         "pkg:cargo/aes-gcm@0.11.1",
         "pkg:cargo/async-trait@0.1.92",

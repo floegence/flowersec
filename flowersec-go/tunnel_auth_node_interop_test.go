@@ -14,6 +14,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"io"
 	"math/big"
 	"net"
 	"net/http"
@@ -269,6 +270,21 @@ func testAuthenticatedTunnelPeerInterop(t *testing.T, peerCommand []string) {
 					var reply string
 					if err := session.RPC().Call(ctx, 7001, "go-to-node", &reply); err != nil || reply != "go-to-node" {
 						t.Fatalf("Go RPC: %v", err)
+					}
+					stream, err := session.OpenStream(ctx, "endpoint.echo", flowersec.EmptyStreamMetadata())
+					if err != nil {
+						t.Fatal(err)
+					}
+					defer stream.Close()
+					if _, err := stream.Write([]byte{0, 255, 42}); err != nil {
+						t.Fatal(err)
+					}
+					if err := stream.CloseWrite(); err != nil {
+						t.Fatal(err)
+					}
+					response, err := io.ReadAll(io.LimitReader(stream, 4))
+					if err != nil || !bytes.Equal(response, []byte{42, 255, 0}) {
+						t.Fatalf("peer byte stream: %x, %v", response, err)
 					}
 					if err := session.Close(); err != nil {
 						t.Fatal(err)

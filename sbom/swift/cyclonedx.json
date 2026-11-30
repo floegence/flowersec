@@ -1,20 +1,20 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:8854e683-8a7a-5e03-86b3-8a96be51e4a9",
+  "serialNumber": "urn:uuid:4b83026b-bda9-5543-85cb-88cb3f0e96b0",
   "version": 1,
   "metadata": {
     "component": {
       "type": "library",
       "name": "Flowersec",
-      "version": "8.1.0",
-      "purl": "pkg:swift/Flowersec@8.1.0",
-      "bom-ref": "pkg:swift/Flowersec@8.1.0"
+      "version": "8.2.0",
+      "purl": "pkg:swift/Flowersec@8.2.0",
+      "bom-ref": "pkg:swift/Flowersec@8.2.0"
     },
     "properties": [
       {
         "name": "flowersec:source-inventory-sha256",
-        "value": "758c98af9354f658a8f2be91c278680285d62f8a2c67eb59edb8814e2af18b98"
+        "value": "6d785a4ab94ca6d7ec556899c9746f172ffabc9acc7af7afc00753842307e383"
       }
     ]
   },
@@ -218,7 +218,7 @@
   ],
   "dependencies": [
     {
-      "ref": "pkg:swift/Flowersec@8.1.0",
+      "ref": "pkg:swift/Flowersec@8.2.0",
       "dependsOn": [
         "pkg:swift/swift-crypto@5.0.3",
         "pkg:swift/swift-nio-ssl@2.37.6",
