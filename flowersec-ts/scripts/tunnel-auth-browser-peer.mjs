@@ -4,7 +4,7 @@ import { build } from "esbuild";
 import { chromium } from "playwright";
 
 const request = JSON.parse(readFileSync(0, "utf8"));
-const spki = new X509Certificate(request.root).publicKey.export({ type: "spki", format: "der" });
+const spki = new X509Certificate(request.leaf).publicKey.export({ type: "spki", format: "der" });
 const thumbprint = createHash("sha256").update(spki).digest("base64");
 const bundle = await build({
   stdin: {

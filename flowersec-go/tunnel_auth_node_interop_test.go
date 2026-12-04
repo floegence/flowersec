@@ -10,6 +10,7 @@ import (
 	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/json"
 	"encoding/pem"
 	"errors"
@@ -58,7 +59,9 @@ func testAuthenticatedTunnelPeerInterop(t *testing.T, peerCommand []string) {
 	if len(peerCommand) == 0 && !browser && os.Getenv("FLOWERSEC_TEST_NODE_ENDPOINT_AUTH") != "1" {
 		t.Skip("requires built TypeScript SDK")
 	}
-	serverTLS, roots := endpointInteropTLS(t)
+	serverTLS, authority := endpointInteropTLS(t)
+	roots := x509.NewCertPool()
+	roots.AddCert(authority)
 	bound, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -156,7 +159,7 @@ func testAuthenticatedTunnelPeerInterop(t *testing.T, peerCommand []string) {
 		t.Fatal(err)
 	}
 	defer clear(privateBytes)
-	root := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: serverTLS.Certificates[0].Certificate[0]})
+	root := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: authority.Raw})
 	remoteEndpoints := mustEndpointSet(t, remoteURL)
 	if webtransport && browser {
 		leaf := server.Certificate()
@@ -209,7 +212,11 @@ func testAuthenticatedTunnelPeerInterop(t *testing.T, peerCommand []string) {
 					if err != nil {
 						t.Fatal(err)
 					}
-					input, err := json.Marshal(map[string]any{"ticket": string(nodeLeg.ArtifactJSON()), "lookupKey": nodeLeg.LookupKey(), "role": nodeRole, "mutual": mutual, "suite": suite, "identity": privateBytes, "peer": publicBytes, "root": string(root), "origin": origin, "webTransport": webtransport})
+					request := map[string]any{"ticket": string(nodeLeg.ArtifactJSON()), "lookupKey": nodeLeg.LookupKey(), "role": nodeRole, "mutual": mutual, "suite": suite, "identity": privateBytes, "peer": publicBytes, "root": string(root), "origin": origin, "webTransport": webtransport}
+					if browser {
+						request["leaf"] = string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw}))
+					}
+					input, err := json.Marshal(request)
 					if err != nil {
 						t.Fatal(err)
 					}
@@ -295,11 +302,29 @@ func testAuthenticatedTunnelPeerInterop(t *testing.T, peerCommand []string) {
 	}
 }
 
-func endpointInteropTLS(t *testing.T) (*tls.Config, *x509.CertPool) {
+func endpointInteropTLS(t *testing.T) (*tls.Config, *x509.Certificate) {
 	t.Helper()
 	now := time.Now()
+	authority := &x509.Certificate{
+		SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "Flowersec Interop Root"},
+		NotBefore: now.Add(-time.Minute), NotAfter: now.Add(time.Hour),
+		BasicConstraintsValid: true, IsCA: true, KeyUsage: x509.KeyUsageCertSign,
+	}
+	authorityKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	authorityDER, err := x509.CreateCertificate(rand.Reader, authority, authority, &authorityKey.PublicKey, authorityKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	authority, err = x509.ParseCertificate(authorityDER)
+	if err != nil {
+		t.Fatal(err)
+	}
 	template := &x509.Certificate{
-		SerialNumber: big.NewInt(1), DNSNames: []string{"localhost"}, IPAddresses: []net.IP{net.ParseIP("127.0.0.1")},
+		SerialNumber: big.NewInt(2), Subject: pkix.Name{CommonName: "localhost"},
+		DNSNames: []string{"localhost"}, IPAddresses: []net.IP{net.ParseIP("127.0.0.1")},
 		NotBefore: now.Add(-time.Minute), NotAfter: now.Add(time.Hour), KeyUsage: x509.KeyUsageDigitalSignature,
 		ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
 	}
@@ -307,16 +332,10 @@ func endpointInteropTLS(t *testing.T) (*tls.Config, *x509.CertPool) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	der, err := x509.CreateCertificate(rand.Reader, template, template, &key.PublicKey, key)
-	if err != nil {
-		t.Fatal(err)
-	}
-	cert, err := x509.ParseCertificate(der)
+	der, err := x509.CreateCertificate(rand.Reader, template, authority, &key.PublicKey, authorityKey)
 	if err != nil {
 		t.Fatal(err)
 	}
 	config := &tls.Config{MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{{Certificate: [][]byte{der}, PrivateKey: key}}}
-	pool := x509.NewCertPool()
-	pool.AddCert(cert)
-	return config, pool
+	return config, authority
 }
