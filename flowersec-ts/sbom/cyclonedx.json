@@ -1,20 +1,20 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:36d08cca-71fa-53f2-882a-10cf39067cc8",
+  "serialNumber": "urn:uuid:ce9f0e06-c819-5893-8335-c208d86c04b5",
   "version": 1,
   "metadata": {
     "component": {
       "type": "library",
       "name": "@floegence/flowersec-core",
-      "version": "8.3.0",
-      "purl": "pkg:npm/%40floegence/flowersec-core@8.3.0",
-      "bom-ref": "pkg:npm/%40floegence/flowersec-core@8.3.0"
+      "version": "8.3.1",
+      "purl": "pkg:npm/%40floegence/flowersec-core@8.3.1",
+      "bom-ref": "pkg:npm/%40floegence/flowersec-core@8.3.1"
     },
     "properties": [
       {
         "name": "flowersec:source-inventory-sha256",
-        "value": "4244e02184c3bd5817155041aad895978970f5e127147ed16d2ae38c73281884"
+        "value": "9d44fde54fb846225f404b0874c6e5e4295bf4e2b50b1a0483d58176385798dc"
       }
     ]
   },
@@ -22,9 +22,9 @@
     {
       "type": "library",
       "name": "@floegence/flowersec-node-native",
-      "version": "8.3.0",
-      "purl": "pkg:npm/%40floegence/flowersec-node-native@8.3.0",
-      "bom-ref": "pkg:npm/%40floegence/flowersec-node-native@8.3.0",
+      "version": "8.3.1",
+      "purl": "pkg:npm/%40floegence/flowersec-node-native@8.3.1",
+      "bom-ref": "pkg:npm/%40floegence/flowersec-node-native@8.3.1",
       "licenses": [
         {
           "expression": "MIT"
@@ -50,9 +50,9 @@
     {
       "type": "library",
       "name": "@floegence/flowersec-node-native-darwin-arm64",
-      "version": "8.3.0",
-      "purl": "pkg:npm/%40floegence/flowersec-node-native-darwin-arm64@8.3.0",
-      "bom-ref": "pkg:npm/%40floegence/flowersec-node-native-darwin-arm64@8.3.0",
+      "version": "8.3.1",
+      "purl": "pkg:npm/%40floegence/flowersec-node-native-darwin-arm64@8.3.1",
+      "bom-ref": "pkg:npm/%40floegence/flowersec-node-native-darwin-arm64@8.3.1",
       "licenses": [
         {
           "expression": "MIT"
@@ -78,9 +78,9 @@
     {
       "type": "library",
       "name": "@floegence/flowersec-node-native-darwin-x64",
-      "version": "8.3.0",
-      "purl": "pkg:npm/%40floegence/flowersec-node-native-darwin-x64@8.3.0",
-      "bom-ref": "pkg:npm/%40floegence/flowersec-node-native-darwin-x64@8.3.0",
+      "version": "8.3.1",
+      "purl": "pkg:npm/%40floegence/flowersec-node-native-darwin-x64@8.3.1",
+      "bom-ref": "pkg:npm/%40floegence/flowersec-node-native-darwin-x64@8.3.1",
       "licenses": [
         {
           "expression": "MIT"
@@ -106,9 +106,9 @@
     {
       "type": "library",
       "name": "@floegence/flowersec-node-native-linux-arm64-gnu",
-      "version": "8.3.0",
-      "purl": "pkg:npm/%40floegence/flowersec-node-native-linux-arm64-gnu@8.3.0",
-      "bom-ref": "pkg:npm/%40floegence/flowersec-node-native-linux-arm64-gnu@8.3.0",
+      "version": "8.3.1",
+      "purl": "pkg:npm/%40floegence/flowersec-node-native-linux-arm64-gnu@8.3.1",
+      "bom-ref": "pkg:npm/%40floegence/flowersec-node-native-linux-arm64-gnu@8.3.1",
       "licenses": [
         {
           "expression": "MIT"
@@ -134,9 +134,9 @@
     {
       "type": "library",
       "name": "@floegence/flowersec-node-native-linux-x64-gnu",
-      "version": "8.3.0",
-      "purl": "pkg:npm/%40floegence/flowersec-node-native-linux-x64-gnu@8.3.0",
-      "bom-ref": "pkg:npm/%40floegence/flowersec-node-native-linux-x64-gnu@8.3.0",
+      "version": "8.3.1",
+      "purl": "pkg:npm/%40floegence/flowersec-node-native-linux-x64-gnu@8.3.1",
+      "bom-ref": "pkg:npm/%40floegence/flowersec-node-native-linux-x64-gnu@8.3.1",
       "licenses": [
         {
           "expression": "MIT"
@@ -470,9 +470,9 @@
     {
       "type": "library",
       "name": "ws",
-      "version": "8.22.0",
-      "purl": "pkg:npm/ws@8.22.0",
-      "bom-ref": "pkg:npm/ws@8.22.0",
+      "version": "8.23.1",
+      "purl": "pkg:npm/ws@8.23.1",
+      "bom-ref": "pkg:npm/ws@8.23.1",
       "licenses": [
         {
           "expression": "MIT"
@@ -481,7 +481,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/ws/-/ws-8.22.0.tgz"
+          "url": "https://registry.npmjs.org/ws/-/ws-8.23.1.tgz"
         }
       ],
       "properties": [
@@ -498,9 +498,9 @@
   ],
   "dependencies": [
     {
-      "ref": "pkg:npm/%40floegence/flowersec-core@8.3.0",
+      "ref": "pkg:npm/%40floegence/flowersec-core@8.3.1",
       "dependsOn": [
-        "pkg:npm/%40floegence/flowersec-node-native@8.3.0",
+        "pkg:npm/%40floegence/flowersec-node-native@8.3.1",
         "pkg:npm/%40hpke/core@1.10.1",
         "pkg:npm/%40hpke/dhkem-x25519@1.8.1",
         "pkg:npm/%40noble/ciphers@2.4.0",
@@ -509,32 +509,32 @@
         "pkg:npm/%40noble/post-quantum@0.7.1",
         "pkg:npm/%40types/node@26.4.0",
         "pkg:npm/tr46@7.0.0",
-        "pkg:npm/ws@8.22.0"
+        "pkg:npm/ws@8.23.1"
       ]
     },
     {
-      "ref": "pkg:npm/%40floegence/flowersec-node-native@8.3.0",
+      "ref": "pkg:npm/%40floegence/flowersec-node-native@8.3.1",
       "dependsOn": [
-        "pkg:npm/%40floegence/flowersec-node-native-darwin-arm64@8.3.0",
-        "pkg:npm/%40floegence/flowersec-node-native-darwin-x64@8.3.0",
-        "pkg:npm/%40floegence/flowersec-node-native-linux-arm64-gnu@8.3.0",
-        "pkg:npm/%40floegence/flowersec-node-native-linux-x64-gnu@8.3.0"
+        "pkg:npm/%40floegence/flowersec-node-native-darwin-arm64@8.3.1",
+        "pkg:npm/%40floegence/flowersec-node-native-darwin-x64@8.3.1",
+        "pkg:npm/%40floegence/flowersec-node-native-linux-arm64-gnu@8.3.1",
+        "pkg:npm/%40floegence/flowersec-node-native-linux-x64-gnu@8.3.1"
       ]
     },
     {
-      "ref": "pkg:npm/%40floegence/flowersec-node-native-darwin-arm64@8.3.0",
+      "ref": "pkg:npm/%40floegence/flowersec-node-native-darwin-arm64@8.3.1",
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/%40floegence/flowersec-node-native-darwin-x64@8.3.0",
+      "ref": "pkg:npm/%40floegence/flowersec-node-native-darwin-x64@8.3.1",
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/%40floegence/flowersec-node-native-linux-arm64-gnu@8.3.0",
+      "ref": "pkg:npm/%40floegence/flowersec-node-native-linux-arm64-gnu@8.3.1",
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/%40floegence/flowersec-node-native-linux-x64-gnu@8.3.0",
+      "ref": "pkg:npm/%40floegence/flowersec-node-native-linux-x64-gnu@8.3.1",
       "dependsOn": []
     },
     {
@@ -596,7 +596,7 @@
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/ws@8.22.0",
+      "ref": "pkg:npm/ws@8.23.1",
       "dependsOn": []
     }
   ]

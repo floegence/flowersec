@@ -3,7 +3,7 @@
   "dataLicense": "CC0-1.0",
   "SPDXID": "SPDXRef-DOCUMENT",
   "name": "flowersec-runtime-image",
-  "documentNamespace": "https://github.com/floegence/flowersec/sbom/flowersec-runtime-image/4244e02184c3bd5817155041aad895978970f5e127147ed16d2ae38c73281884",
+  "documentNamespace": "https://github.com/floegence/flowersec/sbom/flowersec-runtime-image/9d44fde54fb846225f404b0874c6e5e4295bf4e2b50b1a0483d58176385798dc",
   "creationInfo": {
     "created": "2026-11-30T15:40:08Z",
     "creators": [
@@ -13,19 +13,19 @@
   "packages": [
     {
       "name": "flowersec-runtime-image",
-      "SPDXID": "SPDXRef-Package-05000ec0154a224a84df",
-      "versionInfo": "8.3.0",
+      "SPDXID": "SPDXRef-Package-fc0863acaab61bef8473",
+      "versionInfo": "8.3.1",
       "downloadLocation": "NOASSERTION",
       "filesAnalyzed": false,
       "licenseConcluded": "NOASSERTION",
       "licenseDeclared": "NOASSERTION",
       "copyrightText": "NOASSERTION",
-      "comment": "Flowersec source inventory SHA-256: 4244e02184c3bd5817155041aad895978970f5e127147ed16d2ae38c73281884",
+      "comment": "Flowersec source inventory SHA-256: 9d44fde54fb846225f404b0874c6e5e4295bf4e2b50b1a0483d58176385798dc",
       "externalRefs": [
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:generic/flowersec-runtime-image@8.3.0"
+          "referenceLocator": "pkg:generic/flowersec-runtime-image@8.3.1"
         }
       ]
     },
@@ -255,55 +255,55 @@
     {
       "spdxElementId": "SPDXRef-DOCUMENT",
       "relationshipType": "DESCRIBES",
-      "relatedSpdxElement": "SPDXRef-Package-05000ec0154a224a84df"
+      "relatedSpdxElement": "SPDXRef-Package-fc0863acaab61bef8473"
     },
     {
-      "spdxElementId": "SPDXRef-Package-05000ec0154a224a84df",
+      "spdxElementId": "SPDXRef-Package-fc0863acaab61bef8473",
       "relationshipType": "DEPENDS_ON",
       "relatedSpdxElement": "SPDXRef-Package-9ad4759c1b87937f648d"
     },
     {
-      "spdxElementId": "SPDXRef-Package-05000ec0154a224a84df",
+      "spdxElementId": "SPDXRef-Package-fc0863acaab61bef8473",
       "relationshipType": "DEPENDS_ON",
       "relatedSpdxElement": "SPDXRef-Package-d7d200b56b0bf224a5c3"
     },
     {
-      "spdxElementId": "SPDXRef-Package-05000ec0154a224a84df",
+      "spdxElementId": "SPDXRef-Package-fc0863acaab61bef8473",
       "relationshipType": "DEPENDS_ON",
       "relatedSpdxElement": "SPDXRef-Package-bfe11923fb51569940c1"
     },
     {
-      "spdxElementId": "SPDXRef-Package-05000ec0154a224a84df",
+      "spdxElementId": "SPDXRef-Package-fc0863acaab61bef8473",
       "relationshipType": "DEPENDS_ON",
       "relatedSpdxElement": "SPDXRef-Package-fb0f88559a26b25e7611"
     },
     {
-      "spdxElementId": "SPDXRef-Package-05000ec0154a224a84df",
+      "spdxElementId": "SPDXRef-Package-fc0863acaab61bef8473",
       "relationshipType": "DEPENDS_ON",
       "relatedSpdxElement": "SPDXRef-Package-469bb28bcf7975d5c215"
     },
     {
-      "spdxElementId": "SPDXRef-Package-05000ec0154a224a84df",
+      "spdxElementId": "SPDXRef-Package-fc0863acaab61bef8473",
       "relationshipType": "DEPENDS_ON",
       "relatedSpdxElement": "SPDXRef-Package-5d9220225f5f24a45259"
     },
     {
-      "spdxElementId": "SPDXRef-Package-05000ec0154a224a84df",
+      "spdxElementId": "SPDXRef-Package-fc0863acaab61bef8473",
       "relationshipType": "DEPENDS_ON",
       "relatedSpdxElement": "SPDXRef-Package-236bb13b29b0771a04a1"
     },
     {
-      "spdxElementId": "SPDXRef-Package-05000ec0154a224a84df",
+      "spdxElementId": "SPDXRef-Package-fc0863acaab61bef8473",
       "relationshipType": "DEPENDS_ON",
       "relatedSpdxElement": "SPDXRef-Package-293fb4b09d0ee76a65a4"
     },
     {
-      "spdxElementId": "SPDXRef-Package-05000ec0154a224a84df",
+      "spdxElementId": "SPDXRef-Package-fc0863acaab61bef8473",
       "relationshipType": "DEPENDS_ON",
       "relatedSpdxElement": "SPDXRef-Package-c1334d3e574ac11c14a4"
     },
     {
-      "spdxElementId": "SPDXRef-Package-05000ec0154a224a84df",
+      "spdxElementId": "SPDXRef-Package-fc0863acaab61bef8473",
       "relationshipType": "DEPENDS_ON",
       "relatedSpdxElement": "SPDXRef-Package-a1777f951c0087d7cc64"
     },

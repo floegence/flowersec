@@ -3,7 +3,7 @@
   "dataLicense": "CC0-1.0",
   "SPDXID": "SPDXRef-DOCUMENT",
   "name": "flowersec-swift",
-  "documentNamespace": "https://github.com/floegence/flowersec/sbom/flowersec-swift/4244e02184c3bd5817155041aad895978970f5e127147ed16d2ae38c73281884",
+  "documentNamespace": "https://github.com/floegence/flowersec/sbom/flowersec-swift/9d44fde54fb846225f404b0874c6e5e4295bf4e2b50b1a0483d58176385798dc",
   "creationInfo": {
     "created": "2026-11-30T15:40:08Z",
     "creators": [
@@ -13,19 +13,19 @@
   "packages": [
     {
       "name": "Flowersec",
-      "SPDXID": "SPDXRef-Package-35366b9408259640b16b",
-      "versionInfo": "8.3.0",
+      "SPDXID": "SPDXRef-Package-68b41b77ec9d4531ca16",
+      "versionInfo": "8.3.1",
       "downloadLocation": "NOASSERTION",
       "filesAnalyzed": false,
       "licenseConcluded": "NOASSERTION",
       "licenseDeclared": "NOASSERTION",
       "copyrightText": "NOASSERTION",
-      "comment": "Flowersec source inventory SHA-256: 4244e02184c3bd5817155041aad895978970f5e127147ed16d2ae38c73281884",
+      "comment": "Flowersec source inventory SHA-256: 9d44fde54fb846225f404b0874c6e5e4295bf4e2b50b1a0483d58176385798dc",
       "externalRefs": [
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:swift/Flowersec@8.3.0"
+          "referenceLocator": "pkg:swift/Flowersec@8.3.1"
         }
       ]
     },
@@ -153,20 +153,20 @@
     {
       "spdxElementId": "SPDXRef-DOCUMENT",
       "relationshipType": "DESCRIBES",
-      "relatedSpdxElement": "SPDXRef-Package-35366b9408259640b16b"
+      "relatedSpdxElement": "SPDXRef-Package-68b41b77ec9d4531ca16"
     },
     {
-      "spdxElementId": "SPDXRef-Package-35366b9408259640b16b",
+      "spdxElementId": "SPDXRef-Package-68b41b77ec9d4531ca16",
       "relationshipType": "DEPENDS_ON",
       "relatedSpdxElement": "SPDXRef-Package-848a3050de61d7dcbad3"
     },
     {
-      "spdxElementId": "SPDXRef-Package-35366b9408259640b16b",
+      "spdxElementId": "SPDXRef-Package-68b41b77ec9d4531ca16",
       "relationshipType": "DEPENDS_ON",
       "relatedSpdxElement": "SPDXRef-Package-fb22c9584aef07507d21"
     },
     {
-      "spdxElementId": "SPDXRef-Package-35366b9408259640b16b",
+      "spdxElementId": "SPDXRef-Package-68b41b77ec9d4531ca16",
       "relationshipType": "DEPENDS_ON",
       "relatedSpdxElement": "SPDXRef-Package-acc85b8909fc89dcad8a"
     },

@@ -3,11 +3,11 @@
 This file is generated from the canonical Flowersec source dependency inventory for flowersec-ts.
 Do not edit it manually. License decisions are reviewed by the repository source license policy.
 
-- @floegence/flowersec-node-native 8.3.0 (Declared: MIT; selected: MIT; source: https://github.com/floegence/flowersec.git)
-- @floegence/flowersec-node-native-darwin-arm64 8.3.0 (Declared: MIT; selected: MIT; source: https://github.com/floegence/flowersec.git)
-- @floegence/flowersec-node-native-darwin-x64 8.3.0 (Declared: MIT; selected: MIT; source: https://github.com/floegence/flowersec.git)
-- @floegence/flowersec-node-native-linux-arm64-gnu 8.3.0 (Declared: MIT; selected: MIT; source: https://github.com/floegence/flowersec.git)
-- @floegence/flowersec-node-native-linux-x64-gnu 8.3.0 (Declared: MIT; selected: MIT; source: https://github.com/floegence/flowersec.git)
+- @floegence/flowersec-node-native 8.3.1 (Declared: MIT; selected: MIT; source: https://github.com/floegence/flowersec.git)
+- @floegence/flowersec-node-native-darwin-arm64 8.3.1 (Declared: MIT; selected: MIT; source: https://github.com/floegence/flowersec.git)
+- @floegence/flowersec-node-native-darwin-x64 8.3.1 (Declared: MIT; selected: MIT; source: https://github.com/floegence/flowersec.git)
+- @floegence/flowersec-node-native-linux-arm64-gnu 8.3.1 (Declared: MIT; selected: MIT; source: https://github.com/floegence/flowersec.git)
+- @floegence/flowersec-node-native-linux-x64-gnu 8.3.1 (Declared: MIT; selected: MIT; source: https://github.com/floegence/flowersec.git)
 - @hpke/common 1.13.0 (Declared: MIT; selected: MIT; source: https://registry.npmjs.org/@hpke/common/-/common-1.13.0.tgz)
 - @hpke/core 1.10.1 (Declared: MIT; selected: MIT; source: https://registry.npmjs.org/@hpke/core/-/core-1.10.1.tgz)
 - @hpke/dhkem-x25519 1.8.1 (Declared: MIT; selected: MIT; source: https://registry.npmjs.org/@hpke/dhkem-x25519/-/dhkem-x25519-1.8.1.tgz)
@@ -19,7 +19,7 @@ Do not edit it manually. License decisions are reviewed by the repository source
 - punycode 2.3.1 (Declared: MIT; selected: MIT; source: https://registry.npmjs.org/punycode/-/punycode-2.3.1.tgz)
 - tr46 7.0.0 (Declared: MIT; selected: MIT; source: https://registry.npmjs.org/tr46/-/tr46-7.0.0.tgz)
 - undici-types 8.3.0 (Declared: MIT; selected: MIT; source: https://registry.npmjs.org/undici-types/-/undici-types-8.3.0.tgz)
-- ws 8.22.0 (Declared: MIT; selected: MIT; source: https://registry.npmjs.org/ws/-/ws-8.22.0.tgz)
+- ws 8.23.1 (Declared: MIT; selected: MIT; source: https://registry.npmjs.org/ws/-/ws-8.23.1.tgz)
 ## Distributed Dependency License Materials
 
 The following dependencies are incorporated into distributed Flowersec files or binaries.
