@@ -60,6 +60,32 @@ func TestDirectIngressForwardedPort(t *testing.T) {
 	check(true)
 }
 
+func TestPrivateLoopbackForwardBindsBothEndpoints(t *testing.T) {
+	const frontend = "127.0.0.1:61774"
+	backend := &net.TCPAddr{IP: net.ParseIP("127.0.0.1"), Port: 41413}
+	candidate := artifactv3.CanonicalCandidate{ID: "private-loopback", Carrier: artifactv3.CarrierWebSocket,
+		NormalizedURL: "wss://" + frontend + WebSocketDirectPath, TLS: artifactv3.TLSPolicy{Mode: artifactv3.TLSModeCA}}
+	decoded := &artifactv3.DecodedRequest{Request: artifactv3.Request{PathKind: artifactv3.PathDirect, ChosenCandidateID: candidate.ID, Candidates: []artifactv3.CanonicalCandidate{candidate}}}
+	ingress := directIngress{local: backend, authority: frontend, mode: webSocketAdmissionPrivate}
+	check := func(want bool) {
+		t.Helper()
+		if _, ok := ingress.match(decoded, candidate.Carrier); ok != want {
+			t.Fatalf("private admission on %s for %s = %v, want %v", ingress.local, ingress.authority, ok, want)
+		}
+	}
+	check(false)
+	ingress.forward = PrivateLoopbackForward{BrowserAuthority: frontend, ListenerAuthority: backend.String()}
+	check(true)
+	ingress.local = &net.TCPAddr{IP: backend.IP, Port: 41414}
+	check(false)
+	ingress.local = backend
+	ingress.authority = "127.0.0.1:61775"
+	check(false)
+	ingress.authority = frontend
+	decoded.Request.Candidates[0].NormalizedURL = "wss://127.0.0.1:61775" + WebSocketDirectPath
+	check(false)
+}
+
 func TestAcceptorAdmissionReasonsAreDirectOnly(t *testing.T) {
 	acceptor := &Acceptor{}
 	got := make([]string, 0, len(acceptor.reasons()))

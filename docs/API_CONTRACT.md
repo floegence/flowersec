@@ -166,6 +166,8 @@ credential, TLS, transcript, application-ownership, and resource boundary.
 
 ## Product-private loopback adapter
 
+`flowersec.PrivateLoopbackForward` binds the authenticated browser bridge authority to the receiving loopback listener for one private handler.
+
 The Go server surface adds `flowersec.PrivateLoopbackHandlerOptions` and
 `flowersec.Acceptor.PrivateLoopbackHandler()`. The Go control plane exposes
 `controlplane.PrivateLoopbackProfile`,

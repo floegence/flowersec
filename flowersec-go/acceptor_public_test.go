@@ -210,6 +210,22 @@ func TestPrivateLoopbackHandlerAuthorizesOnceBeforePlaintextUpgrade(t *testing.T
 	}
 }
 
+func TestPrivateLoopbackForwardRequiresTwoCanonicalAuthorities(t *testing.T) {
+	acceptor := new(flowersec.Acceptor)
+	for _, forward := range []flowersec.PrivateLoopbackForward{
+		{}, {BrowserAuthority: "127.0.0.1:18080"}, {ListenerAuthority: "127.0.0.1:18081"},
+		{BrowserAuthority: "localhost:18080", ListenerAuthority: "127.0.0.1:18081"},
+		{BrowserAuthority: "127.0.0.1:18080", ListenerAuthority: "192.0.2.1:18081"},
+	} {
+		_, err := acceptor.PrivateLoopbackHandler(flowersec.PrivateLoopbackHandlerOptions{
+			AuthorizeRequest: func(*http.Request) bool { return true }, Forward: &forward,
+		})
+		if err == nil {
+			t.Fatalf("accepted invalid binding %+v", forward)
+		}
+	}
+}
+
 func TestAcceptorPublicSurfaceIsCarrierNeutral(t *testing.T) {
 	for _, value := range []any{flowersec.AcceptorOptions{}, flowersec.Acceptor{}} {
 		typeOf := reflect.TypeOf(value)

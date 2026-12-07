@@ -44,6 +44,12 @@ var ErrInvalidAcceptor = errors.New("invalid Flowersec acceptor")
 
 type PrivateLoopbackHandlerOptions struct {
 	AuthorizeRequest func(*http.Request) bool
+	Forward          *PrivateLoopbackForward
+}
+
+type PrivateLoopbackForward struct {
+	BrowserAuthority  string
+	ListenerAuthority string
 }
 
 // AcceptorOptions configures one carrier-neutral application session owner.
@@ -314,6 +320,15 @@ func (acceptor *Acceptor) PrivateLoopbackHandler(options PrivateLoopbackHandlerO
 	if acceptor == nil || options.AuthorizeRequest == nil {
 		return nil, ErrInvalidAcceptor
 	}
+	var forward PrivateLoopbackForward
+	if options.Forward != nil {
+		forward = *options.Forward
+		for _, authority := range []string{forward.BrowserAuthority, forward.ListenerAuthority} {
+			if _, _, err := privateloopbackv1.ValidateEndpoint("ws://" + authority + WebSocketDirectPath); err != nil {
+				return nil, ErrInvalidAcceptor
+			}
+		}
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc(WebSocketDirectPath, func(writer http.ResponseWriter, request *http.Request) {
 		acceptor.handleDirectWithAdmission(
@@ -322,6 +337,7 @@ func (acceptor *Acceptor) PrivateLoopbackHandler(options PrivateLoopbackHandlerO
 			validatePrivateLoopbackUpgradeRequest,
 			options.AuthorizeRequest,
 			webSocketAdmissionPrivate,
+			forward,
 			nil,
 			nil,
 		)
@@ -358,7 +374,7 @@ func (acceptor *Acceptor) HTTPDirectHandler(options HTTPDirectHandlerOptions) (h
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		acceptor.handleDirectWithAdmission(w, r, func(candidate *http.Request) bool {
 			return httpdirectv1.RequestAllowed(candidate) && validateDirectUpgradeHeaders(candidate)
-		}, options.AuthorizeRequest, webSocketAdmissionHTTP, nil, nil)
+		}, options.AuthorizeRequest, webSocketAdmissionHTTP, PrivateLoopbackForward{}, nil, nil)
 	})
 	return &httpDirectBoundary{handler: handler}, nil
 }
@@ -417,7 +433,7 @@ func (acceptor *Acceptor) handleDirectWithPolicy(writer http.ResponseWriter, req
 		return candidate != nil && candidate.Method == http.MethodGet && gorillaws.IsWebSocketUpgrade(candidate) && carrierws.ValidateServerRequest(candidate) == nil
 	}, func(candidate *http.Request) bool {
 		return acceptor.allowedOrigin(candidate) && (policy == nil || policy(candidate))
-	}, webSocketAdmissionTLS, aliases, bind)
+	}, webSocketAdmissionTLS, PrivateLoopbackForward{}, aliases, bind)
 }
 
 func (acceptor *Acceptor) handleDirectWithAdmission(
@@ -426,6 +442,7 @@ func (acceptor *Acceptor) handleDirectWithAdmission(
 	validateRequest func(*http.Request) bool,
 	authorizeRequest func(*http.Request) bool,
 	mode webSocketAdmissionMode,
+	forward PrivateLoopbackForward,
 	aliases func() []string,
 	bind directRequestBinder,
 ) {
@@ -492,7 +509,7 @@ func (acceptor *Acceptor) handleDirectWithAdmission(
 	} else if mode == webSocketAdmissionHTTP {
 		serveAdmission = websocketadmission.ServeHTTPDirect
 	}
-	ingress := directIngress{local: connection.LocalAddr(), state: request.TLS, authority: request.Host, mode: mode}
+	ingress := directIngress{local: connection.LocalAddr(), state: request.TLS, authority: request.Host, mode: mode, forward: forward}
 	if mode == webSocketAdmissionTLS {
 		ingress.configured = acceptor.ingresses[carrier.KindWebSocket]
 		ingress.aliases = aliases
@@ -570,6 +587,7 @@ func (direct *acceptedDirect) serve(ctx, establishCtx context.Context, transport
 }
 
 type directIngress struct {
+	forward               PrivateLoopbackForward
 	local                 net.Addr
 	state                 *tls.ConnectionState
 	authority, configured string
@@ -585,7 +603,11 @@ func (ingress directIngress) match(decoded *artifactv3.DecodedRequest, kind arti
 		if candidate.ID != decoded.Request.ChosenCandidateID || candidate.Carrier != kind {
 			continue
 		}
-		if !transportsecurity.MatchesLocalDirectEndpoint(candidate.NormalizedURL, ingress.configured, ingress.local, ingress.state) && !ingress.matchesAlias(kind, candidate.NormalizedURL) {
+		if ingress.forward != (PrivateLoopbackForward{}) {
+			if ingress.mode != webSocketAdmissionPrivate || ingress.local.String() != ingress.forward.ListenerAuthority || ingress.authority != ingress.forward.BrowserAuthority {
+				return "", false
+			}
+		} else if !transportsecurity.MatchesLocalDirectEndpoint(candidate.NormalizedURL, ingress.configured, ingress.local, ingress.state) && !ingress.matchesAlias(kind, candidate.NormalizedURL) {
 			return "", false
 		}
 		if ingress.mode != webSocketAdmissionTLS {

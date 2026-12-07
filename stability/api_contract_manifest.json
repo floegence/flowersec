@@ -715,6 +715,11 @@
           },
           {
             "kind": "type",
+            "expr": "flowersec.PrivateLoopbackForward",
+            "doc_token": "`flowersec.PrivateLoopbackForward`"
+          },
+          {
+            "kind": "type",
             "expr": "flowersec.HTTPDirectHandlerOptions",
             "doc_token": "`flowersec.HTTPDirectHandlerOptions`"
           },

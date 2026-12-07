@@ -2,7 +2,7 @@ module example.com/flowersec/parity
 
 go 1.27.1
 
-require github.com/floegence/flowersec/flowersec-go/v8 v8.3.1
+require github.com/floegence/flowersec/flowersec-go/v8 v8.3.2
 
 require (
 	github.com/cloudflare/circl v1.6.5 // indirect

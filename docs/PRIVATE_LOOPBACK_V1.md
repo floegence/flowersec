@@ -59,6 +59,15 @@ Go issues the envelope with
 `flowersec.Acceptor.PrivateLoopbackHandler(...)`. The handler is separate from
 the TLS-only `flowersec.Acceptor.Handler()` boundary.
 
+A product that authenticates a forward between two private loopback listeners
+can supply `PrivateLoopbackHandlerOptions.Forward`. Bind `BrowserAuthority`
+to the endpoint owned by the authenticated browser bridge and `ListenerAuthority`
+to the actual receiving socket. Both use canonical numeric loopback host and port.
+The handler snapshots this pair and checks the artifact, Host and Origin against
+the browser endpoint and the accepted socket against the receiving endpoint.
+Obtain the mapping from trusted bridge state. Request Host or forwarded headers
+alone cannot establish a mapping. Omitting the pair requires a direct listener match.
+
 The TypeScript browser entrypoint exposes
 `parsePrivateLoopbackArtifactV1(...)`,
 `createPrivateLoopbackArtifactLeaseV1(...)`,
