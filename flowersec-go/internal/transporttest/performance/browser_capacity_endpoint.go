@@ -891,10 +891,12 @@ func (control *remoteBrowserCapacityControl) OpenStreams(ctx context.Context, se
 }
 
 func (control *remoteBrowserCapacityControl) Shutdown(ctx context.Context) error {
+	defer control.client.CloseIdleConnections()
 	return control.post(ctx, "/v1/shutdown", map[string]any{"schema_version": 1}, nil)
 }
 
 func (control *remoteBrowserCapacityControl) Quiesce(ctx context.Context) error {
+	defer control.client.CloseIdleConnections()
 	return control.post(ctx, "/v1/quiesce", map[string]any{"schema_version": 1}, nil)
 }
 

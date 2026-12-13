@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -18,6 +19,31 @@ import (
 	flowersession "github.com/floegence/flowersec/flowersec-go/v8/internal/sessionv3"
 	"github.com/floegence/flowersec/flowersec-go/v8/internal/transporttest"
 )
+
+func TestBrowserCapacityControlReleasesIdleConnectionsBeforeSampling(t *testing.T) {
+	closed := make(chan struct{}, 2)
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		writer.WriteHeader(http.StatusNoContent)
+	}))
+	server.Config.ConnState = func(_ net.Conn, state http.ConnState) {
+		if state == http.StateClosed {
+			closed <- struct{}{}
+		}
+	}
+	server.Start()
+	defer server.Close()
+	control := &remoteBrowserCapacityControl{url: server.URL, client: server.Client()}
+	for _, operation := range []func(context.Context) error{control.Quiesce, control.Shutdown} {
+		if err := operation(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case <-closed:
+		case <-time.After(2 * time.Second):
+			t.Fatal("browser controller kept an idle HTTP connection open")
+		}
+	}
+}
 
 func TestBrowserCapacityArtifactBrokerSpendsExactlyOnceAndAuthenticatesTermination(t *testing.T) {
 	artifact := newFakeBrowserCapacityArtifact()

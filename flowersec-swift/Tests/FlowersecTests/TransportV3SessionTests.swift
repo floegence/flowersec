@@ -372,7 +372,7 @@ final class TransportV3SessionTests: XCTestCase {
   }
 
   func testHandlerReadTimeoutReleasesOnlyTheUnfinishedStream() async throws {
-    let (clientCarrier, serverCarrier) = MemoryCarrierSession.pair()
+    let (clientCarrier, serverCarrier) = MemoryCarrierSession.pair(inboundBidirectionalStreamCapacity: 3)
     let configs = try makeConfigs(maxInboundStreams: 1)
     async let client = TransportV3Session.establish(carrier: clientCarrier, config: configs.client)
     async let server = TransportV3Session.establish(carrier: serverCarrier, config: configs.server)
