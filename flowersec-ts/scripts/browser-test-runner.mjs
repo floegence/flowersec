@@ -636,7 +636,7 @@ function createSpendLedger(plan, fetchImpl) {
 
 export async function startBrowserModuleSite(bindAddress, advertiseHost, options = {}) {
   const distRoot = path.join(packageRoot, "dist");
-  const nobleRoot = path.join(packageRoot, "node_modules", "@noble");
+  const moduleScopes = ["@noble", "@hpke"];
   const secure = options.secure === true;
   const server = secure
     ? https.createServer(await createModuleTLS(options.outputDirectory, advertiseHost), moduleRequestHandler)
@@ -649,8 +649,10 @@ export async function startBrowserModuleSite(bindAddress, advertiseHost, options
       if (url.pathname.startsWith("/dist/")) {
         return await serveFile(response, distRoot, url.pathname.slice(6), false);
       }
-      if (url.pathname.startsWith("/node_modules/@noble/")) {
-        return await serveFile(response, nobleRoot, url.pathname.slice(21), true);
+      const scope = moduleScopes.find(name => url.pathname.startsWith(`/node_modules/${name}/`));
+      if (scope) {
+        const root = path.join(packageRoot, "node_modules", scope);
+        return await serveFile(response, root, url.pathname.slice(`/node_modules/${scope}/`.length), true);
       }
       response.writeHead(404).end();
     } catch {
@@ -835,6 +837,9 @@ function browserPage() {
   return `<!doctype html>
 <html><head><meta charset="utf-8"><title>Flowersec test runner</title>
 <script type="importmap">{"imports":{
+"@hpke/core":"/node_modules/@hpke/core/esm/mod.js",
+"@hpke/common":"/node_modules/@hpke/common/esm/mod.js",
+"@hpke/dhkem-x25519":"/node_modules/@hpke/dhkem-x25519/esm/mod.js",
 "@noble/ciphers/":"/node_modules/@noble/ciphers/",
 "@noble/curves/":"/node_modules/@noble/curves/",
 "@noble/post-quantum/":"/node_modules/@noble/post-quantum/",

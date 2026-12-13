@@ -18,7 +18,8 @@ export type BrowserModuleSiteOptions = Readonly<{
 export async function startBrowserModuleSite(input?: number | BrowserModuleSiteOptions): Promise<BrowserModuleSite> {
   const options = typeof input === "number" ? { port: input } : input ?? {};
   const distRoot = path.join(packageRoot, "dist");
-  const nobleModulesRoot = path.join(packageRoot, "node_modules", "@noble");
+  const moduleScopes = ["@noble", "@hpke"];
+  const modulesRoot = path.join(packageRoot, "node_modules");
   const server = http.createServer(async (request, response) => {
     try {
       const url = new URL(request.url ?? "/", "http://127.0.0.1");
@@ -56,10 +57,12 @@ export async function startBrowserModuleSite(input?: number | BrowserModuleSiteO
         response.end(contents);
         return;
       }
-      if (url.pathname.startsWith("/node_modules/@noble/")) {
-        const relative = decodeURIComponent(url.pathname.slice("/node_modules/@noble/".length));
-        let file = path.resolve(nobleModulesRoot, relative);
-        if (!file.startsWith(nobleModulesRoot + path.sep)) {
+      const scope = moduleScopes.find(name => url.pathname.startsWith(`/node_modules/${name}/`));
+      if (scope) {
+        const root = path.join(modulesRoot, scope);
+        const relative = decodeURIComponent(url.pathname.slice(`/node_modules/${scope}/`.length));
+        let file = path.resolve(root, relative);
+        if (!file.startsWith(root + path.sep)) {
           response.writeHead(404).end();
           return;
         }
@@ -116,6 +119,9 @@ function browserPage(): string {
     <script type="importmap">
       {
         "imports": {
+          "@hpke/core": "/node_modules/@hpke/core/esm/mod.js",
+          "@hpke/common": "/node_modules/@hpke/common/esm/mod.js",
+          "@hpke/dhkem-x25519": "/node_modules/@hpke/dhkem-x25519/esm/mod.js",
           "@noble/ciphers/": "/node_modules/@noble/ciphers/",
           "@noble/curves/": "/node_modules/@noble/curves/",
           "@noble/post-quantum/": "/node_modules/@noble/post-quantum/",
