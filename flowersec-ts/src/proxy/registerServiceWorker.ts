@@ -36,7 +36,8 @@ export async function registerServiceWorkerAndEnsureControl(options: RegisterSer
   return registerWindowWorker(options, globalThis);
 }
 
-export async function registerWindowWorker(options: RegisterServiceWorkerOptions, target: Pick<Window, "navigator" | "location">): Promise<void> {
+export async function registerWindowWorker(options: RegisterServiceWorkerOptions, target: Pick<Window, "navigator" | "location">, signal?: AbortSignal): Promise<void> {
+  signal?.throwIfAborted();
   const serviceWorker = target.navigator?.serviceWorker;
   if (serviceWorker === undefined) throw new Error("service workers are unavailable");
   const scriptUrl = options.scriptUrl.trim();
@@ -52,19 +53,25 @@ export async function registerWindowWorker(options: RegisterServiceWorkerOptions
     const cleanup = () => {
       clearTimeout(timer);
       serviceWorker.removeEventListener("controllerchange", onChange);
+      signal?.removeEventListener("abort", onAbort);
     };
+    const onAbort = () => { cleanup(); reject(signal?.reason); };
     const onChange = () => {
       if (matchesServiceWorkerRegistration(registration, serviceWorker.controller, { scriptUrl, scope }, target.location.href)) {
         cleanup(); resolve(true);
       }
     };
     const timer = setTimeout(() => { cleanup(); resolve(false); }, timeoutMs);
+    signal?.addEventListener("abort", onAbort, { once: true });
     serviceWorker.addEventListener("controllerchange", onChange);
-    void serviceWorker.register(scriptUrl, { scope }).then(result => {
-      registration = result;
-      onChange();
-    }).catch(error => { cleanup(); reject(error); });
+    try {
+      void serviceWorker.register(scriptUrl, { scope }).then(result => {
+        registration = result;
+        onChange();
+      }).catch(error => { cleanup(); reject(error); });
+    } catch (error) { cleanup(); reject(error); }
   });
+  signal?.throwIfAborted();
   if (controlled) return;
 
   const key = options.repairQueryKey?.trim() || "_flowersec_sw_repair";

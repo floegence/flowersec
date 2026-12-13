@@ -3,7 +3,9 @@ package flowersec
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"sync"
+	"time"
 
 	internalprotocolv3 "github.com/floegence/flowersec/flowersec-go/v8/internal/protocolv3"
 )
@@ -178,7 +180,7 @@ func serveStreamSnapshot(ctx context.Context, current Session, snapshot *streamH
 					reportHandlerError(snapshot.onError, &SessionError{code: SessionOperationFailed})
 					return
 				}
-				if err := incoming.Stream.CloseWrite(); err != nil {
+				if err := finishHandledStream(incoming.Stream, 5*time.Second); err != nil {
 					_ = incoming.Stream.Reset()
 					_ = incoming.Stream.Close()
 					reportHandlerError(snapshot.onError, &SessionError{code: SessionOperationFailed})
@@ -189,6 +191,31 @@ func serveStreamSnapshot(ctx context.Context, current Session, snapshot *streamH
 			reportHandlerError(snapshot.onError, &SessionError{code: SessionResourceExhausted})
 		}
 	}
+}
+
+func finishHandledStream(stream ByteStream, timeout time.Duration) error {
+	if err := stream.CloseWrite(); err != nil {
+		return err
+	}
+	stopped := make(chan struct{})
+	timer := time.AfterFunc(timeout, func() {
+		defer close(stopped)
+		_ = stream.Reset()
+	})
+	defer func() {
+		if !timer.Stop() {
+			<-stopped
+		}
+	}()
+	var probe [1]byte
+	count, err := stream.Read(probe[:])
+	if err == nil && count != 0 {
+		_, err = io.CopyN(io.Discard, stream, 64<<10)
+	}
+	if err == io.EOF {
+		return nil
+	}
+	return &SessionError{code: SessionOperationFailed}
 }
 
 func rejectIncoming(incoming IncomingStream) {

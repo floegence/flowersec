@@ -88,6 +88,7 @@ public final class StreamHandlers: @unchecked Sendable {
             do {
               try await handler(incoming)
               try await incoming.stream.closeWrite()
+              try await Self.finishReading(incoming.stream)
             } catch {
               try? await incoming.stream.reset()
               frozen.onError?(.operationFailed)
@@ -109,6 +110,21 @@ public final class StreamHandlers: @unchecked Sendable {
       try result.get()
     } onCancel: {
       Task { await closer.close() }
+    }
+  }
+
+  static func finishReading(_ stream: any ByteStream, timeout: Duration = .seconds(5)) async throws {
+    try await withThrowingTaskGroup(of: Void.self) { group in
+      group.addTask {
+        try await Task.sleep(for: timeout)
+        try await stream.reset()
+      }
+      defer { group.cancelAll() }
+      var remaining = 64 * 1024
+      while let data = try await stream.read(maxBytes: remaining + 1) {
+        guard !data.isEmpty, data.count <= remaining else { throw SessionError.operationFailed }
+        remaining -= data.count
+      }
     }
   }
 }

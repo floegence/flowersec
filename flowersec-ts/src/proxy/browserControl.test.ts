@@ -1,8 +1,8 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createServiceWorkerControllerGuard } from "./controllerGuard.js";
 import { disableUpstreamServiceWorkerRegister } from "./disableUpstreamServiceWorkerRegister.js";
-import { registerServiceWorkerAndEnsureControl } from "./registerServiceWorker.js";
+import { registerServiceWorkerAndEnsureControl, registerWindowWorker } from "./registerServiceWorker.js";
 
 const savedGlobals = new Map<PropertyKey, PropertyDescriptor | undefined>();
 
@@ -17,6 +17,7 @@ afterEach(() => {
     else Object.defineProperty(globalThis, name, descriptor);
   }
   savedGlobals.clear();
+  vi.useRealTimers();
 });
 
 class TestServiceWorkerContainer extends EventTarget {
@@ -151,6 +152,37 @@ describe("proxy browser control", () => {
 
     await registerServiceWorkerAndEnsureControl({ scriptUrl: " /proxy-sw.js ", scope: " /app/ ", controllerTimeoutMs: 50 });
     expect(container.registerCalls).toEqual([{ scriptUrl: "/proxy-sw.js", scope: "/app/" }]);
+  });
+
+  it("cancels a pending registration without navigating the new route", async () => {
+    vi.useFakeTimers();
+    const container = new TestServiceWorkerContainer();
+    const { target, replacements } = testWindow(container);
+    const abort = new AbortController();
+    const options = { scriptUrl: "/sw.js", controllerTimeoutMs: 100 };
+    const remove = vi.spyOn(container, "removeEventListener");
+    const pending = registerWindowWorker(options, target, abort.signal);
+    target.location.href = "https://app.example/edited-form";
+    abort.abort();
+    await expect(pending).rejects.toBe(abort.signal.reason);
+    expect(remove).toHaveBeenCalledWith("controllerchange", expect.any(Function));
+    expect(vi.getTimerCount()).toBe(0);
+    container.dispatchEvent(new Event("controllerchange"));
+    await vi.advanceTimersByTimeAsync(200);
+    await expect(registerWindowWorker(options, target, abort.signal)).rejects.toBe(abort.signal.reason);
+    expect(container.registerCalls).toHaveLength(1);
+    expect(replacements).toEqual([]);
+  });
+
+  it("checks cancellation between the timeout and repair navigation", async () => {
+    vi.useFakeTimers();
+    const { target, replacements } = testWindow(new TestServiceWorkerContainer());
+    const abort = new AbortController();
+    const pending = registerWindowWorker({ scriptUrl: "/sw.js", controllerTimeoutMs: 10 }, target, abort.signal);
+    vi.advanceTimersByTime(10);
+    abort.abort();
+    await expect(pending).rejects.toBe(abort.signal.reason);
+    expect(replacements).toEqual([]);
   });
 
   it("bounds registration and activation before a worker is ready", async () => {

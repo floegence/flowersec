@@ -13,6 +13,22 @@ import (
 	rpcv1 "github.com/floegence/flowersec/flowersec-go/v8/internal/rpcwire"
 )
 
+func TestDecodeEnvelopePreservesNestedPayloadAndRepeatedFields(t *testing.T) {
+	data := []byte(`{"type_id":1,"request_id":0,"response_to":2,"payload":{"time":"12:30","value":[1,2]},"error":{"code":9,"message":"a:b"}}`)
+	env, err := decodeEnvelope(data)
+	clear(data)
+	if err != nil || string(env.Payload) != `{"time":"12:30","value":[1,2]}` || env.Error == nil || env.Error.Message == nil || *env.Error.Message != "a:b" {
+		t.Fatalf("decoded envelope = %+v, err = %v", env, err)
+	}
+	if _, err := decodeEnvelope([]byte(`{"type_id":"bad","type_id":1,"request_id":0,"response_to":2,"payload":null}`)); err == nil {
+		t.Fatal("invalid earlier ID was ignored")
+	}
+	env, err = decodeEnvelope([]byte(`{"type_id":1,"request_id":0,"response_to":2,"payload":1,"payload":2,"error":{"code":1,"message":"first"},"error":{"code":2}}`))
+	if err != nil || string(env.Payload) != "2" || env.Error == nil || env.Error.Code != 2 || env.Error.Message == nil || *env.Error.Message != "first" {
+		t.Fatalf("repeated fields = %+v, err = %v", env, err)
+	}
+}
+
 func TestDecodeEnvelopeRPCErrorInvariant(t *testing.T) {
 	makeEnvelope := func(t *testing.T, rpcError any) []byte {
 		t.Helper()

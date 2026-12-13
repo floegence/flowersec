@@ -14,6 +14,91 @@ import (
 	rpcv1 "github.com/floegence/flowersec/flowersec-go/v8/internal/rpcwire"
 )
 
+func TestInboundByteBudgetTracksOutstandingPayloads(t *testing.T) {
+	var budget inboundBytes
+	const frame, payload = 64 << 20, 8 << 20
+	for range 16 {
+		if !budget.reserve(payload, frame, 128) {
+			t.Fatal("rejected payload within budget")
+		}
+	}
+	if budget.reserve(1, frame, 128) {
+		t.Fatal("accepted more than 128 MiB")
+	}
+	budget.release(payload)
+	if !budget.reserve(payload, frame, 128) {
+		t.Fatal("released capacity was not reusable")
+	}
+	budget.release(16 * payload)
+	if !budget.reserve(frame, frame, 1) || budget.reserve(1, frame, 1) {
+		t.Fatal("one configured frame must fit independently of queue size")
+	}
+}
+
+func TestServerBudgetsInFlightRequestsAndNotificationsSeparately(t *testing.T) {
+	serverPipe, peer := net.Pipe()
+	defer serverPipe.Close()
+	defer peer.Close()
+	if err := peer.SetDeadline(time.Now().Add(10 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	started := make(chan struct{}, 2)
+	release := make(chan struct{})
+	defer close(release)
+	router := NewRouter()
+	router.Register(1, func(ctx context.Context, _ json.RawMessage) (json.RawMessage, *rpcv1.RpcError) {
+		started <- struct{}{}
+		select {
+		case <-release:
+		case <-ctx.Done():
+		}
+		return nil, nil
+	})
+	server, err := NewServerWithOptions(serverPipe, router, ServerOptions{
+		MaxConcurrentRequests: 2, MaxQueuedRequests: 2, MaxQueuedNotifications: 2,
+		FrameLimits: FrameLimits{ReadBytes: 2 << 20},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	finished := make(chan error, 1)
+	go func() { finished <- server.Serve(t.Context()) }()
+	payload := strings.Repeat("x", 1<<20)
+	send := func(requestID int) {
+		t.Helper()
+		frame := `{"type_id":1,"request_id":` + strconv.Itoa(requestID) + `,"response_to":0,"payload":"` + payload + `"}`
+		if err := jsonframe.WriteEncoded(peer, []byte(frame)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, id := range []int{1, 0} {
+		send(id)
+		select {
+		case <-started:
+		case <-time.After(5 * time.Second):
+			t.Fatal("request and notification must have independent budgets")
+		}
+	}
+	send(2)
+	reply, err := jsonframe.ReadJSONFrame(peer, 1024)
+	if err != nil {
+		t.Fatal(err)
+	}
+	env, err := decodeEnvelope(reply)
+	if err != nil || env.ResponseTo != 2 || env.Error == nil || env.Error.Code != 429 {
+		t.Fatalf("expected overload response, got %s: %v", reply, err)
+	}
+	send(0)
+	select {
+	case err := <-finished:
+		if err == nil || !strings.Contains(err.Error(), "notification queue exhausted") {
+			t.Fatalf("notification overflow = %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("notification overflow did not close the stream")
+	}
+}
+
 func TestNewServerWithOptionsRejectsInvalidLimits(t *testing.T) {
 	a, b := net.Pipe()
 	defer a.Close()

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"runtime"
@@ -16,6 +17,73 @@ import (
 
 	internalrpc "github.com/floegence/flowersec/flowersec-go/v8/internal/rpc"
 )
+
+func TestStreamHandlersReuseInboundCapacityAfterMetadataOnlyRequests(t *testing.T) {
+	serverTLS, roots := controllerNetworkTLS(t)
+	source := &webSocketHandlerRestartSource{serverTLS: serverTLS}
+	defer source.stopAll()
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	lease, sourceErr := source.Acquire(ctx)
+	if sourceErr != nil {
+		t.Fatal(sourceErr)
+	}
+	client, err := Connect(ctx, lease, ConnectorOptions{Origin: "https://client.example", TrustRoots: roots})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	server := source.takeGeneration(t, 0).waitSession(t)
+	handlers, err := NewStreamHandlers(StreamHandlerOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := handlers.HandleStream("files/read", func(_ context.Context, incoming IncomingStream) error {
+		_, err := incoming.Stream.Write([]byte("ok"))
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_ = handlers.Serve(ctx, client)
+	}()
+	defer func() { cancel(); <-done }()
+	for attempt := range 24 {
+		stream, err := server.OpenStream(ctx, "files/read", EmptyStreamMetadata())
+		if err != nil {
+			t.Fatalf("request %d: %v", attempt+1, err)
+		}
+		if err := stream.CloseWrite(); err != nil {
+			t.Fatal(err)
+		}
+		body, err := io.ReadAll(stream)
+		if err != nil || string(body) != "ok" {
+			t.Fatalf("request %d: body=%q err=%v", attempt+1, body, err)
+		}
+		if err := stream.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := server.ProbeLiveness(ctx); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestHandledStreamReadCompletionIsBounded(t *testing.T) {
+	for _, size := range []int{0, 1, 64 << 10, 64<<10 + 1} {
+		stream := &serverTestStream{Reader: bytes.NewReader(make([]byte, size))}
+		err := finishHandledStream(stream, time.Second)
+		if (err != nil) != (size > 64<<10) {
+			t.Fatalf("size=%d err=%v", size, err)
+		}
+	}
+	stream := newBlockingServerStream()
+	if err := finishHandledStream(stream, 10*time.Millisecond); err == nil {
+		t.Fatal("peer without FIN was accepted as clean")
+	}
+}
 
 func TestSessionHandlersDispatchAcceptedStreamMetadata(t *testing.T) {
 	stream := &serverTestStream{Reader: bytes.NewReader([]byte("request"))}

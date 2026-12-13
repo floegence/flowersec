@@ -738,6 +738,7 @@ impl ControllerInner {
         if !self.update(|state| {
             if clear_current {
                 state.current = None;
+                state.generation = None;
             }
             state.status.state = ConnectionState::Waiting;
             state.status.attempt = attempt;
@@ -753,6 +754,7 @@ impl ControllerInner {
         self.update(|state| {
             if clear_current {
                 state.current = None;
+                state.generation = None;
             }
             state.status.state = ConnectionState::Failed;
             state.status.attempt = attempt;
@@ -1284,19 +1286,18 @@ async fn run_controller(inner: Arc<ControllerInner>) {
                 continue;
             }
         };
-        let _ = session.close().await;
-        if inner.options.rotation.is_some() {
-            lock(&inner.state).generation.take();
-            if let Some(retired) = inner.retiring.lock().await.take() {
-                let _ = retired.await;
-            }
-        }
         let failure = ConnectionFailure::Session {
             error: termination.error,
             disposition: session_disposition(termination.error),
         };
         attempt = 0;
-        if !schedule_retry(&inner, attempt, 0, retry_index, failure).await {
+        let retry = plan_retry(&inner, attempt, 0, retry_index, failure);
+        let _ = session.close().await;
+        if let Some(retired) = inner.retiring.lock().await.take() {
+            let _ = retired.await;
+        }
+        let Some(retry) = retry else { return };
+        if !retry.await {
             return;
         }
         retry_index = 1;
@@ -1527,11 +1528,30 @@ async fn schedule_retry(
     retry_index: u64,
     failure: ConnectionFailure,
 ) -> bool {
+    match plan_retry(
+        inner,
+        status_attempt,
+        attempts_in_cycle,
+        retry_index,
+        failure,
+    ) {
+        Some(retry) => retry.await,
+        None => false,
+    }
+}
+
+fn plan_retry(
+    inner: &ControllerInner,
+    status_attempt: u64,
+    attempts_in_cycle: u64,
+    retry_index: u64,
+    failure: ConnectionFailure,
+) -> Option<impl Future<Output = bool> + '_> {
     let disposition = failure.disposition();
     let clear_current = matches!(failure, ConnectionFailure::Session { .. });
     if disposition == RetryDisposition::Terminal {
         inner.set_failed(status_attempt, failure, clear_current);
-        return false;
+        return None;
     }
     if inner
         .options
@@ -1539,7 +1559,7 @@ async fn schedule_retry(
         .is_some_and(|maximum| attempts_in_cycle >= maximum.get())
     {
         inner.set_failed(status_attempt, terminal_failure(failure), clear_current);
-        return false;
+        return None;
     }
     let backoff_delay = retry_delay(retry_index);
     let backoff_deadline = add_safe_counter(
@@ -1556,16 +1576,19 @@ async fn schedule_retry(
         RetryDisposition::Terminal | RetryDisposition::Retryable => None,
     };
     let next_retry_at = not_before.map_or(backoff_at, |deadline| deadline.max(backoff_at));
-    let Some(revision) = inner.set_waiting(
+    let revision = inner.set_waiting(
         status_attempt,
         next_retry_at,
         not_before,
         failure,
         clear_current,
-    ) else {
-        return false;
-    };
-    wait_for_retry(inner, backoff_deadline, not_before, revision).await
+    )?;
+    Some(wait_for_retry(
+        inner,
+        backoff_deadline,
+        not_before,
+        revision,
+    ))
 }
 
 fn terminal_failure(failure: ConnectionFailure) -> ConnectionFailure {
@@ -3112,6 +3135,50 @@ mod tests {
         assert_eq!(retire_calls.load(Ordering::SeqCst), 1);
         assert_eq!(second_spent.load(Ordering::SeqCst), 1);
         assert!(first_copy.claim().is_err(), "retired lease became reusable");
+        controller.close().await;
+    }
+
+    #[tokio::test]
+    async fn terminated_generation_is_unavailable_while_previous_operations_drain() {
+        let source = Arc::new(QueueSource::new([Ok(test_lease(
+            pin_only_artifact([0x11; 32]),
+            Arc::new(AtomicU64::new(0)),
+            Arc::new(AtomicU64::new(0)),
+        ))]));
+        let controller = ConnectionController::new_with_connector(
+            source,
+            test_options(None)
+                .with_direct_rotation(NonZeroU64::new(1).unwrap(), Duration::from_secs(30))
+                .unwrap(),
+            Arc::new(|lease, _options, _cancellation| {
+                Box::pin(async move {
+                    spend_lease(lease).await?;
+                    Ok(Arc::new(TerminatingSession) as Arc<dyn Session>)
+                })
+            }),
+        );
+        let previous = Arc::new(RotationGeneration {
+            session: Arc::new(TestSession),
+            operations: Mutex::new((1, false)),
+            empty: CancellationToken::new(),
+        });
+        let operation = OperationGuard(previous.clone());
+        lock(&controller.inner.state).generation = Some(previous.clone());
+        controller.start();
+        wait_for_state(&controller, ConnectionState::Waiting).await;
+        assert_eq!(*lock(&previous.operations), (1, true));
+        assert!(controller.snapshot().current_session.is_none());
+        assert!(controller.current_session().is_none());
+        assert_eq!(
+            controller.with_session(|_| async { Ok(()) }).await,
+            Err(SessionError::Closed)
+        );
+        assert!(
+            tokio::time::timeout(Duration::from_millis(20), controller.wait_for_session())
+                .await
+                .is_err()
+        );
+        drop(operation);
         controller.close().await;
     }
 

@@ -10,6 +10,7 @@ import (
 	"math"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -70,6 +71,26 @@ type receivedEnvelope struct {
 	rpcv1.RpcEnvelope
 	received time.Time
 }
+
+type inboundBytes struct{ used atomic.Int64 }
+
+func (budget *inboundBytes) reserve(size, frameLimit, queueSize int) bool {
+	limit := int64(math.MaxInt64)
+	if int64(queueSize) <= math.MaxInt64/defaults.RPCMaxJSONFrameBytes {
+		limit = max(int64(frameLimit), int64(queueSize)*defaults.RPCMaxJSONFrameBytes)
+	}
+	for {
+		used := budget.used.Load()
+		if int64(size) > limit-used {
+			return false
+		}
+		if budget.used.CompareAndSwap(used, used+int64(size)) {
+			return true
+		}
+	}
+}
+
+func (budget *inboundBytes) release(size int) { budget.used.Add(-int64(size)) }
 
 type InboundHandler func(ctx context.Context, typeID uint32, notification bool, received time.Time, payload json.RawMessage) (json.RawMessage, *rpcv1.RpcError)
 
@@ -292,11 +313,15 @@ func (s *Server) Serve(ctx context.Context) error {
 		_ = s.r.Close()
 	})
 	workerCtx, cancelWorkers := context.WithCancel(ctx)
+	var requestBytes, notificationBytes inboundBytes
 	requestScheduler := newRequestScheduler(
 		workerCtx,
 		s.options.MaxConcurrentRequests,
 		s.options.MaxQueuedRequests,
-		s.handleRequest,
+		func(ctx context.Context, env receivedEnvelope) {
+			defer requestBytes.release(len(env.Payload))
+			s.handleRequest(ctx, env)
+		},
 	)
 	var notifications chan *receivedEnvelope
 	defer func() {
@@ -351,28 +376,35 @@ func (s *Server) Serve(ctx context.Context) error {
 			// Notification: response_to=0 and request_id=0.
 			if notifications == nil {
 				notifications = make(chan *receivedEnvelope, s.options.MaxQueuedNotifications)
-				workers.Go(func() { s.serveNotifications(workerCtx, notifications) })
+				workers.Go(func() { s.serveNotifications(workerCtx, notifications, &notificationBytes) })
 			}
-			notification := env
-			select {
-			case notifications <- &notification:
-			default:
-				_ = s.r.Close()
-				return errors.New("rpc notification queue exhausted")
+			if notificationBytes.reserve(len(env.Payload), maxLen, s.options.MaxQueuedNotifications) {
+				notification := env
+				select {
+				case notifications <- &notification:
+					continue
+				default:
+					notificationBytes.release(len(env.Payload))
+				}
 			}
-			continue
+			_ = s.r.Close()
+			return errors.New("rpc notification queue exhausted")
 		}
-		if !requestScheduler.Submit(env) {
-			s.writeResponse(rpcv1.RpcEnvelope{
-				TypeId:     env.TypeId,
-				ResponseTo: env.RequestId,
-				Error:      &rpcv1.RpcError{Code: 429, Message: strPtr("server overloaded")},
-			})
+		if requestBytes.reserve(len(env.Payload), maxLen, s.options.MaxQueuedRequests) {
+			if requestScheduler.Submit(env) {
+				continue
+			}
+			requestBytes.release(len(env.Payload))
 		}
+		s.writeResponse(rpcv1.RpcEnvelope{
+			TypeId:     env.TypeId,
+			ResponseTo: env.RequestId,
+			Error:      &rpcv1.RpcError{Code: 429, Message: strPtr("server overloaded")},
+		})
 	}
 }
 
-func (s *Server) serveNotifications(ctx context.Context, notifications <-chan *receivedEnvelope) {
+func (s *Server) serveNotifications(ctx context.Context, notifications <-chan *receivedEnvelope, budget *inboundBytes) {
 	for {
 		select {
 		case <-ctx.Done():
@@ -384,6 +416,7 @@ func (s *Server) serveNotifications(ctx context.Context, notifications <-chan *r
 			finished := make(chan struct{})
 			go func() {
 				defer close(finished)
+				defer budget.release(len(env.Payload))
 				s.router.dispatchNotification(ctx, *env)
 			}()
 			select {
@@ -485,7 +518,7 @@ func NewClientWithLimits(rwc io.ReadWriteCloser, limits FrameLimits) (*Client, e
 // owner has stopped admitting calls and shut down the stream.
 func (c *Client) Wait() { c.workers.Wait() }
 
-func (c *Client) notificationLoop(notifications <-chan rpcv1.RpcEnvelope) {
+func (c *Client) notificationLoop(notifications <-chan rpcv1.RpcEnvelope, budget *inboundBytes) {
 	for {
 		select {
 		case <-c.notifyCtx.Done():
@@ -497,9 +530,23 @@ func (c *Client) notificationLoop(notifications <-chan rpcv1.RpcEnvelope) {
 				handlers = append(handlers, h)
 			}
 			c.mu.Unlock()
-			for _, h := range handlers {
-				payload := append(json.RawMessage(nil), env.Payload...)
+			if len(handlers) == 0 {
+				budget.release(len(env.Payload))
+				continue
+			}
+			var remaining atomic.Int64
+			remaining.Store(int64(len(handlers)))
+			for index, h := range handlers {
+				payload := env.Payload
+				if index != len(handlers)-1 {
+					payload = append(json.RawMessage(nil), payload...)
+				}
 				c.workers.Go(func() {
+					defer func() {
+						if remaining.Add(-1) == 0 {
+							budget.release(len(payload))
+						}
+					}()
 					// User callbacks must not be able to crash the transport.
 					defer func() { _ = recover() }()
 					h.fn(payload)
@@ -680,6 +727,7 @@ func (c *Client) release(id uint64) {
 
 func (c *Client) readLoop() {
 	invalidJSONFrames := 0
+	var notificationBytes inboundBytes
 	var notifications chan rpcv1.RpcEnvelope
 	for {
 		c.mu.Lock()
@@ -715,16 +763,19 @@ func (c *Client) readLoop() {
 				// or deadlock by calling Client.Call synchronously.
 				if notifications == nil {
 					notifications = make(chan rpcv1.RpcEnvelope, defaultMaxQueuedNotifications)
-					c.workers.Go(func() { c.notificationLoop(notifications) })
+					c.workers.Go(func() { c.notificationLoop(notifications, &notificationBytes) })
 				}
-				select {
-				case notifications <- env:
-				default:
-					_ = c.r.Close()
-					c.closeAll(errors.New("rpc notification queue exhausted"))
-					return
+				if notificationBytes.reserve(len(env.Payload), maxLen, defaultMaxQueuedNotifications) {
+					select {
+					case notifications <- env:
+						continue
+					default:
+						notificationBytes.release(len(env.Payload))
+					}
 				}
-				continue
+				_ = c.r.Close()
+				c.closeAll(errors.New("rpc notification queue exhausted"))
+				return
 			}
 			_ = c.r.Close()
 			c.closeAll(errors.New("rpc invalid request on client stream"))
@@ -791,6 +842,7 @@ func decodeEnvelope(data []byte) (rpcv1.RpcEnvelope, error) {
 	}
 	rawError := bytes.TrimSpace(fields["error"])
 	hasError := len(rawError) > 0 && !bytes.Equal(rawError, []byte("null"))
+	envelope := rpcv1.RpcEnvelope{Payload: fields["payload"]}
 	if hasError {
 		if responseTo == 0 {
 			return rpcv1.RpcEnvelope{}, fmt.Errorf("%w: error is only valid on a response", errInvalidRPCApplicationError)
@@ -801,15 +853,23 @@ func decodeEnvelope(data []byte) (rpcv1.RpcEnvelope, error) {
 		if err := decoder.Decode(&rpcError); err != nil || !validWireRPCError(&rpcError) {
 			return rpcv1.RpcEnvelope{}, fmt.Errorf("%w: invalid error payload", errInvalidRPCApplicationError)
 		}
+		envelope.Error = &rpcError
 	}
-	envelope := rpcv1.RpcEnvelope{Payload: fields["payload"]}
-	if err := json.Unmarshal(data, &envelope); err != nil {
-		return rpcv1.RpcEnvelope{}, err
+	if hasRepeatedEnvelopeFields(data, fields) {
+		envelope.Error = nil
+		if err := json.Unmarshal(data, &envelope); err != nil {
+			return rpcv1.RpcEnvelope{}, err
+		}
 	}
 	envelope.TypeId = typeID
 	envelope.RequestId = requestID
 	envelope.ResponseTo = responseTo
 	return envelope, nil
+}
+
+func hasRepeatedEnvelopeFields(data []byte, fields map[string]json.RawMessage) bool {
+	separator := []byte{':'}
+	return bytes.Count(data, separator) != len(fields)+bytes.Count(fields["payload"], separator)+bytes.Count(fields["error"], separator)
 }
 
 func parseNonzeroUint32(name string, raw json.RawMessage) (uint32, error) {

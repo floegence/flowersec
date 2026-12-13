@@ -601,6 +601,10 @@ Store the opaque artifact's lookup key alongside its admission record at import 
 
 Canceling a pending Swift public byte-stream read ends that stream and reports `SessionError.canceled`. A read canceled before it starts leaves the stream available. Other streams in the session remain usable.
 
+Go and Swift stream handlers own the stream until they return. On success, the dispatcher closes the write direction and waits up to five seconds for peer EOF, discarding at most 64 KiB of unread input. A missing FIN, excess input or read failure resets only that stream. Consume any larger request body in the handler. Directly managed streams retain independent read and write lifetimes.
+
+Go RPC accounts for pending and executing request and notification payloads separately. Each budget is the larger of one configured receive frame and 1 MiB times the corresponding queue capacity (128 by default). Requests beyond the budget receive the existing overload response; notification overflow closes the RPC stream.
+
 Rust queues up to 128 RPC notifications. Pending and executing notifications share an encoded-byte budget of the larger of 128 MiB and one configured maximum frame. Exceeding the byte budget has the same outcome as overflowing the notification queue.
 
 Go and Rust WebSocket proxies bound the wait for an upstream close acknowledgement to one second. Node HTTP proxies accept at most one forwarded `Origin` header and check it against the supplied external origin.

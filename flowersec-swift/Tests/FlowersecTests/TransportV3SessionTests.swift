@@ -340,6 +340,59 @@ final class TransportV3SessionTests: XCTestCase {
     try await serverSession.close()
   }
 
+  func testMetadataOnlyHandlersReturnInboundCapacity() async throws {
+    let (clientCarrier, serverCarrier) = MemoryCarrierSession.pair(inboundBidirectionalStreamCapacity: 3)
+    let configs = try makeConfigs(maxInboundStreams: 1)
+    async let client = TransportV3Session.establish(carrier: clientCarrier, config: configs.client)
+    async let server = TransportV3Session.establish(carrier: serverCarrier, config: configs.server)
+    let (clientSession, serverSession) = try await (client, server)
+    let handlers = try StreamHandlers()
+    try handlers.handleStream(kind: "files/read") { incoming in
+      _ = try await incoming.stream.write(Data([42]))
+    }
+    let serving = Task { try await handlers.serve(session: OpaqueSessionV3(serverSession)) }
+    defer { serving.cancel() }
+    for _ in 0..<12 {
+      let stream = try await clientSession.openStream(kind: "files/read")
+      try await stream.closeWrite()
+      let response = try await stream.read(maxBytes: 1)
+      XCTAssertEqual(response, Data([42]))
+      let end = try await stream.read(maxBytes: 1)
+      XCTAssertNil(end)
+      let deadline = ContinuousClock.now + .seconds(1)
+      while await serverSession.activity().activeStreams != 0, ContinuousClock.now < deadline {
+        try await Task.sleep(for: .milliseconds(1))
+      }
+      await assertStreamCounts(serverSession, 0, 0)
+    }
+    _ = try await clientSession.probeLiveness()
+    try await clientSession.close()
+    serving.cancel()
+    _ = await serving.result
+  }
+
+  func testHandlerReadTimeoutReleasesOnlyTheUnfinishedStream() async throws {
+    let (clientCarrier, serverCarrier) = MemoryCarrierSession.pair()
+    let configs = try makeConfigs(maxInboundStreams: 1)
+    async let client = TransportV3Session.establish(carrier: clientCarrier, config: configs.client)
+    async let server = TransportV3Session.establish(carrier: serverCarrier, config: configs.server)
+    let (clientSession, serverSession) = try await (client, server)
+    let unfinished = try await clientSession.openStream(kind: "idle")
+    let incoming = try await OpaqueSessionV3(serverSession).acceptStream()
+    try await incoming.stream.closeWrite()
+    do {
+      try await StreamHandlers.finishReading(incoming.stream, timeout: .milliseconds(20))
+      XCTFail("missing FIN completed normally")
+    } catch {
+      XCTAssertEqual(error as? SessionError, .streamReset)
+    }
+    await assertStreamCounts(serverSession, 0, 0)
+    _ = try await clientSession.probeLiveness()
+    _ = await unfinished.terminalError()
+    try await clientSession.close()
+    try await serverSession.close()
+  }
+
   func testNOnePhysicalCapacityEstablishesAndCarriesOneApplicationStream() async throws {
     let (clientCarrier, serverCarrier) = MemoryCarrierSession.pair(
       inboundBidirectionalStreamCapacity: 3

@@ -7,7 +7,7 @@ import type { Session } from "../public/contract.js";
 
 import { createScopedProxyRuntime } from "./runtime.js";
 import { assertProxyRuntimeScope, PROXY_RUNTIME_SCOPE } from "./scope.js";
-import { registerServiceWorkerAndEnsureControl } from "./registerServiceWorker.js";
+import { registerWindowWorker } from "./registerServiceWorker.js";
 import type { ProxyRuntime, ProxyRuntimeOptions } from "./types.js";
 import {
   registerProxyControllerWindow,
@@ -65,7 +65,7 @@ export async function connectRotatingProxyBrowser(
     if (worker && authority && (authority.mode !== "service_worker" || worker.scriptUrl !== authority.serviceWorker.scriptUrl || worker.scope !== authority.serviceWorker.scope)) {
       throw new TypeError("service worker does not match the proxy scope");
     }
-    if (worker) await registerServiceWorkerAndEnsureControl(worker);
+    if (worker) await registerWindowWorker(worker, globalThis, options.signal);
     options.signal?.throwIfAborted();
     runtime = createScopedProxyRuntime({ ...options.runtime, session }, authority, rotation);
     return Object.freeze({ runtime, dispose });
@@ -81,7 +81,7 @@ export async function connectProxyBrowser(
       options.serviceWorker.scriptUrl !== authority.serviceWorker.scriptUrl || options.serviceWorker.scope !== authority.serviceWorker.scope)) {
     throw new TypeError("service worker does not match the proxy scope");
   }
-  if (options.serviceWorker !== undefined) await registerServiceWorkerAndEnsureControl(options.serviceWorker);
+  if (options.serviceWorker !== undefined) await registerWindowWorker(options.serviceWorker, globalThis, options.connect?.signal);
   const session = await connectV3(lease, options.connect);
   let runtime: ProxyRuntime | undefined;
   try {
