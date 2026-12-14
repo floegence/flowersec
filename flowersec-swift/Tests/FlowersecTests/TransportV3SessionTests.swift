@@ -705,6 +705,61 @@ final class TransportV3SessionTests: XCTestCase {
     try await serverSession.close()
   }
 
+  func testNotificationCanCloseItsControllerWhileExternalCloseJoinsCleanup() async throws {
+    struct Source: ArtifactSource {
+      func acquireArtifact() throws -> ArtifactLease {
+        ArtifactLease(artifact: try parseArtifact(TransportV3Tests.validArtifact()), commitSpend: {})
+      }
+    }
+
+    let (clientCarrier, serverCarrier) = MemoryCarrierSession.pair()
+    let configs = try makeConfigs()
+    let released = CompletionProbe()
+    let controller = try ConnectionController(
+      source: Source(), maximumAttempts: 1, options: ConnectorOptions(origin: "https://app.example"),
+      connectOneShot: { lease, _ in
+        try await lease.claim().commitSpend()
+        let session = try await TransportV3Session.establish(
+          carrier: clientCarrier, config: configs.client,
+          connectionLease: ConnectionLease { await released.finish() })
+        return OpaqueSessionV3(session)
+      })
+    async let peer = TransportV3Session.establish(carrier: serverCarrier, config: configs.server)
+    await controller.start()
+    let client = try await controller.waitForSession()
+    let server = try await peer
+    let notificationSent = FirstReadGate(), allowExit = FirstReadGate()
+    let closeReturned = CompletionProbe()
+    let subscription = try await client.rpc.subscribeNotification(1001, as: String.self) { result in
+      XCTAssertEqual(try result.get(), "logout")
+      await notificationSent.block()
+      await controller.close()
+      await controller.close()
+      await closeReturned.finish()
+      await allowExit.block()
+    }
+    try await server.rpc.notify(1001, "logout")
+    await notificationSent.release()
+    let closing = await waitUntil { await controller.state == .closed }
+    XCTAssertTrue(closing)
+    let external = CompletionProbe()
+    Task {
+      await controller.close()
+      let leaseReleased = await released.completed
+      XCTAssertTrue(leaseReleased)
+      await external.finish()
+    }
+    let returned = await waitUntil { await closeReturned.completed }
+    XCTAssertTrue(returned, "the notification must not join its own cleanup")
+    let joinedEarly = await external.completed
+    XCTAssertFalse(joinedEarly)
+    await allowExit.release()
+    let finished = await waitUntil { await external.completed }
+    XCTAssertTrue(finished, "an external close must join the shared cleanup")
+    await subscription.cancel()
+    try await server.close()
+  }
+
   func testPublicNotificationSubscriptionIsTypedDeterministicAndIsolated() async throws {
     let vectors = try JSONDecoder().decode(
       RPCNotificationVectors.self,

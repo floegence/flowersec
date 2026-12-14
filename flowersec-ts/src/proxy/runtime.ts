@@ -398,10 +398,13 @@ export function createScopedProxyRuntime(options: ProxyRuntimeOptions, authority
       arm(remaining);
       release = await admission.acquire(body.length, controller.signal, eventRequested);
       controller.signal.throwIfAborted();
-      stream = await streamOwner.openStream(PROXY_HTTP_STREAM_KIND, {
+      const openOptions = {
         signal: controller.signal,
         metadata: createStreamMetadata({ protocol: "flowersec.proxy.http", version: 2 }),
-      });
+      };
+      stream = rotation
+        ? await rotation.openStream(PROXY_HTTP_STREAM_KIND, openOptions, () => controller.abort(new SessionError("closed")))
+        : await options.session.openStream(PROXY_HTTP_STREAM_KIND, openOptions);
       controller.signal.throwIfAborted();
       const reader = new ProxyByteReader(stream, { signal: controller.signal });
       const requestID = request.id.trim() === "" ? randomID() : request.id;

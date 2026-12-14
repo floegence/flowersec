@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { u32be } from "../utils/bin.js";
-import type { ByteStream, Session, StreamOpenOptions } from "../public/contract.js";
-import { createProxyRuntime } from "./runtime.js";
+import { SessionError, type ByteStream, type Session, type SessionTermination, type StreamOpenOptions } from "../public/contract.js";
+import { createProxyRuntime, createScopedProxyRuntime } from "./runtime.js";
 import { DirectProxyRotation } from "./sessionRotation.js";
 import { connectProxyBrowser } from "./integration.js";
 import * as browserConnector from "../browser/connectSessionV3.js";
@@ -50,7 +50,8 @@ class FakeStream implements ByteStream {
 
 class FakeSession implements Session {
   readonly rpc = {} as Session["rpc"];
-  readonly termination = new Promise<never>(() => undefined);
+  private terminate!: (end: SessionTermination) => void;
+  private readonly termination = new Promise<SessionTermination>(resolve => { this.terminate = resolve; });
   readonly opens: Array<Readonly<{ kind: string; options: StreamOpenOptions | undefined }>> = [];
   constructor(private readonly streams: FakeStream[]) {}
   async openStream(kind: string, options?: StreamOpenOptions): Promise<ByteStream> {
@@ -62,8 +63,8 @@ class FakeSession implements Session {
   async acceptStream(): Promise<never> { throw new Error("unused"); }
   async rekey(): Promise<void> {}
   async probeLiveness(): Promise<number> { return 0; }
-  async waitTermination(): Promise<never> { return await this.termination; }
-  async close(): Promise<void> {}
+  async waitTermination(): Promise<SessionTermination> { return await this.termination; }
+  async close(): Promise<void> { this.terminate({ error: new SessionError("closed") }); }
 }
 
 async function collectPort(port: MessagePort, terminal: string): Promise<Record<string, unknown>[]> {
@@ -704,13 +705,39 @@ it("supports HTTP direct pages where secure-context randomUUID is unavailable", 
 
 
 describe("session-bound HTTP lifetime", () => {
+  it.each(["drain timeout", "disconnect"])("releases a paused response on old session %s", async reason => {
+    vi.useFakeTimers();
+    const rotation = new DirectProxyRotation(4096, 100, 50, () => ({
+      watch: () => new Promise<void>(() => undefined), available: () => true,
+    }));
+    const stream = new FetchResponseStream("text/event-stream", [Uint8Array.of(1)]);
+    const old = new FakeSession([stream]);
+    const next = new FakeSession([new FetchResponseStream("text/event-stream", [Uint8Array.of(2)])]);
+    void rotation.publish(old);
+    const runtime = createScopedProxyRuntime({ session: old, maxConcurrentHttpStreams: 1 }, undefined, rotation);
+    const init = { sessionBound: true, headers: { Accept: "text/event-stream" } };
+    try {
+      const response = await runtime.fetch("/events", init);
+      const reader = response.body!.getReader();
+      const closed = reader.closed.catch(error => error);
+      void rotation.publish(next);
+      expect(await reader.read()).toMatchObject({ value: Uint8Array.of(1), done: false });
+      expect(stream.resetCalled).toBe(false);
+      if (reason === "disconnect") await old.close();
+      await vi.advanceTimersByTimeAsync(reason === "disconnect" ? 0 : 50);
+      expect(stream.resetCalled).toBe(true);
+      expect(await closed).toMatchObject({ code: "closed" });
+      const replacement = await runtime.fetch("/events", init);
+      expect(new Uint8Array(await replacement.arrayBuffer())).toEqual(Uint8Array.of(2));
+      expect(next.opens).toHaveLength(1);
+    } finally { runtime.dispose(); await rotation.stop(); vi.useRealTimers(); }
+  });
+
   it("survives slow establishment, delivery and consumer backpressure until session termination", async () => {
     vi.useFakeTimers();
     let open!: () => void;
-    let terminate!: () => void;
     const stream = new FetchResponseStream("text/event-stream", [Uint8Array.of(1)]);
     const session = new FakeSession([stream]);
-    Object.defineProperty(session, "termination", { value: new Promise<void>(resolve => { terminate = resolve; }) });
     const original = session.openStream.bind(session);
     session.openStream = async (kind, options) => { await new Promise<void>(resolve => { open = resolve; }); return original(kind, options); };
     const runtime = createProxyRuntime({ session, timeoutMs: 10, eventStreamIdleTimeoutMs: 20 });
@@ -724,7 +751,7 @@ describe("session-bound HTTP lifetime", () => {
       const reader = response.body!.getReader();
       expect(await reader.read()).toMatchObject({ value: Uint8Array.of(1), done: false });
       const closed = expect(reader.closed).rejects.toMatchObject({ code: "closed" });
-      terminate(); await closed;
+      await session.close(); await closed;
       expect(stream.resetCalled).toBe(true);
     } finally { runtime.dispose(); vi.useRealTimers(); }
   });

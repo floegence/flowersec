@@ -1,4 +1,4 @@
-import { SessionError, type ByteStream, type Session } from "../public/contract.js";
+import { SessionError, type ByteStream, type Session, type StreamOpenOptions } from "../public/contract.js";
 import type { ArtifactV3 } from "../v3/artifact.js";
 import { canonicalizeJCSV3, type JCSValue } from "../v3/jcs.js";
 import { streamBudgetOwner } from "../v3/publicSession.js";
@@ -6,7 +6,7 @@ import type { RotationDriver } from "../v3/connectionController.js";
 import { assertProxyRuntimeScope, PROXY_RUNTIME_SCOPE } from "./scope.js";
 import type { ProxyRuntimeScope } from "./types.js";
 
-type Generation = { session: Session; references: number; finish?: () => void };
+type Generation = { session: Session; ended: AbortSignal; references: number; finish?: () => void };
 
 export class DirectProxyRotation implements RotationDriver<Session> {
   readonly lifetime = new AbortController();
@@ -42,7 +42,10 @@ export class DirectProxyRotation implements RotationDriver<Session> {
 
   publish(session: Session): Promise<void> {
     const old = this.current;
-    this.current = { session, references: 0 };
+    const ended = new AbortController();
+    const terminate = () => ended.abort();
+    void session.waitTermination().then(terminate, terminate);
+    this.current = { session, ended: ended.signal, references: 0 };
     if (old) this.draining = this.retire(old);
     return this.budget(session).watch(this.minimum, this.setupMs);
   }
@@ -51,19 +54,22 @@ export class DirectProxyRotation implements RotationDriver<Session> {
     return this.current?.session === session && this.budget(session).available();
   }
 
-  async openStream(...args: Parameters<Session["openStream"]>): Promise<ByteStream> {
+  async openStream(kind: string, options?: StreamOpenOptions, onTermination?: () => void): Promise<ByteStream> {
     const generation = this.current;
-    if (this.lifetime.signal.aborted || !generation) throw new SessionError("closed");
+    if (this.lifetime.signal.aborted || !generation || generation.ended.aborted) throw new SessionError("closed");
     if (!this.canServe(generation.session)) throw new SessionError("resource_exhausted");
+    // A paused response has no pending read to observe its own session ending.
+    if (onTermination) generation.ended.addEventListener("abort", onTermination, { once: true });
     generation.references++;
     let released = false;
     const release = () => {
       if (released) return;
       released = true;
+      if (onTermination) generation.ended.removeEventListener("abort", onTermination);
       if (--generation.references === 0) generation.finish?.();
     };
     try {
-      const stream = await generation.session.openStream(...args);
+      const stream = await generation.session.openStream(kind, options);
       let eof = false, fin = false;
       return {
         kind: stream.kind,

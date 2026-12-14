@@ -750,10 +750,11 @@ impl ControllerInner {
         }
         Some(self.status().revision)
     }
-    fn set_failed(&self, attempt: u64, failure: ConnectionFailure, clear_current: bool) -> bool {
+    fn set_failed(&self, attempt: u64, failure: ConnectionFailure, clear_generation: bool) -> bool {
         self.update(|state| {
-            if clear_current {
-                state.current = None;
+            state.current = None;
+            // On rotation failure the scheduler still owns the previous generation's cleanup.
+            if clear_generation {
                 state.generation = None;
             }
             state.status.state = ConnectionState::Failed;
@@ -3906,12 +3907,58 @@ mod tests {
             std::future::pending().await
         }
 
+        async fn wait_for_stream_budget(&self, _minimum: u64) {}
+
         async fn close(&self) -> Result<(), SessionError> {
             self.close_calls.fetch_add(1, Ordering::SeqCst);
             self.entered.notify_one();
             self.release.notified().await;
             Ok(())
         }
+    }
+
+    #[tokio::test]
+    async fn failed_rotation_hides_the_session_before_cleanup_finishes() {
+        let session = Arc::new(BlockingCloseSession {
+            entered: Arc::new(Notify::new()),
+            release: Arc::new(Notify::new()),
+            close_calls: Arc::new(AtomicU64::new(0)),
+        });
+        let source = Arc::new(QueueSource::new([
+            Ok(test_lease(
+                pin_only_artifact([0x11; 32]),
+                Arc::new(AtomicU64::new(0)),
+                Arc::new(AtomicU64::new(0)),
+            )),
+            Err(ArtifactSourceError::terminal()),
+        ]));
+        let connected = session.clone();
+        let controller = ConnectionController::new_with_connector(
+            source,
+            test_options(Some(1))
+                .with_direct_rotation(NonZeroU64::new(1).unwrap(), Duration::from_secs(30))
+                .unwrap(),
+            Arc::new(move |lease, _, _| {
+                let connected = connected.clone();
+                Box::pin(async move {
+                    spend_lease(lease).await?;
+                    Ok(connected as Arc<dyn Session>)
+                })
+            }),
+        );
+        controller.start();
+        tokio::time::timeout(Duration::from_secs(3), session.entered.notified())
+            .await
+            .expect("the scheduler must close the previous generation");
+        let snapshot = controller.snapshot();
+        assert_eq!(snapshot.state, ConnectionState::Failed);
+        assert!(snapshot.current_session.is_none());
+        assert!(controller.current_session().is_none());
+        session.release.notify_one();
+        tokio::time::timeout(Duration::from_secs(3), controller.close())
+            .await
+            .expect("controller close must join the existing cleanup");
+        assert_eq!(session.close_calls.load(Ordering::SeqCst), 1);
     }
 
     #[tokio::test]

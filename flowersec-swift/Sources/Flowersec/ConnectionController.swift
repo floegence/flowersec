@@ -113,6 +113,7 @@ public enum ConnectionControllerConfigurationError: Error, Equatable, Sendable {
 /// Owns v5 artifact refresh, policy-sensitive replacement, retry, and sessions.
 public actor ConnectionController {
   private static let maxSafeInteger: UInt64 = 9_007_199_254_740_991
+  @TaskLocal private static var schedulerOwner: ObjectIdentifier?
   public private(set) var state: ConnectionState = .idle
   public private(set) var attempt: UInt64 = 0
   public private(set) var currentSession: (any Session)?
@@ -254,7 +255,10 @@ public actor ConnectionController {
 
   public func start() {
     guard state == .idle, scheduler == nil else { return }
-    scheduler = Task { [weak self] in await self?.run() }
+    scheduler = Task { [weak self] in
+      guard let self else { return }
+      await Self.$schedulerOwner.withValue(ObjectIdentifier(self)) { await self.run() }
+    }
   }
 
   /// Waits for an established Session without starting the controller.
@@ -316,11 +320,15 @@ public actor ConnectionController {
     return await retryGate.wake(.manual)
   }
 
+  /// Callbacks owned by this controller initiate shutdown and return so cleanup
+  /// can join them. External callers wait for the shared cleanup to finish.
   public func close() async {
-    if let closeTask {
-      await closeTask.value
-      return
-    }
+    let cleanup = beginClose()
+    if Self.schedulerOwner != ObjectIdentifier(self) { await cleanup.value }
+  }
+
+  private func beginClose() -> Task<Void, Never> {
+    if let closeTask { return closeTask }
     let activeScheduler = scheduler
     let activeAttempt = inFlightAttempt
     let activeAcquisition = inFlightAcquisition
@@ -353,7 +361,7 @@ public actor ConnectionController {
       await retiringTask?.value
     }
     closeTask = cleanup
-    await cleanup.value
+    return cleanup
   }
 
   private nonisolated static func peerBinding(_ artifact: Artifact) -> [Data] {
