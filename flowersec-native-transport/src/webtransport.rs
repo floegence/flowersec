@@ -51,6 +51,7 @@ const DRAFT: u64 = 0x2b603742;
 const MAX_HEADERS: usize = 16 * 1024;
 const MAX_SETTINGS: usize = 512;
 const CLOSE_DELIVERY_TIMEOUT: Duration = Duration::from_millis(500);
+const WT_SESSION_GONE: VarInt = VarInt::from_u32(0x170d7b68);
 const RESET: u64 = 0x52e4a40fa8db + 0xf502 + 0xf502 / 0x1e;
 fn invalid() -> io::Error {
     io::Error::new(
@@ -896,11 +897,7 @@ impl Carrier {
             frame.extend_from_slice(&capsule);
             let result = tokio::time::timeout(CLOSE_DELIVERY_TIMEOUT, async {
                 connect.write_all(&frame).await.map_err(io_error)?;
-                connect.finish().map_err(io_error)?;
-                match connect.stopped().await.map_err(io_error)? {
-                    None => Ok(()),
-                    Some(_) => Err(io::ErrorKind::ConnectionReset.into()),
-                }
+                finish_close_capsule(connect).await
             })
             .await
             .unwrap_or_else(|_| Err(io::ErrorKind::TimedOut.into()));
@@ -927,6 +924,16 @@ impl Carrier {
         } else {
             self.endpoint.wait_idle().await;
         }
+    }
+}
+
+async fn finish_close_capsule(connect: &mut SendStream) -> io::Result<()> {
+    connect.finish().map_err(io_error)?;
+    // After reading CLOSE_WEBTRANSPORT_SESSION, webtransport-go can stop
+    // the CONNECT stream with WT_SESSION_GONE before the FIN is acknowledged.
+    match connect.stopped().await.map_err(io_error)? {
+        None | Some(WT_SESSION_GONE) => Ok(()),
+        Some(_) => Err(io::ErrorKind::ConnectionReset.into()),
     }
 }
 
@@ -1128,6 +1135,55 @@ mod tests {
             server.wait_termination().await;
             let close = server.peer_application_close().unwrap();
             assert_eq!((close.code, close.reason.as_str()), (17, "done"));
+            listener.close().await;
+        })
+        .await
+        .unwrap();
+    }
+
+    #[tokio::test]
+    async fn close_capsule_accepts_only_session_gone_before_fin() {
+        tokio::time::timeout(Duration::from_secs(5), async {
+            let (listener, client, server) = draft02_pair().await;
+            for (stop, expected) in [
+                (WT_SESSION_GONE, Ok(())),
+                (VarInt::from_u32(1), Err(io::ErrorKind::ConnectionReset)),
+            ] {
+                // Use a separate QUIC stream to control exactly when the peer stops reading.
+                let (mut send, _recv) = client.conn.open_bi().await.unwrap();
+                send.write_all(&[0, 7, 0x68, 0x43, 4, 0, 0, 0, 1])
+                    .await
+                    .unwrap();
+                let (_send, mut recv) = server.conn.accept_bi().await.unwrap();
+                assert_eq!(read_capsules(&mut recv).await.unwrap().code, 1);
+                recv.stop(stop).unwrap();
+                assert_eq!(send.stopped().await.unwrap(), Some(stop));
+                assert_eq!(
+                    finish_close_capsule(&mut send).await.map_err(|e| e.kind()),
+                    expected
+                );
+            }
+            client.abort();
+            listener.close().await;
+        })
+        .await
+        .unwrap();
+    }
+
+    #[tokio::test]
+    async fn session_gone_still_resets_application_streams() {
+        tokio::time::timeout(Duration::from_secs(5), async {
+            let (listener, client, server) = draft02_pair().await;
+            let outgoing = client.open_stream().await.unwrap();
+            let incoming = server.accept_stream().await.unwrap();
+            incoming.recv.lock().await.stop(WT_SESSION_GONE).unwrap();
+            let stopped = outgoing.send.lock().await.stopped();
+            assert_eq!(stopped.await.unwrap(), Some(WT_SESSION_GONE));
+            assert_eq!(
+                outgoing.close_write_delivered().await.unwrap_err().kind(),
+                io::ErrorKind::ConnectionReset
+            );
+            client.abort();
             listener.close().await;
         })
         .await
