@@ -3,7 +3,7 @@
   "dataLicense": "CC0-1.0",
   "SPDXID": "SPDXRef-DOCUMENT",
   "name": "flowersec-swift",
-  "documentNamespace": "https://github.com/floegence/flowersec/sbom/flowersec-swift/3550c45ceeba5e5a396a14488b20af1c379a2873977c8d17e1f26b80039fcc22",
+  "documentNamespace": "https://github.com/floegence/flowersec/sbom/flowersec-swift/f3d6e72cb5ccd99031f0109001edc05b5a37751597b3e701e0ec5ed8ab25c6a0",
   "creationInfo": {
     "created": "2026-11-30T15:40:08Z",
     "creators": [
@@ -20,7 +20,7 @@
       "licenseConcluded": "NOASSERTION",
       "licenseDeclared": "NOASSERTION",
       "copyrightText": "NOASSERTION",
-      "comment": "Flowersec source inventory SHA-256: 3550c45ceeba5e5a396a14488b20af1c379a2873977c8d17e1f26b80039fcc22",
+      "comment": "Flowersec source inventory SHA-256: f3d6e72cb5ccd99031f0109001edc05b5a37751597b3e701e0ec5ed8ab25c6a0",
       "externalRefs": [
         {
           "referenceCategory": "PACKAGE-MANAGER",

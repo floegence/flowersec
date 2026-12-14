@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:e8d18af9-db0e-5e5d-8277-1bbda7c5aa03",
+  "serialNumber": "urn:uuid:5da8395f-54d0-52ce-849d-824a362776dc",
   "version": 1,
   "metadata": {
     "component": {
@@ -14,7 +14,7 @@
     "properties": [
       {
         "name": "flowersec:source-inventory-sha256",
-        "value": "3550c45ceeba5e5a396a14488b20af1c379a2873977c8d17e1f26b80039fcc22"
+        "value": "f3d6e72cb5ccd99031f0109001edc05b5a37751597b3e701e0ec5ed8ab25c6a0"
       }
     ]
   },
@@ -9395,9 +9395,9 @@
     {
       "type": "library",
       "name": "golang.org/x/net",
-      "version": "v0.61.0",
-      "purl": "pkg:golang/golang.org/x/net@v0.61.0",
-      "bom-ref": "pkg:golang/golang.org/x/net@v0.61.0",
+      "version": "v0.62.0",
+      "purl": "pkg:golang/golang.org/x/net@v0.62.0",
+      "bom-ref": "pkg:golang/golang.org/x/net@v0.62.0",
       "licenses": [
         {
           "expression": "BSD-3-Clause"
@@ -13763,9 +13763,9 @@
     {
       "type": "library",
       "name": "cross-spawn",
-      "version": "7.0.6",
-      "purl": "pkg:npm/cross-spawn@7.0.6",
-      "bom-ref": "pkg:npm/cross-spawn@7.0.6",
+      "version": "7.1.2",
+      "purl": "pkg:npm/cross-spawn@7.1.2",
+      "bom-ref": "pkg:npm/cross-spawn@7.1.2",
       "licenses": [
         {
           "expression": "MIT"
@@ -13774,7 +13774,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/cross-spawn/-/cross-spawn-7.0.6.tgz"
+          "url": "https://registry.npmjs.org/cross-spawn/-/cross-spawn-7.1.2.tgz"
         }
       ],
       "properties": [
@@ -15667,9 +15667,9 @@
     {
       "type": "library",
       "name": "minimatch",
-      "version": "11.0.9",
-      "purl": "pkg:npm/minimatch@11.0.9",
-      "bom-ref": "pkg:npm/minimatch@11.0.9",
+      "version": "11.0.13",
+      "purl": "pkg:npm/minimatch@11.0.13",
+      "bom-ref": "pkg:npm/minimatch@11.0.13",
       "licenses": [
         {
           "expression": "BlueOak-1.0.0"
@@ -15678,7 +15678,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/minimatch/-/minimatch-11.0.9.tgz"
+          "url": "https://registry.npmjs.org/minimatch/-/minimatch-11.0.13.tgz"
         }
       ],
       "properties": [
@@ -17472,7 +17472,7 @@
         "pkg:golang/github.com/quic-go/webtransport-go@v0.13.0",
         "pkg:golang/github.com/remyoudompheng/bigfft@v0.0.0-20230129092748-24d4a6f8daec",
         "pkg:golang/golang.org/x/crypto@v0.58.0",
-        "pkg:golang/golang.org/x/net@v0.61.0",
+        "pkg:golang/golang.org/x/net@v0.62.0",
         "pkg:golang/golang.org/x/sys@v0.49.0",
         "pkg:golang/golang.org/x/text@v0.43.0",
         "pkg:golang/modernc.org/libc@v1.79.0",
@@ -19833,7 +19833,7 @@
     {
       "ref": "pkg:golang/github.com/quic-go/qpack@v0.6.0",
       "dependsOn": [
-        "pkg:golang/golang.org/x/net@v0.61.0"
+        "pkg:golang/golang.org/x/net@v0.62.0"
       ]
     },
     {
@@ -19841,7 +19841,7 @@
       "dependsOn": [
         "pkg:golang/github.com/quic-go/qpack@v0.6.0",
         "pkg:golang/golang.org/x/crypto@v0.58.0",
-        "pkg:golang/golang.org/x/net@v0.61.0",
+        "pkg:golang/golang.org/x/net@v0.62.0",
         "pkg:golang/golang.org/x/sys@v0.49.0",
         "pkg:golang/golang.org/x/text@v0.43.0"
       ]
@@ -19853,7 +19853,7 @@
         "pkg:golang/github.com/quic-go/qpack@v0.6.0",
         "pkg:golang/github.com/quic-go/quic-go@v0.64.1",
         "pkg:golang/golang.org/x/crypto@v0.58.0",
-        "pkg:golang/golang.org/x/net@v0.61.0",
+        "pkg:golang/golang.org/x/net@v0.62.0",
         "pkg:golang/golang.org/x/sys@v0.49.0",
         "pkg:golang/golang.org/x/text@v0.43.0"
       ]
@@ -19865,13 +19865,13 @@
     {
       "ref": "pkg:golang/golang.org/x/crypto@v0.58.0",
       "dependsOn": [
-        "pkg:golang/golang.org/x/net@v0.61.0",
+        "pkg:golang/golang.org/x/net@v0.62.0",
         "pkg:golang/golang.org/x/sys@v0.49.0",
         "pkg:golang/golang.org/x/text@v0.43.0"
       ]
     },
     {
-      "ref": "pkg:golang/golang.org/x/net@v0.61.0",
+      "ref": "pkg:golang/golang.org/x/net@v0.62.0",
       "dependsOn": [
         "pkg:golang/golang.org/x/crypto@v0.58.0",
         "pkg:golang/golang.org/x/sys@v0.49.0",
@@ -20107,7 +20107,7 @@
       "dependsOn": [
         "pkg:npm/%40eslint/object-schema@3.0.5",
         "pkg:npm/debug@4.4.3",
-        "pkg:npm/minimatch@11.0.9"
+        "pkg:npm/minimatch@11.0.13"
       ]
     },
     {
@@ -20463,7 +20463,7 @@
         "pkg:npm/%40typescript-eslint/visitor-keys@8.73.0",
         "pkg:npm/%40typescript/native@7.0.2",
         "pkg:npm/debug@4.4.3",
-        "pkg:npm/minimatch@11.0.9",
+        "pkg:npm/minimatch@11.0.13",
         "pkg:npm/semver@7.7.3",
         "pkg:npm/tinyglobby@0.2.17",
         "pkg:npm/ts-api-utils@2.5.0",
@@ -20756,7 +20756,7 @@
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/cross-spawn@7.0.6",
+      "ref": "pkg:npm/cross-spawn@7.1.2",
       "dependsOn": [
         "pkg:npm/path-key@3.1.1",
         "pkg:npm/shebang-command@2.0.0",
@@ -20834,7 +20834,7 @@
         "pkg:npm/%40humanwhocodes/retry@0.4.3",
         "pkg:npm/%40types/estree@1.0.8",
         "pkg:npm/ajv@6.15.0",
-        "pkg:npm/cross-spawn@7.0.6",
+        "pkg:npm/cross-spawn@7.1.2",
         "pkg:npm/debug@4.4.3",
         "pkg:npm/escape-string-regexp@4.0.0",
         "pkg:npm/eslint-scope@9.1.2",
@@ -20850,7 +20850,7 @@
         "pkg:npm/imurmurhash@0.1.4",
         "pkg:npm/is-glob@4.0.3",
         "pkg:npm/json-stable-stringify-without-jsonify@1.0.1",
-        "pkg:npm/minimatch@11.0.9",
+        "pkg:npm/minimatch@11.0.13",
         "pkg:npm/natural-compare@1.4.0",
         "pkg:npm/optionator@0.9.4"
       ]
@@ -21159,7 +21159,7 @@
       ]
     },
     {
-      "ref": "pkg:npm/minimatch@11.0.9",
+      "ref": "pkg:npm/minimatch@11.0.13",
       "dependsOn": [
         "pkg:npm/%40isaacs/nonrecursive-glob-match@1.1.0",
         "pkg:npm/brace-expansion@5.0.13"

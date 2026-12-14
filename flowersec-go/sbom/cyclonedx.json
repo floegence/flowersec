@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:9f19cd1f-ed49-58e9-87c8-00660f49d16f",
+  "serialNumber": "urn:uuid:f7d37005-82d3-529e-8c76-1970c23322e6",
   "version": 1,
   "metadata": {
     "component": {
@@ -14,7 +14,7 @@
     "properties": [
       {
         "name": "flowersec:source-inventory-sha256",
-        "value": "3550c45ceeba5e5a396a14488b20af1c379a2873977c8d17e1f26b80039fcc22"
+        "value": "f3d6e72cb5ccd99031f0109001edc05b5a37751597b3e701e0ec5ed8ab25c6a0"
       }
     ]
   },
@@ -358,9 +358,9 @@
     {
       "type": "library",
       "name": "golang.org/x/net",
-      "version": "v0.61.0",
-      "purl": "pkg:golang/golang.org/x/net@v0.61.0",
-      "bom-ref": "pkg:golang/golang.org/x/net@v0.61.0",
+      "version": "v0.62.0",
+      "purl": "pkg:golang/golang.org/x/net@v0.62.0",
+      "bom-ref": "pkg:golang/golang.org/x/net@v0.62.0",
       "licenses": [
         {
           "expression": "BSD-3-Clause"
@@ -456,7 +456,7 @@
         "pkg:golang/github.com/quic-go/quic-go@v0.64.1",
         "pkg:golang/github.com/quic-go/webtransport-go@v0.13.0",
         "pkg:golang/golang.org/x/crypto@v0.58.0",
-        "pkg:golang/golang.org/x/net@v0.61.0",
+        "pkg:golang/golang.org/x/net@v0.62.0",
         "pkg:golang/golang.org/x/sys@v0.49.0",
         "pkg:golang/golang.org/x/text@v0.43.0"
       ]
@@ -505,7 +505,7 @@
     {
       "ref": "pkg:golang/github.com/quic-go/qpack@v0.6.0",
       "dependsOn": [
-        "pkg:golang/golang.org/x/net@v0.61.0"
+        "pkg:golang/golang.org/x/net@v0.62.0"
       ]
     },
     {
@@ -513,7 +513,7 @@
       "dependsOn": [
         "pkg:golang/github.com/quic-go/qpack@v0.6.0",
         "pkg:golang/golang.org/x/crypto@v0.58.0",
-        "pkg:golang/golang.org/x/net@v0.61.0",
+        "pkg:golang/golang.org/x/net@v0.62.0",
         "pkg:golang/golang.org/x/sys@v0.49.0",
         "pkg:golang/golang.org/x/text@v0.43.0"
       ]
@@ -525,7 +525,7 @@
         "pkg:golang/github.com/quic-go/qpack@v0.6.0",
         "pkg:golang/github.com/quic-go/quic-go@v0.64.1",
         "pkg:golang/golang.org/x/crypto@v0.58.0",
-        "pkg:golang/golang.org/x/net@v0.61.0",
+        "pkg:golang/golang.org/x/net@v0.62.0",
         "pkg:golang/golang.org/x/sys@v0.49.0",
         "pkg:golang/golang.org/x/text@v0.43.0"
       ]
@@ -533,13 +533,13 @@
     {
       "ref": "pkg:golang/golang.org/x/crypto@v0.58.0",
       "dependsOn": [
-        "pkg:golang/golang.org/x/net@v0.61.0",
+        "pkg:golang/golang.org/x/net@v0.62.0",
         "pkg:golang/golang.org/x/sys@v0.49.0",
         "pkg:golang/golang.org/x/text@v0.43.0"
       ]
     },
     {
-      "ref": "pkg:golang/golang.org/x/net@v0.61.0",
+      "ref": "pkg:golang/golang.org/x/net@v0.62.0",
       "dependsOn": [
         "pkg:golang/golang.org/x/crypto@v0.58.0",
         "pkg:golang/golang.org/x/sys@v0.49.0",

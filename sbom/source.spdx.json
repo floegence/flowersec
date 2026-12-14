@@ -3,7 +3,7 @@
   "dataLicense": "CC0-1.0",
   "SPDXID": "SPDXRef-DOCUMENT",
   "name": "flowersec-source",
-  "documentNamespace": "https://github.com/floegence/flowersec/sbom/flowersec-source/3550c45ceeba5e5a396a14488b20af1c379a2873977c8d17e1f26b80039fcc22",
+  "documentNamespace": "https://github.com/floegence/flowersec/sbom/flowersec-source/f3d6e72cb5ccd99031f0109001edc05b5a37751597b3e701e0ec5ed8ab25c6a0",
   "creationInfo": {
     "created": "2026-11-30T15:40:08Z",
     "creators": [
@@ -20,7 +20,7 @@
       "licenseConcluded": "NOASSERTION",
       "licenseDeclared": "NOASSERTION",
       "copyrightText": "NOASSERTION",
-      "comment": "Flowersec source inventory SHA-256: 3550c45ceeba5e5a396a14488b20af1c379a2873977c8d17e1f26b80039fcc22",
+      "comment": "Flowersec source inventory SHA-256: f3d6e72cb5ccd99031f0109001edc05b5a37751597b3e701e0ec5ed8ab25c6a0",
       "externalRefs": [
         {
           "referenceCategory": "PACKAGE-MANAGER",
@@ -5722,8 +5722,8 @@
     },
     {
       "name": "golang.org/x/net",
-      "SPDXID": "SPDXRef-Package-293fb4b09d0ee76a65a4",
-      "versionInfo": "v0.61.0",
+      "SPDXID": "SPDXRef-Package-8658da944a5763cede48",
+      "versionInfo": "v0.62.0",
       "downloadLocation": "https://golang.org/x/net",
       "filesAnalyzed": false,
       "licenseConcluded": "BSD-3-Clause",
@@ -5733,7 +5733,7 @@
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:golang/golang.org/x/net@v0.61.0"
+          "referenceLocator": "pkg:golang/golang.org/x/net@v0.62.0"
         }
       ]
     },
@@ -8374,9 +8374,9 @@
     },
     {
       "name": "cross-spawn",
-      "SPDXID": "SPDXRef-Package-b10c27797bb44462da00",
-      "versionInfo": "7.0.6",
-      "downloadLocation": "https://registry.npmjs.org/cross-spawn/-/cross-spawn-7.0.6.tgz",
+      "SPDXID": "SPDXRef-Package-cbfcf0e416bb8a909b66",
+      "versionInfo": "7.1.2",
+      "downloadLocation": "https://registry.npmjs.org/cross-spawn/-/cross-spawn-7.1.2.tgz",
       "filesAnalyzed": false,
       "licenseConcluded": "MIT",
       "licenseDeclared": "MIT",
@@ -8385,7 +8385,7 @@
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:npm/cross-spawn@7.0.6"
+          "referenceLocator": "pkg:npm/cross-spawn@7.1.2"
         }
       ]
     },
@@ -9530,9 +9530,9 @@
     },
     {
       "name": "minimatch",
-      "SPDXID": "SPDXRef-Package-a127817307ed2e488204",
-      "versionInfo": "11.0.9",
-      "downloadLocation": "https://registry.npmjs.org/minimatch/-/minimatch-11.0.9.tgz",
+      "SPDXID": "SPDXRef-Package-5cba2af47e45bb1af23b",
+      "versionInfo": "11.0.13",
+      "downloadLocation": "https://registry.npmjs.org/minimatch/-/minimatch-11.0.13.tgz",
       "filesAnalyzed": false,
       "licenseConcluded": "BlueOak-1.0.0",
       "licenseDeclared": "BlueOak-1.0.0",
@@ -9541,7 +9541,7 @@
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:npm/minimatch@11.0.9"
+          "referenceLocator": "pkg:npm/minimatch@11.0.13"
         }
       ]
     },
@@ -14812,7 +14812,7 @@
     {
       "spdxElementId": "SPDXRef-Package-f3067f7bc20daa67e202",
       "relationshipType": "DEPENDS_ON",
-      "relatedSpdxElement": "SPDXRef-Package-293fb4b09d0ee76a65a4"
+      "relatedSpdxElement": "SPDXRef-Package-8658da944a5763cede48"
     },
     {
       "spdxElementId": "SPDXRef-Package-f3067f7bc20daa67e202",
@@ -15007,7 +15007,7 @@
     {
       "spdxElementId": "SPDXRef-Package-27e2d4651628d1d8bff5",
       "relationshipType": "DEPENDS_ON",
-      "relatedSpdxElement": "SPDXRef-Package-293fb4b09d0ee76a65a4"
+      "relatedSpdxElement": "SPDXRef-Package-8658da944a5763cede48"
     },
     {
       "spdxElementId": "SPDXRef-Package-469bb28bcf7975d5c215",
@@ -15022,7 +15022,7 @@
     {
       "spdxElementId": "SPDXRef-Package-469bb28bcf7975d5c215",
       "relationshipType": "DEPENDS_ON",
-      "relatedSpdxElement": "SPDXRef-Package-293fb4b09d0ee76a65a4"
+      "relatedSpdxElement": "SPDXRef-Package-8658da944a5763cede48"
     },
     {
       "spdxElementId": "SPDXRef-Package-469bb28bcf7975d5c215",
@@ -15057,7 +15057,7 @@
     {
       "spdxElementId": "SPDXRef-Package-5d9220225f5f24a45259",
       "relationshipType": "DEPENDS_ON",
-      "relatedSpdxElement": "SPDXRef-Package-293fb4b09d0ee76a65a4"
+      "relatedSpdxElement": "SPDXRef-Package-8658da944a5763cede48"
     },
     {
       "spdxElementId": "SPDXRef-Package-5d9220225f5f24a45259",
@@ -15072,7 +15072,7 @@
     {
       "spdxElementId": "SPDXRef-Package-236bb13b29b0771a04a1",
       "relationshipType": "DEPENDS_ON",
-      "relatedSpdxElement": "SPDXRef-Package-293fb4b09d0ee76a65a4"
+      "relatedSpdxElement": "SPDXRef-Package-8658da944a5763cede48"
     },
     {
       "spdxElementId": "SPDXRef-Package-236bb13b29b0771a04a1",
@@ -15085,17 +15085,17 @@
       "relatedSpdxElement": "SPDXRef-Package-a1777f951c0087d7cc64"
     },
     {
-      "spdxElementId": "SPDXRef-Package-293fb4b09d0ee76a65a4",
+      "spdxElementId": "SPDXRef-Package-8658da944a5763cede48",
       "relationshipType": "DEPENDS_ON",
       "relatedSpdxElement": "SPDXRef-Package-236bb13b29b0771a04a1"
     },
     {
-      "spdxElementId": "SPDXRef-Package-293fb4b09d0ee76a65a4",
+      "spdxElementId": "SPDXRef-Package-8658da944a5763cede48",
       "relationshipType": "DEPENDS_ON",
       "relatedSpdxElement": "SPDXRef-Package-c1334d3e574ac11c14a4"
     },
     {
-      "spdxElementId": "SPDXRef-Package-293fb4b09d0ee76a65a4",
+      "spdxElementId": "SPDXRef-Package-8658da944a5763cede48",
       "relationshipType": "DEPENDS_ON",
       "relatedSpdxElement": "SPDXRef-Package-a1777f951c0087d7cc64"
     },
@@ -15292,7 +15292,7 @@
     {
       "spdxElementId": "SPDXRef-Package-dcdf539d74c026444b16",
       "relationshipType": "DEPENDS_ON",
-      "relatedSpdxElement": "SPDXRef-Package-a127817307ed2e488204"
+      "relatedSpdxElement": "SPDXRef-Package-5cba2af47e45bb1af23b"
     },
     {
       "spdxElementId": "SPDXRef-Package-0963f09d3c8397501a54",
@@ -15662,7 +15662,7 @@
     {
       "spdxElementId": "SPDXRef-Package-e83844d50b63f9a3cdfa",
       "relationshipType": "DEPENDS_ON",
-      "relatedSpdxElement": "SPDXRef-Package-a127817307ed2e488204"
+      "relatedSpdxElement": "SPDXRef-Package-5cba2af47e45bb1af23b"
     },
     {
       "spdxElementId": "SPDXRef-Package-e83844d50b63f9a3cdfa",
@@ -16100,17 +16100,17 @@
       "relatedSpdxElement": "SPDXRef-Package-11118f0b144da0110bc6"
     },
     {
-      "spdxElementId": "SPDXRef-Package-b10c27797bb44462da00",
+      "spdxElementId": "SPDXRef-Package-cbfcf0e416bb8a909b66",
       "relationshipType": "DEPENDS_ON",
       "relatedSpdxElement": "SPDXRef-Package-445282aeb13cbbea3bb5"
     },
     {
-      "spdxElementId": "SPDXRef-Package-b10c27797bb44462da00",
+      "spdxElementId": "SPDXRef-Package-cbfcf0e416bb8a909b66",
       "relationshipType": "DEPENDS_ON",
       "relatedSpdxElement": "SPDXRef-Package-c308c7391e1d3d358215"
     },
     {
-      "spdxElementId": "SPDXRef-Package-b10c27797bb44462da00",
+      "spdxElementId": "SPDXRef-Package-cbfcf0e416bb8a909b66",
       "relationshipType": "DEPENDS_ON",
       "relatedSpdxElement": "SPDXRef-Package-31d32cc57cb0136e869a"
     },
@@ -16327,7 +16327,7 @@
     {
       "spdxElementId": "SPDXRef-Package-4e74dce93ea76dc8dee6",
       "relationshipType": "DEPENDS_ON",
-      "relatedSpdxElement": "SPDXRef-Package-b10c27797bb44462da00"
+      "relatedSpdxElement": "SPDXRef-Package-cbfcf0e416bb8a909b66"
     },
     {
       "spdxElementId": "SPDXRef-Package-4e74dce93ea76dc8dee6",
@@ -16407,7 +16407,7 @@
     {
       "spdxElementId": "SPDXRef-Package-4e74dce93ea76dc8dee6",
       "relationshipType": "DEPENDS_ON",
-      "relatedSpdxElement": "SPDXRef-Package-a127817307ed2e488204"
+      "relatedSpdxElement": "SPDXRef-Package-5cba2af47e45bb1af23b"
     },
     {
       "spdxElementId": "SPDXRef-Package-4e74dce93ea76dc8dee6",
@@ -16630,12 +16630,12 @@
       "relatedSpdxElement": "SPDXRef-Package-a8676e2047d2fbf0b1a4"
     },
     {
-      "spdxElementId": "SPDXRef-Package-a127817307ed2e488204",
+      "spdxElementId": "SPDXRef-Package-5cba2af47e45bb1af23b",
       "relationshipType": "DEPENDS_ON",
       "relatedSpdxElement": "SPDXRef-Package-058b84053427c4354c21"
     },
     {
-      "spdxElementId": "SPDXRef-Package-a127817307ed2e488204",
+      "spdxElementId": "SPDXRef-Package-5cba2af47e45bb1af23b",
       "relationshipType": "DEPENDS_ON",
       "relatedSpdxElement": "SPDXRef-Package-49a84804ba954a78dc09"
     },

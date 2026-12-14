@@ -205,6 +205,8 @@ go-minimum-check:
 
 main-compatibility-check:
 	node scripts/toolchains.mjs --check-runtime go node rust swift
+	$(MAKE) ts-ensure-deps
+	node --test scripts/security-dependencies.test.mjs scripts/runtime-build.test.mjs
 	$(MAKE) go-minimum-check
 	$(MAKE) node-minimum-check
 	$(MAKE) rust-msrv-check rust-test

@@ -143,11 +143,10 @@ test("security-sensitive Go modules stay at patched versions", () => {
     "0.52.0",
     "golang.org/x/crypto",
   );
-  assertVersionAtLeast(
-    readGoModuleVersion(flowersecGo, "golang.org/x/net", "golang.org/x/net"),
-    "0.56.0",
-    "golang.org/x/net",
-  );
+  for (const directory of ["flowersec-go", "flowersec-go/adapters/sqlite", "examples/go/parity"]) {
+    const label = `${directory}: golang.org/x/net`;
+    assertVersionAtLeast(readGoModuleVersion(path.join(sourceRoot, directory), "golang.org/x/net", label), "0.62.0", label);
+  }
   assertVersionAtLeast(
     readGoModuleVersion(flowersecGo, "golang.org/x/sys", "golang.org/x/sys"),
     "0.46.0",
@@ -155,13 +154,19 @@ test("security-sensitive Go modules stay at patched versions", () => {
   );
 });
 
-test("npm lock contains no vulnerable brace-expansion or js-yaml selection", () => {
+test("npm lock keeps patched versions across direct and nested tooling dependencies", () => {
   const packageLock = JSON.parse(
     fs.readFileSync(path.join(sourceRoot, "flowersec-ts/package-lock.json"), "utf8"),
   );
   let braceExpansionCount = 0;
 
   for (const [packagePath, metadata] of Object.entries(packageLock.packages)) {
+    if (packagePath.endsWith("/cross-spawn")) {
+      assertVersionAtLeast(metadata.version, "7.1.1", packagePath);
+    }
+    if (packagePath.endsWith("/minimatch")) {
+      assertVersionAtLeast(metadata.version, "11.0.10", packagePath);
+    }
     if (packagePath.endsWith("/brace-expansion")) {
       braceExpansionCount += 1;
       assertPatchedBraceExpansion(metadata.version, packagePath);

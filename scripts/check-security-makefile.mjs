@@ -94,7 +94,14 @@ function verifyGraph(source) {
   if (!/^export GOTOOLCHAIN := local$/m.test(source)) throw new Error("Make must disable automatic Go toolchain switching");
   exactRecipe(source, "node-minimum-check", ["\t./scripts/test-node-minimum.sh"]);
   exactRecipe(source, "go-minimum-check", ["\t./scripts/test-go-minimum.sh"]);
-  exactRecipe(source, "main-compatibility-check", [runtime, "\t$(MAKE) go-minimum-check", "\t$(MAKE) node-minimum-check", "\t$(MAKE) rust-msrv-check rust-test"]);
+  exactRecipe(source, "main-compatibility-check", [
+    runtime,
+    "\t$(MAKE) ts-ensure-deps",
+    "\tnode --test scripts/security-dependencies.test.mjs scripts/runtime-build.test.mjs",
+    "\t$(MAKE) go-minimum-check",
+    "\t$(MAKE) node-minimum-check",
+    "\t$(MAKE) rust-msrv-check rust-test",
+  ]);
   exactRecipe(source, "test", [runtime, "\tgo -C flowersec-go run ./internal/cmd/flowersec-test run --suite acceptance"]);
   exactRecipe(source, "test-resume", [runtime, "\tgo -C flowersec-go run ./internal/cmd/flowersec-test resume --suite acceptance"]);
   exactRecipe(source, "coverage-race", ["\tgo -C flowersec-go run ./internal/cmd/flowersec-test run --suite coverage-race"]);

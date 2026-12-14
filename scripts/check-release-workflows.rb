@@ -235,7 +235,7 @@ require_exact_keys(rust_workflow, ["name", true, "env", "permissions", "concurre
 require_exact_keys(release_workflow, ["name", true, "env", "permissions", "concurrency", "jobs"], "workflow #{release_workflow["name"].inspect}")
 [release_workflow, rust_workflow, ci_workflow, codeql_workflow, container_security_workflow].each do |workflow|
   expected_env = { "FORCE_JAVASCRIPT_ACTIONS_TO_NODE24" => "true" }
-  expected_env["GOTOOLCHAIN"] = "local" if [release_workflow, ci_workflow, codeql_workflow].include?(workflow)
+  expected_env["GOTOOLCHAIN"] = "local" if [release_workflow, codeql_workflow].include?(workflow)
   require_exact_value(workflow["env"], expected_env, "workflow #{workflow["name"].inspect} environment")
 end
 require_exact_value(ci_workflow[true], {
@@ -529,11 +529,7 @@ validate_step_contracts(ci_steps, [
     "uses" => "actions/setup-node@820762786026740c76f36085b0efc47a31fe5020",
     "with" => { "node-version" => node_version },
   } },
-  { name: "Setup Go", keys: ["name", "uses", "with"], values: {
-    "uses" => "actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e",
-    "with" => { "go-version-file" => "tools/releasenotes/go.mod", "cache" => false },
-  } },
-  { name: "Check toolchain declarations", keys: ["name", "run"], values: { "run" => "node scripts/toolchains.mjs --check-runtime go\nnode scripts/check-toolchain-policy.mjs\nnode scripts/check-go-toolchain-policy.mjs\n" } },
+  { name: "Check toolchain declarations", keys: ["name", "run"], values: { "run" => "node scripts/check-toolchain-policy.mjs\nnode scripts/check-go-toolchain-policy.mjs\n" } },
   { name: "Check release workflow policy", keys: ["name", "run"], run_sha256: "ca5a81f1c6229ace59783918c84158923cedda3a99d4135a5e95fd812242a47d" },
 ], "the hosted CI repository job")
 validate_step_contracts(dependency_review_steps, [

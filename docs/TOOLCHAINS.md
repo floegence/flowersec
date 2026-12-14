@@ -10,7 +10,7 @@ commands use the Node version selected by `actions/setup-node` from this policy.
 
 | Role | Configuration | Execution |
 | --- | --- | --- |
-| Go | `go.version` | Engineering modules and workspace, CI, security tools, probes, and the container builder; workflow setup reads `tools/releasenotes/go.mod` from the checked-out revision |
+| Go | `go.version` | Engineering modules and workspace, local push gates, security tools, probes, and the container builder; workflows that need Go read `tools/releasenotes/go.mod` from the checked-out revision |
 | Go minimum | `go.minimum` | Published core and SQLite modules, and the standalone parity consumer |
 | Rust | `rust.version` | Root `rust-toolchain.toml`, local gates, native addons, probes, and publication |
 | Rust minimum | `rust.msrv` | Dedicated MSRV checks for all three published Rust crates |
@@ -25,6 +25,12 @@ commands use the Node version selected by `actions/setup-node` from this policy.
 | TypeScript compatibility compiler | `typescript.compatibilityVersion` | Locked compiler behind the API wrapper and explicit `tsc6` consumer checks |
 
 ## Local setup
+
+The repository lint job checks Go declarations without installing a compiler.
+Before pushing `main`, `make main-compatibility-check` verifies the actual
+toolchains and dependency floors, builds the runtime for the image platforms,
+and compares the linked module versions with the runtime-image SBOM. This
+comparison covers application dependencies, not the container base image.
 
 Install the exact Go version from the configuration and put its `bin` directory
 first in `PATH`. Use `nvm install` followed by `nvm use` from the repository root

@@ -110,9 +110,9 @@ test("each maintained toolchain source rejects a stale structured value", (t) =>
     },
     {
       relative: ".github/workflows/ci.yml",
-      from: "go-version-file: tools/releasenotes/go.mod",
-      to: "go-version-file: flowersec-go/go.mod",
-      error: /ci\.yml setup-go version file must be tools\/releasenotes\/go\.mod/,
+      from: "    steps:\n",
+      to: "    steps:\n      - uses: actions/setup-go@immutable-sha\n        with:\n          go-version-file: tools/releasenotes/go.mod\n",
+      error: /ci\.yml must contain 0 setup-go step/,
     },
     {
       relative: ".github/workflows/release.yml",
