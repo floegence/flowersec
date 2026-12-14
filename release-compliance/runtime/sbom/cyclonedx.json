@@ -1,20 +1,20 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:b352175b-edeb-5af0-8b28-2d71cf251cce",
+  "serialNumber": "urn:uuid:a91699e7-b0b9-55b8-85ad-6176364249cd",
   "version": 1,
   "metadata": {
     "component": {
       "type": "library",
       "name": "flowersec-runtime",
-      "version": "8.3.5",
-      "purl": "pkg:generic/flowersec-runtime@8.3.5",
-      "bom-ref": "pkg:generic/flowersec-runtime@8.3.5"
+      "version": "8.3.6",
+      "purl": "pkg:generic/flowersec-runtime@8.3.6",
+      "bom-ref": "pkg:generic/flowersec-runtime@8.3.6"
     },
     "properties": [
       {
         "name": "flowersec:source-inventory-sha256",
-        "value": "68176a3308fdf4615e4b1c97dbe28efa532d1eda4d324bdc8a9c608cd93efd1f"
+        "value": "bf25ba0673d4719a8c8fb04eb7795c02e530287745d00c222d483e4533436284"
       }
     ]
   },
@@ -386,7 +386,7 @@
   ],
   "dependencies": [
     {
-      "ref": "pkg:generic/flowersec-runtime@8.3.5",
+      "ref": "pkg:generic/flowersec-runtime@8.3.6",
       "dependsOn": [
         "pkg:golang/github.com/cloudflare/circl@v1.6.5",
         "pkg:golang/github.com/flynn/noise@v1.1.0",
