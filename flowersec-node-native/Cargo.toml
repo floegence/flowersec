@@ -15,4 +15,4 @@ napi = { version = "=3.16.2", features = ["napi8", "tokio_rt"] }
 napi-derive = "=3.7.1"
 
 [build-dependencies]
-napi-build = "=2.6.0"
+napi-build = "=2.7.0"
